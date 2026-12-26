@@ -56,6 +56,9 @@ PLATFORM_TARGETS = [
     "0xa9ee74", "0xa9ee80", "0xa9ee68", "0xd8f1c", "0xd9864",
     "0x10bda4", "0x10bda8", "0x47b04", "0x10c11c", "0x10c388",
     "0x176d40",
+    # Branch/call destinations observed in shared registration and Lottie paths.
+    "0x8aba5c", "0xda174", "0xda194", "0xda1b8",
+    "0x2644c4", "0xa9f750", "0xaa3300", "0xa9f834",
 ]
 BRANCH_RE = re.compile(r"\b(bl|blr|br|b(?:\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\s+([^;]+)$")
 LOAD_RE = re.compile(r"\b(adrp|ldr|ldrsw)\s+([^;]+)$")
@@ -111,7 +114,9 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                                   "0xa9ee80", "0xa9ee68", "0xd8f1c",
                                   "0xd9864", "0x10bda4", "0x10bda8",
                                   "0x47b04", "0x10c11c", "0x10c388",
-                                  "0x176d40"}:
+                                  "0x176d40", "0x8aba5c", "0xda174",
+                                  "0xda194", "0xda1b8", "0x2644c4",
+                                  "0xa9f750", "0xaa3300", "0xa9f834"}:
             summaries[current].append(f"{load.group(1)} {load.group(2).strip()}")
     print(f"\n[{label}] selected function control-flow / indirect-load summary")
     for address in addresses:
@@ -132,7 +137,10 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                                       "0x8d9ea0", "0xa9ee74", "0xa9ee80",
                                       "0xa9ee68", "0xd8f1c", "0xd9864",
                                       "0x10bda4", "0x10bda8", "0x47b04",
-                                      "0x10c11c", "0x10c388", "0x176d40"} else 24
+                                      "0x10c11c", "0x10c388", "0x176d40",
+                                      "0x8aba5c", "0xda174", "0xda194",
+                                      "0xda1b8", "0x2644c4", "0xa9f750",
+                                      "0xaa3300", "0xa9f834"} else 24
             for row in rows[:limit]:
                 print(f"    {row}")
 
