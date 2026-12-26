@@ -1,25 +1,35 @@
-# Objective-C Non-Lazy Class and +load Audit
+# Objective-C Non-Lazy Class, +load, and Initializer Audit
 
-**Baseline:** user-supplied ChatGPT iOS 1.2026.342 decrypted IPA, inspected locally.  
-**Images inspected:** main `ChatGPT` executable and `OpenAIXPlat.framework/OpenAIXPlat`.  
-**Method:** decode arm64 `DYLD_CHAINED_PTR_64_OFFSET` metadata pointers, follow `__objc_nlclslist` to class/metaclass `class_ro_t` records, decode relative method-list selector references, and resolve `+load` IMP addresses. Then inspect OpenAIXPlat instructions around the resolved IMPs with `llvm-objdump`.  
+**Baseline:** user-supplied ChatGPT iOS 1.2026.342 decrypted IPA, inspected locally. The IPA remains private and is not included in this repository.  
+**Images:** `ChatGPT.framework/ChatGPT` (core framework), `OpenAIXPlat.framework/OpenAIXPlat`, and the small main-app executable `ChatGPT`.  
+**Method:** decode arm64 `DYLD_CHAINED_PTR_64_OFFSET` Objective-C metadata; resolve non-lazy class names, metaclass method lists and `+load` IMPs; obtain exact function boundaries from `LC_FUNCTION_STARTS`; extract only target function bytes into temporary minimal Mach-O slices for `llvm-objdump` disassembly.  
 **Boundary:** static analysis only. No app execution, iOS 15/16 device test, or dyld failure reproduction.
+
+## 0. Correction to the previous report
+
+The five Sentry/ODC non-lazy classes previously labelled as belonging to the **main executable** are actually in **ChatGPT.framework/ChatGPT**, the 228 MiB core framework. The main app executable is only about 1.1 MiB, has an 11-slot `__objc_classlist`, and has no `__objc_nlclslist` section. Its class-list metadata must not be confused with the core framework's 5-slot `__objc_nlclslist`.
+
+The corrected count is therefore:
+
+- `ChatGPT.framework/ChatGPT`: 5 non-lazy classes with `+load`.
+- `OpenAIXPlat.framework/OpenAIXPlat`: 18 non-lazy classes with `+load`.
+- Main `ChatGPT` executable: no `__objc_nlclslist` section in this inspected build.
+
+This corrects the image attribution; the 23 class names and resolved IMP addresses themselves remain tied to the two framework images.
 
 ## 1. Resolved non-lazy classes
 
-The earlier metadata-only audit found 23 non-lazy class slots across the two images. This pass resolved every slot to a class name and found a class method named `load` in each corresponding metaclass method list.
+### ChatGPT.framework/ChatGPT: 5 classes
 
-### Main executable: 5 classes
+| Class | +load IMP | Function size |
+|---|---:|---:|
+| `SentryCrashDefaultMachineContextWrapper` | `0x09757d40` | 36 bytes |
+| `SentryAppStartTrackerHelper` | `0x0976049c` | 176 bytes |
+| `SentrySDKInternal` | `0x09782b34` | 12 bytes |
+| `SentrySysctlObjC` | `0x097a6140` | 76 bytes |
+| `ODCConversionService` | `0x09aeb640` | 84 bytes |
 
-| Class | +load IMP |
-|---|---:|
-| `SentryCrashDefaultMachineContextWrapper` | `0x09757d40` |
-| `SentryAppStartTrackerHelper` | `0x0976049c` |
-| `SentrySDKInternal` | `0x09782b34` |
-| `SentrySysctlObjC` | `0x097a6140` |
-| `ODCConversionService` | `0x09aeb640` |
-
-The `SentrySDKInternal` class-method list contains 77 selectors, including `load`, `initialize`, `startWithOptions:`, `installIntegrations`, `startSession`, `endSession`, and `startProfiler`. This identifies potential startup work to trace; selector presence alone does not establish when each method is called.
+The `SentrySDKInternal` class-method list contains 77 selectors, including `load`, `initialize`, `startWithOptions:`, `installIntegrations`, `startSession`, `endSession`, and `startProfiler`. Selector presence does not prove when each method is invoked.
 
 ### OpenAIXPlat: 18 classes
 
@@ -44,41 +54,77 @@ The `SentrySDKInternal` class-method list contains 77 selectors, including `load
 | `SCValdiWebViewNativeModuleFactory` | `0x001ee4b0` | Module-factory registration path |
 | `SCCBridgeObservablesTypesConverterRegistration` | `0x0084f380` | Passes a static registration descriptor to a shared helper |
 
-All 23 resolved IMP addresses fall inside the corresponding image's `__TEXT,__text` range.
+All resolved IMPs fall inside their respective image's `__TEXT,__text` range.
 
-## 2. Instruction-level findings in OpenAIXPlat
+## 2. ChatGPT.framework +load instruction findings
 
-The 15 module-factory classes listed above have very small `+load` implementations that tail-branch directly to `_SCValdiModuleFactoryRegisterWithClass` (symbol address `0x8abb34`). In the inspected implementation, that helper constructs a stack block and calls `_SCValdiModuleFactoryRegisterWithBlock`. This is evidence of eager Valdi module-factory registration during Objective-C class loading.
+The five framework methods were disassembled individually:
+
+- `SentryCrashDefaultMachineContextWrapper +load` is 36 bytes. It calls two internal helpers, stores the returned value into a global slot, and returns.
+- `SentryAppStartTrackerHelper +load` is 176 bytes. It performs several helper calls, updates a global pointer, and stores a byte result. The exact semantic purpose of the helper calls is not yet established.
+- `SentrySDKInternal +load` is a 12-byte tail-branch stub: it loads a global object pointer and branches to an internal helper at `0x9c20b20`. The helper's call graph remains to be resolved.
+- `SentrySysctlObjC +load` is 76 bytes. It obtains/replaces a global object, invokes a helper with a constant address, stores the returned object, and returns.
+- `ODCConversionService +load` is 84 bytes. It obtains/replaces a global object and then invokes a function pointer loaded indirectly from a global slot. That indirect target must be resolved before assigning a semantic label.
+
+These are concrete early class-load actions, but none of the inspected stubs alone demonstrates a call to a missing iOS 17/18 framework API.
+
+## 3. OpenAIXPlat +load instruction findings
+
+The 15 module-factory classes listed above have small `+load` implementations that tail-branch directly to `_SCValdiModuleFactoryRegisterWithClass` (reported symbol address `0x8abb34`). The inspected helper constructs a stack block and calls `_SCValdiModuleFactoryRegisterWithBlock`. This is evidence of eager Valdi module-factory registration during Objective-C class loading.
 
 `ValdiLottieAnimatedImageView +load` obtains the view class using `_objc_opt_class` and tail-branches to `_SCValdiRegisterViewClassReplacement`.
 
-The two converter-registration classes load static descriptor addresses and branch to a shared helper at `0xda144`. The callback code associated with the Octane registration references the strings `SCValdiBridgeSignal`, `SCValdiBridgeWritableSignal`, `makeSignalConverter@valdi_octane/src/NativeSignalConverter`, and `makeWritableSignalConverter@valdi_octane/src/NativeSignalConverter`.
+The two converter-registration classes load static descriptor addresses and branch to a shared helper at `0xda144`. The callback code associated with the Octane registration references `SCValdiBridgeSignal`, `SCValdiBridgeWritableSignal`, `makeSignalConverter@valdi_octane/src/NativeSignalConverter`, and `makeWritableSignalConverter@valdi_octane/src/NativeSignalConverter`.
 
-The inspected OpenAIXPlat `+load` stubs and the resolved module-factory helper show Objective-C/Valdi registration work. This narrow trace did not reveal direct calls from those stubs to AppIntents, ActivityKit, Observation, FinanceKit, or MarketplaceKit. That is **not** proof those APIs are absent from later factory callbacks or other startup paths.
+The inspected stubs show registration work. This narrow trace did not reveal direct calls from those stubs to AppIntents, ActivityKit, Observation, FinanceKit, or MarketplaceKit. That is not proof those APIs are absent from later factory callbacks or other startup paths.
 
-## 3. Compatibility interpretation
+## 4. Seven ChatGPT.framework static initializer targets
 
-1. These 23 `+load` methods are genuine early Objective-C runtime work, not merely unused class metadata.
-2. OpenAIXPlat eagerly registers several ChatGPT native module factories before ordinary app lifecycle callbacks. This means module availability and class registration need to be considered separately from when a module is first invoked.
-3. The main executable's Sentry and ODC classes are also non-lazy and have `+load`; their implementations have not yet been disassembled in this pass.
-4. The presence of `+load` does not itself prove an iOS 15/16 launch blocker. A blocker requires evidence of a missing strong symbol, an unguarded unavailable API call, an incompatible runtime assumption, or a reproduced launch failure.
-5. Do not delete `__objc_nlclslist` entries, strip `+load`, or suppress factory registration as a compatibility workaround. Doing so could silently remove required native modules.
+The framework's `__TEXT,__init_offsets` contains seven entries. Using `LC_FUNCTION_STARTS`, each target was confirmed as an exact function start and its size was measured.
 
-## 4. Reproduction
+| Target | Function size | Observed code shape |
+|---|---:|---|
+| `0x976e554` | 64 bytes | Calls shared setup helper, then passes two data addresses to common registration helper `0x9bf25f8` |
+| `0x9778970` | 64 bytes | Same call pattern with different data addresses |
+| `0x978fc84` | 64 bytes | Same call pattern with different data addresses |
+| `0x97a610c` | 52 bytes | Loads/replaces a global object and calls a helper |
+| `0x9ad0aa8` | 168 bytes | Indirect helper call; allocates a 0x1510-byte stack buffer; copies 0x1500 bytes into it; copies 0x70 bytes to a global buffer; calls common registration helper |
+| `0x9ad0b50` | 68 bytes | Calls an allocation/setup helper and the common registration helper |
+| `0x9ad0b94` | 36 bytes | Loads a floating-point constant, calls a helper, and stores the returned value in a global slot |
 
-Run the new read-only auditor against an extracted Mach-O image:
+The first three initializers share a recognizable registration pattern. The exact registered types and semantic names have not yet been established, so this report does not assign them speculative labels. The large initializer at `0x9ad0aa8` includes a sizable stack buffer and data-copy sequence; it warrants follow-up to identify the source data and registration callback.
+
+## 5. Compatibility interpretation
+
+1. There are 23 resolved non-lazy `+load` methods across the two frameworks, not the main app executable.
+2. OpenAIXPlat eagerly registers native module factories before ordinary app lifecycle callbacks. Module registration must be distinguished from later module instantiation and API invocation.
+3. ChatGPT.framework has seven static initializer entries with concrete function bodies. Their presence is not itself evidence of an OS-version blocker.
+4. The main executable has no `__objc_nlclslist` in this build. Do not infer that the framework's class-load work belongs to the app executable.
+5. Do not delete `__objc_nlclslist` entries, strip `+load`, or suppress factory registration as a compatibility workaround. That could silently remove required native modules.
+6. A launch blocker still requires evidence of a missing strong symbol, an unguarded unavailable API call, an incompatible runtime assumption, or a reproduced launch failure.
+
+## 6. Reproduction tools
+
+Resolve the non-lazy class names and `+load` IMPs:
 
 ```sh
-python3 scripts/audit_objc_load_methods.py /path/to/ChatGPT
+python3 scripts/audit_objc_load_methods.py /path/to/ChatGPT.framework/ChatGPT
 python3 scripts/audit_objc_load_methods.py /path/to/OpenAIXPlat
 ```
 
-The script requires `llvm-objdump` and currently targets the chained-pointer encoding observed in these arm64 images (`DYLD_CHAINED_PTR_64_OFFSET`, format 6). It prints class names, resolved `+load` implementation addresses, and whether each address falls within `__text`.
+Disassemble only selected functions, without making `llvm-objdump` scan the entire large framework for each target:
 
-## 5. Next trace targets
+```sh
+python3 scripts/disassemble_macho_functions.py /path/to/ChatGPT.framework/ChatGPT 0x9757d40 0x976049c 0x9782b34 0x97a6140 0x9aeb640
+python3 scripts/disassemble_macho_functions.py /path/to/ChatGPT.framework/ChatGPT 0x976e554 0x9778970 0x978fc84 0x97a610c 0x9ad0aa8 0x9ad0b50 0x9ad0b94
+```
 
-1. Disassemble the five main-executable `+load` implementations, especially `SentrySDKInternal` and `ODCConversionService`.
-2. Follow the seven core-framework `__init_offsets` targets and correlate them with Observation/AppIntents plugin registration.
-3. Determine whether the FinanceKit periodic-sync plugin is instantiated unconditionally or behind a capability/availability gate.
-4. Trace Valdi factory registration to the point where individual modules are instantiated, then map any iOS 17/18-only API usage to availability checks.
-5. Keep the IPA private. Commit only the original analysis script and this sanitized report.
+The disassembler requires a thin little-endian arm64 Mach-O and `llvm-objdump`. It reads `LC_FUNCTION_STARTS`, extracts only exact function-start ranges from `__TEXT`, and disassembles temporary minimal Mach-O slices. It does not alter the source binary.
+
+## 7. Next trace targets
+
+1. Resolve the internal helper reached by `SentrySDKInternal +load` at `0x9c20b20` and the indirect function pointer used by `ODCConversionService +load`.
+2. Resolve the helper and descriptor/data arguments shared by the first three static initializer functions.
+3. Identify the large static initializer's copied data and callback at `0x9ad0aa8`.
+4. Correlate these exact paths with the previously observed Observation/AppIntents startup plugin factories and determine whether those factories are instantiated unconditionally or behind availability/capability gates.
+5. Keep the IPA private. Commit only analysis scripts and sanitized findings.
