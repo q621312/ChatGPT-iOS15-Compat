@@ -40,8 +40,8 @@ PLATFORM_TARGETS = [
     "0x6e8bd8", "0x7632a4", "0x777730", "0x8e75d4",
     "0x90b528", "0x9197c4",
 ]
-BRANCH_RE = re.compile(r"\\b(bl|blr|br|b(?:\\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\\s+([^;]+)$")
-LOAD_RE = re.compile(r"\\b(adrp|ldr|ldrsw)\\s+([^;]+)$")
+BRANCH_RE = re.compile(r"\b(bl|blr|br|b(?:\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\s+([^;]+)$")
+LOAD_RE = re.compile(r"\b(adrp|ldr|ldrsw)\s+([^;]+)$")
 
 
 def command(args: list[str], timeout: int = 900) -> str:
@@ -72,7 +72,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
     current = None
     summaries: dict[str, list[str]] = {}
     for line in output.splitlines():
-        header = re.match(r"## (0x[0-9a-fA-F]+)(?: \\(size=(\\d+)\\))?", line)
+        header = re.match(r"## (0x[0-9a-fA-F]+)(?: \(size=(\d+)\))?", line)
         if header:
             current = header.group(1)
             summaries[current] = []
@@ -85,7 +85,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
             summaries[current].append(f"{branch.group(1)} {branch.group(2).strip()}")
         elif load and current in {"0x98a6ef0", "0x98a6f44", "0x9aeb640"}:
             summaries[current].append(f"{load.group(1)} {load.group(2).strip()}")
-    print(f"\\n[{label}] selected function control-flow / indirect-load summary")
+    print(f"\n[{label}] selected function control-flow / indirect-load summary")
     for address in addresses:
         rows = summaries.get(address)
         if rows is None:
@@ -141,28 +141,28 @@ def main() -> int:
                   f"nonlazy_class_slots={nonlazy if nonlazy is not None else 'absent'}")
 
         # Objective-C audit: only class names and implementation addresses are emitted.
-        print("\\n[Objective-C] non-lazy +load classes")
+        print("\n[Objective-C] non-lazy +load classes")
         for label in ("core", "platform"):
             output = command([
                 sys.executable, str(ROOT / "scripts" / "audit_objc_load_methods.py"),
                 str(extracted[label]), "--objdump", objdump,
             ])
             for line in output.splitlines():
-                if line.startswith("Non-lazy +load methods:") or re.match(r"0x[0-9a-fA-F]+\\s", line):
+                if line.startswith("Non-lazy +load methods:") or re.match(r"0x[0-9a-fA-F]+\s", line):
                     print(f"  {label}: {line.strip()}")
 
         print_disassembly_summary(extracted["core"], CORE_TARGETS, objdump, "ChatGPT.framework")
         print_disassembly_summary(extracted["platform"], PLATFORM_TARGETS, objdump, "OpenAIXPlat")
 
         # Only report the presence of compatibility-sensitive imports, not full symbol tables.
-        print("\\n[dyld] selected compatibility-sensitive linked frameworks")
+        print("\n[dyld] selected compatibility-sensitive linked frameworks")
         interesting = ("AppIntents", "ActivityKit", "Observation", "FinanceKit", "MarketplaceKit")
         for label, image in (("core", extracted["core"]), ("platform", extracted["platform"])):
             output = command([objdump, "--macho", "--dylibs-used", str(image)])
             matches = sorted({name for name in interesting if name in output})
             print(f"  {label}: {', '.join(matches) if matches else 'none detected'}")
 
-    print("\\n[privacy] temporary IPA and extracted Mach-O images removed; no binary artifact uploaded")
+    print("\n[privacy] temporary IPA and extracted Mach-O images removed; no binary artifact uploaded")
     return 0
 
 
