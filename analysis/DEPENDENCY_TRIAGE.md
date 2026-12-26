@@ -146,3 +146,29 @@ python scripts/report_linkage.py /path/to/private.ipa --all-binaries --json all-
 ```
 
 This inventory is static. Runtime module enumeration on an actual device is the next complementary step; static load commands do not reveal which lazily invoked or extension-only code paths are exercised in a given session.
+
+
+## 9. Symbol-level confirmation for the strong-linked modern dependencies
+
+The dyld bind tables were also grouped by imported library for the main executable, ChatGPT.framework, and OpenAIXPlat.framework. Counts below are bind records / distinct imported symbol names. These are symbol references, not counts of source-level call sites.
+
+| Binary | Framework | Bind records / unique names | Representative imported API family |
+|---|---|---:|---|
+| Main executable | AppIntents | 360 / 357 | AppIntent, shortcut phrases/builders, dependency injection, shortcut provider |
+| Main executable | ActivityKit | 3 / 3 | Activity authorization state |
+| Main executable | Observation runtime | 9 / 8 | Observable protocol, registrar access/mutation tracking |
+| ChatGPT.framework | ActivityKit | 96 / 68 | Live Activity state/content updates, push-token updates, update/end |
+| ChatGPT.framework | FinanceKit | 23 / 23 | FinanceStore, authorization, account/transaction background delivery |
+| ChatGPT.framework | MarketplaceKit | 8 / 8 | App distributor and current distribution channel |
+| ChatGPT.framework | AppIntents | 7 / 7 | Intent dependency manager, indexed entities, live activity intent |
+| ChatGPT.framework | Observation runtime | 207 / 9 | Observation registrar and tracking; repeated bind sites |
+| OpenAIXPlat.framework | Observation runtime | 8 / 8 | Observation registrar access/mutation tracking |
+
+This narrows the engineering hypotheses:
+- AppIntents is not merely a transitive framework name: the main executable contains a substantial set of imported AppIntents symbols.
+- ActivityKit usage is concentrated in ChatGPT.framework (96 bind records), while the main executable also imports the authorization-info API.
+- FinanceKit imports cover both authorization and background-delivery configuration. This is consistent with a dedicated finance/background-delivery feature, but does not prove that the feature is startup-critical.
+- MarketplaceKit imports are comparatively narrow and concern distribution-channel identification. This may be easier to isolate than the Observation runtime, but call-site and initialization analysis is still required.
+- Observation appears across the main executable, ChatGPT.framework, and OpenAIXPlat.framework. Its use is therefore distributed across the main dependency graph rather than isolated in one optional extension.
+
+The next analysis step is to map these imported symbols to their referencing sections/functions where possible, then correlate those references with Swift metadata, Objective-C class metadata, and static initializer sections. A symbol bind alone does not reveal whether the associated code executes during launch.
