@@ -8,7 +8,7 @@ REQUIRED = [
     "README.md", "docs/PROJECT_PLAN.md", "docs/IOS_API_COMPATIBILITY.md",
     "docs/TEST_MATRIX.md", "scripts/inspect_macho.py",
     "scripts/inspect_dyld_imports.py", "scripts/report_linkage.py",
-    "scripts/audit_initializers.py", "scripts/audit_startup_metadata.py",
+    "scripts/audit_initializers.py", "scripts/audit_startup_metadata.py", "analysis/reports/STARTUP_METADATA_AUDIT.md",
 ]
 FORBIDDEN_SUFFIXES = {".ipa", ".tipa", ".mobileprovision", ".p12", ".p8"}
 FORBIDDEN_NAMES = {"AuthKey", "private_key", "credentials.json"}
