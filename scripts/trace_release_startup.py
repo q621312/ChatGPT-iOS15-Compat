@@ -250,19 +250,18 @@ def print_offset_reference_scan(image: Path, objdump: str, label: str,
 
 def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int, list[tuple[str, str]]]:
     """Find nearby ADRP-based slot accesses without crossing base-register clobbers."""
-    address_re = re.compile(r"^\\s*(?:0x)?([0-9a-fA-F]{4,16}):\\s*(.*)$")
+    address_re = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
     adrp_re = re.compile(
-        r"\\badrp\\s+(x[0-9]+),.*(?:0x)?" + re.escape(page) + r"\\b",
+        r"\badrp\s+(x[0-9]+),.*(?:0x)?" + re.escape(page) + r"\b",
         re.IGNORECASE,
     )
     slot_re = re.compile(
-        r"\\b(?:ldr|str|ldur|stur)\\s+(?:x[0-9]+|w[0-9]+),\\s*\\["
-        r"(x[0-9]+),\\s*#" + re.escape(slot_offset) + r"\\]",
+        r"\b(?:ldr|str|ldur|stur)\s+(?:x[0-9]+|w[0-9]+),\s*\["
+        r"(x[0-9]+),\s*#" + re.escape(slot_offset) + r"\]",
         re.IGNORECASE,
     )
-    # AArch64 BL/BLR may overwrite caller-saved x0-x18. Other common
-    # destination-writing instructions invalidate a pending ADRP base when
-    # they write that same register. Stores, compares and branches do not.
+    # BL/BLR clobber caller-saved x0-x18. Track common destination-writing
+    # instructions so a stale ADRP base cannot survive a register overwrite.
     destination_writers = {
         "adr", "adrp", "add", "adds", "sub", "subs", "mov", "movz",
         "movn", "movk", "orr", "eor", "and", "ands", "lsl", "lsr",
@@ -271,6 +270,7 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
         "csel", "csinc", "csinv", "csneg", "cset", "madd", "msub",
         "mul", "mneg", "fmov", "fcvt", "scvtf", "ucvtf",
     }
+    caller_saved = {f"x{i}" for i in range(19)}
     pending: list[tuple[str, str, int]] = []
     hits: list[tuple[str, str]] = []
     instruction_lines = 0
@@ -281,10 +281,7 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
         instruction_lines += 1
         address, raw_instruction = match.groups()
         current_address = f"0x{int(address, 16):x}"
-        # llvm-objdump can include raw instruction bytes in tab-separated
-        # columns. Keep the final column as assembly, but retain the full line
-        # for ADRP's resolved-address annotation (e.g. "; 0xd3ba000").
-        columns = raw_instruction.split("\\t")
+        columns = raw_instruction.split("\t")
         assembly = columns[-1].strip() if len(columns) > 1 else raw_instruction.strip()
         assembly = assembly.split(";", 1)[0].strip()
         adrp = adrp_re.search(raw_instruction)
@@ -298,13 +295,13 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
             if any(reg == base and distance <= 5
                    for reg, _adrp_address, distance in pending):
                 hits.append((current_address, assembly))
-        mnemonic_match = re.match(r"([a-z][a-z0-9.]*)\\s+(.+)$", assembly, re.IGNORECASE)
+        mnemonic_match = re.match(r"([a-z][a-z0-9.]*)\s+(.+)$", assembly, re.IGNORECASE)
         if mnemonic_match:
             mnemonic, operands = mnemonic_match.groups()
             mnemonic = mnemonic.lower()
             if mnemonic in {"bl", "blr"}:
                 pending = [(reg, addr, distance) for reg, addr, distance in pending
-                           if reg not in {f"x{i}" for i in range(19)}]
+                           if reg not in caller_saved]
             elif mnemonic in destination_writers:
                 destination = re.match(r"(x[0-9]+|w[0-9]+),", operands, re.IGNORECASE)
                 if destination:
