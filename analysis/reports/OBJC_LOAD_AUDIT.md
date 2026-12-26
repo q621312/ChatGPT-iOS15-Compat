@@ -121,10 +121,55 @@ python3 scripts/disassemble_macho_functions.py /path/to/ChatGPT.framework/ChatGP
 
 The disassembler requires a thin little-endian arm64 Mach-O and `llvm-objdump`. It reads `LC_FUNCTION_STARTS`, extracts only exact function-start ranges from `__TEXT`, and disassembles temporary minimal Mach-O slices. It does not alter the source binary.
 
-## 7. Next trace targets
+## 7. Follow-up resolution of Objective-C stubs and imported symbols
 
-1. Resolve the internal helper reached by `SentrySDKInternal +load` at `0x9c20b20` and the indirect function pointer used by `ODCConversionService +load`.
-2. Resolve the helper and descriptor/data arguments shared by the first three static initializer functions.
-3. Identify the large static initializer's copied data and callback at `0x9ad0aa8`.
-4. Correlate these exact paths with the previously observed Observation/AppIntents startup plugin factories and determine whether those factories are instantiated unconditionally or behind availability/capability gates.
-5. Keep the IPA private. Commit only analysis scripts and sanitized findings.
+The framework's short branch stubs were decoded through their chained-fixup import slots and Objective-C selector references. This resolves several calls that initially looked like opaque internal helper addresses:
+
+| Stub address | Resolved target |
+|---|---|
+| `0x9bf37c8` | `_pthread_self` |
+| `0x9bf375c` | `_pthread_mach_thread_np` |
+| `0x9bf33fc` | `_objc_retainAutoreleasedReturnValue` |
+| `0x9bf32e8` | `_objc_release` |
+| `0x9bf31bc` | `_objc_autoreleasePoolPush` |
+| `0x9bf31b0` | `_objc_autoreleasePoolPop` |
+| `0x9bf25f8` | `___cxa_atexit` |
+| `0x9bf3090` | `_memcpy` |
+| `0x9bf26e8` | `___stack_chk_fail` |
+| `0x9bf2100` | C++ `std::__1::basic_string<...>::__init(unsigned long, char)` |
+| `0x9bf285c` | `_asin` |
+
+The Objective-C message stubs used by Sentry class-load methods resolve to these selectors:
+
+- `0x9bfe1a0`: `date`
+- `0x9c10340`: `processInfo`
+- `0x9c00980`: `environment`
+- `0x9c0dd20`: `objectForKeyedSubscript:`
+- `0x9c09580`: `isEqualToString:`
+- `0x9c02ba0`: `getAbsoluteTime`
+- `0x9c20b20`: `startLaunchProfile`
+
+Updated interpretation of the five framework `+load` methods:
+
+1. `SentryCrashDefaultMachineContextWrapper +load` calls `pthread_self` and `pthread_mach_thread_np`, then stores the result in a global slot.
+2. `SentryAppStartTrackerHelper +load` queries the current date and process information/environment, performs a keyed lookup and string comparison, and retains/releases Objective-C return values. This is consistent with collecting launch/environment context, but the exact high-level Sentry intent is not proven by the call sequence alone.
+3. `SentrySDKInternal +load` dispatches the Objective-C selector `startLaunchProfile` on the loaded global object.
+4. `SentrySysctlObjC +load` obtains a date object, updates a global object slot, then dispatches `getAbsoluteTime`.
+5. `ODCConversionService +load` obtains a date object, updates a global object slot, and releases the previous value through `_objc_release`.
+
+The seven static initializer functions also resolve to a clearer runtime pattern:
+
+- The first three call `_objc_autoreleasePoolPush`, register a destructor with `___cxa_atexit`, then call `_objc_autoreleasePoolPop`. These are C++/Objective-C static-object lifetime registrations, not direct calls to the newer Apple frameworks identified in the dylib inventory.
+- The fourth obtains an Objective-C date object, retains the autoreleased result, swaps a global object pointer, and releases the previous object.
+- The fifth calls a C++ `basic_string` initializer through an imported function pointer, uses `_memcpy` to copy a 0x1500-byte region, copies a 0x70-byte structure into global storage, and registers cleanup with `___cxa_atexit`.
+- The sixth calls the C++ `basic_string` initializer and registers cleanup with `___cxa_atexit`.
+- The seventh calls `_asin` on a stored floating-point constant and writes the result into a global slot.
+
+These resolved imports and selectors make the initializer behavior more concrete. They still do not prove that the code is compatible with iOS 15/16, but they do not show an obvious direct dependency on AppIntents, ActivityKit, Observation, FinanceKit, or MarketplaceKit either.
+
+## 8. Next trace targets
+
+1. Resolve the implementation behind `SentrySDKInternal +load`'s `startLaunchProfile` selector and inspect the indirect callback used by the ODC conversion service.
+2. Identify the type/descriptor data passed to the shared `___cxa_atexit` registrations and the copied static data in initializer `0x9ad0aa8`.
+3. Correlate these concrete early initialization paths with the Observation/AppIntents startup plugin factories and determine whether those factories are instantiated unconditionally or behind availability/capability gates.
+4. Keep the IPA private. Commit only analysis scripts and sanitized findings.
