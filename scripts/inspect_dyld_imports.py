@@ -28,6 +28,7 @@ def main() -> int:
         "--show-symbols", action="store_true",
         help="Print imported symbol names (may disclose proprietary implementation metadata)",
     )
+    parser.add_argument("--all-imports", action="store_true", help="Include strong imports, not only weak imports")
     parser.add_argument("--objdump", default="llvm-objdump", help="Path to llvm-objdump")
     args = parser.parse_args()
 
@@ -45,6 +46,8 @@ def main() -> int:
     for line in proc.stdout:
         fields = line.split()
         if "bind" not in fields:
+            continue
+        if not args.all_imports and not ("(weak" in fields and "import)" in fields):
             continue
         bind_index = fields.index("bind")
         tail = fields[bind_index + 1 :]
