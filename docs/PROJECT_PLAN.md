@@ -26,4 +26,8 @@ Every finding must identify the affected binary/framework, observed load command
 - Phase 3: **not started**. No compatibility shim or modified app binary is justified until the loader-critical dependencies and startup paths are mapped.
 - Phase 4: **not started**. No iOS 15/16 device test or successful native port is claimed.
 
-The static GitHub Actions validation passed for commit `21443609a6d2c39373acb1eb20b93855c307e05b` (run [#42](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/51920566400)). This checks Python syntax and repository artifact policy only; it does not run the IPA audit or build an iOS app. No Apple-platform build has been started.
+## Repository validation
+
+The static workflow now compiles both `scripts/` and `tests/`, runs synthetic unit tests for the Mach-O parser (thin little-endian, thin big-endian, fat-container, deployment-version decoding, dylib load-command parsing, and non-Mach-O handling), then checks required repository files and prohibited private artifacts. These tests use generated fixture bytes and do not require or expose the private IPA. They validate parser behavior on controlled fixtures; they do not replace a fresh audit of the user's actual IPA.
+
+Run [#43](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/51921186733) passed before the synthetic parser tests were added. The updated workflow's result is pending. No Apple-platform build has been started.
