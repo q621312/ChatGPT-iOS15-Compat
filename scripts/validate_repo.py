@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REQUIRED = ["README.md", "docs/PROJECT_PLAN.md", "docs/IOS_API_COMPATIBILITY.md", "docs/TEST_MATRIX.md"]
+REQUIRED = ["README.md", "docs/PROJECT_PLAN.md", "docs/IOS_API_COMPATIBILITY.md", "docs/TEST_MATRIX.md", "scripts/inspect_macho.py"]
 FORBIDDEN_SUFFIXES = {".ipa", ".tipa", ".mobileprovision", ".p12", ".p8"}
 FORBIDDEN_NAMES = {"AuthKey", "private_key", "credentials.json"}
 
