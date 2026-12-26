@@ -9,7 +9,6 @@ on:
       - "scripts/audit_startup_metadata.py"
       - "scripts/audit_objc_load_methods.py"
       - "scripts/disassemble_macho_functions.py"
-      - "analysis/reports/RELEASE_TRACE_RUN*.md"
   workflow_dispatch:
 
 permissions:
