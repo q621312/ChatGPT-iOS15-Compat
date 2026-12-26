@@ -1,0 +1,8 @@
+*.ipa
+*.tipa
+*.mobileprovision
+*.p12
+*.p8
+.DS_Store
+__pycache__/
+*.py[cod]
