@@ -180,8 +180,6 @@ def print_disassembly_summary(image: Path, addresses: list[str],
 def print_offset_reference_scan(image: Path, objdump: str, label: str,
                                offsets: tuple[str, ...], limit: int = 100) -> None:
     """Stream disassembly and emit only selected structure-offset references."""
-    # Framework disassembly can exceed 1.6 GB and may contain arbitrary bytes
-    # from embedded data. Stream bytes and decode each line loss-tolerantly.
     process = subprocess.Popen(
         [objdump, "--macho", "--disassemble", str(image)],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
