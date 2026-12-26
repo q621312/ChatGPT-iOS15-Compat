@@ -179,34 +179,53 @@ def print_disassembly_summary(image: Path, addresses: list[str],
 
 def print_offset_reference_scan(image: Path, objdump: str, label: str,
                                offsets: tuple[str, ...], limit: int = 100) -> None:
-    """Stream disassembly and emit only selected structure-offset references."""
+    """Stream disassembly and report offset tokens without requiring an address format."""
     process = subprocess.Popen(
         [objdump, "--macho", "--disassemble", str(image)],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
     )
     assert process.stdout is not None
-    address_re = re.compile(r"^\s*([0-9a-fA-F]{8,16}):\s*(.*)$")
+    address_re = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{8,16}):\s*(.*)$")
+    patterns = tuple(
+        re.compile(r"(?<![0-9a-fA-F])#?" + re.escape(value) +
+                   r"(?![0-9a-fA-F])", re.IGNORECASE)
+        for value in offsets
+    )
+    instruction_lines = 0
     hits: list[tuple[str, str]] = []
-    patterns = tuple(re.compile(r"(?<![0-9a-fA-F])#?" + re.escape(value) +
-                                r"(?![0-9a-fA-F])", re.IGNORECASE)
-                     for value in offsets)
     for raw_line in process.stdout:
         line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
         match = address_re.match(line)
-        if not match:
-            continue
-        address, instruction = match.groups()
-        if any(pattern.search(instruction) for pattern in patterns):
-            hits.append((address, instruction.strip()))
+        if match:
+            instruction_lines += 1
+            address, instruction = match.groups()
+            searchable = instruction
+            rendered_address = f"0x{int(address, 16):x}"
+        else:
+            # LLVM builds differ in whether instruction addresses carry a 0x
+            # prefix or include raw-byte columns. Do not silently discard a
+            # candidate line solely because its address layout differs.
+            if ":" not in line:
+                continue
+            prefix, searchable = line.split(":", 1)
+            if not re.fullmatch(r"\s*(?:0x)?[0-9a-fA-F]{4,16}\s*", prefix):
+                continue
+            instruction_lines += 1
+            rendered_address = prefix.strip()
+        if any(pattern.search(searchable) for pattern in patterns):
+            hits.append((rendered_address, searchable.strip()))
     return_code = process.wait()
     if return_code:
         raise RuntimeError(f"llvm-objdump offset scan exited {return_code}")
     print(f"\n[{label}] selected structure-offset reference sites")
-    print(f"  searched offsets: {', '.join(offsets)}; matches={len(hits)}")
+    print(f"  searched offsets: {', '.join(offsets)}; "
+          f"instruction_lines={instruction_lines}; matches={len(hits)}")
     for address, instruction in hits[:limit]:
-        print(f"  0x{int(address, 16):x}: {instruction}")
+        print(f"  {address}: {instruction}")
     if len(hits) > limit:
         print(f"  ... {len(hits) - limit} additional matches omitted")
+    if instruction_lines == 0:
+        print("  WARNING: no disassembly instruction lines recognized; scan is inconclusive")
 
 
 def main() -> int:
