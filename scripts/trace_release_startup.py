@@ -125,7 +125,8 @@ def print_disassembly_summary(image: Path, addresses: list[str],
         # useful for broad scans, but can omit register moves needed for dataflow.
         full_capture = {"0x9aeb640", "0x1e1bc4", "0x1e1c14",
                         "0x1e2528", "0x1e25e4", "0x1e26bc",
-                        "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8"}
+                        "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8",
+                        "0x1e24dc", "0x1e26a8"}
         if current in full_capture and line.strip():
             summaries[current].append(line.strip())
             continue
@@ -171,7 +172,10 @@ def print_disassembly_summary(image: Path, addresses: list[str],
             print(f"  {address}: no branch/load instructions captured")
         else:
             print(f"  {address}:")
-            limit = 128 if address in {"0xd8f1c", "0xd8b44", "0xa9edfc"} else (48 if address in {"0x98a6ef0", "0x9aeb640", "0xa9ee2c",
+            limit = 160 if address in {"0x1e1bc4", "0x1e1c14", "0x1e2528",
+                                      "0x1e25e4", "0x1e26bc", "0x1e26f4",
+                                      "0x1e2714", "0x1e2728", "0x1e6ea8",
+                                      "0x1e24dc", "0x1e26a8"} else (128 if address in {"0xd8f1c", "0xd8b44", "0xa9edfc"} else (48 if address in {"0x98a6ef0", "0x9aeb640", "0xa9ee2c",
                                       "0xa9ef04", "0xa9e694", "0xa9f72c",
                                       "0xa9f720", "0xa9f000", "0xa9fc60",
                                       "0xa9b880", "0xa9b8e8", "0xd93b4",
@@ -188,7 +192,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                                       "0xd963c", "0xd9774", "0xd9810",
                                       "0xd8df0", "0x8aba5c", "0x10c11c",
                                       "0xd8f1c", "0xd8b44", "0x10bd4c", "0xa9edfc", "0xa9ebb0",
-                                      "0xa9e7b4", "0xa9e694", "0xa9ede4"} else 24)
+                                      "0xa9e7b4", "0xa9e694", "0xa9ede4"} else 24))
             for row in rows[:limit]:
                 print(f"    {row}")
 
@@ -242,6 +246,62 @@ def print_offset_reference_scan(image: Path, objdump: str, label: str,
         print(f"  ... {len(hits) - limit} additional matches omitted")
     if instruction_lines == 0:
         print("  WARNING: no disassembly instruction lines recognized; scan is inconclusive")
+
+
+def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
+                                    slot_offset: str, label: str,
+                                    limit: int = 40) -> list[str]:
+    """Find ADRP + nearby load/store references to one exact global data slot."""
+    process = subprocess.Popen(
+        [objdump, "--macho", "--disassemble", str(image)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    assert process.stdout is not None
+    address_re = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
+    adrp_re = re.compile(
+        r"\badrp\s+(x[0-9]+),.*(?:0x)?" + re.escape(page) + r"\b",
+        re.IGNORECASE,
+    )
+    slot_re = re.compile(
+        r"\b(?:ldr|str|ldur|stur)\s+(?:x[0-9]+|w[0-9]+),\s*\["
+        r"(x[0-9]+),\s*#" + re.escape(slot_offset) + r"\]",
+        re.IGNORECASE,
+    )
+    pending: list[tuple[str, str, int]] = []
+    hits: list[tuple[str, str]] = []
+    instruction_lines = 0
+    for raw_line in process.stdout:
+        line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+        match = address_re.match(line)
+        if not match:
+            continue
+        instruction_lines += 1
+        address, instruction = match.groups()
+        current_address = f"0x{int(address, 16):x}"
+        adrp = adrp_re.search(instruction)
+        if adrp:
+            pending.append((adrp.group(1).lower(), current_address, 0))
+        slot = slot_re.search(instruction)
+        if slot:
+            base = slot.group(1).lower()
+            for reg, adrp_address, distance in pending:
+                if reg == base and distance <= 5:
+                    hits.append((current_address, instruction.strip()))
+                    break
+        pending = [(reg, addr, distance + 1)
+                   for reg, addr, distance in pending if distance < 5]
+    return_code = process.wait()
+    if return_code:
+        raise RuntimeError(f"llvm-objdump global-slot scan exited {return_code}")
+    print(f"\n[{label}] exact global-slot references")
+    print(f"  slot: {page}+{slot_offset}; instruction_lines={instruction_lines}; matches={len(hits)}")
+    for address, instruction in hits[:limit]:
+        print(f"  {address}: {instruction}")
+    if len(hits) > limit:
+        print(f"  ... {len(hits) - limit} additional matches omitted")
+    if instruction_lines == 0:
+        print("  WARNING: no disassembly instruction lines recognized; scan is inconclusive")
+    return [address for address, _ in hits[:limit]]
 
 
 def main() -> int:
@@ -305,6 +365,22 @@ def main() -> int:
                                     ("0xe20", "0xe38"))
         print_offset_reference_scan(extracted["core"], objdump, "ChatGPT.framework",
                                     ("0x470",))
+        # ODC +load reads a global function-pointer slot at 0xd3ba470.
+        odc_slot_sites = print_global_slot_reference_scan(
+            extracted["core"], objdump, "d3ba000", "0x470", "ChatGPT.framework"
+        )
+        if odc_slot_sites:
+            print_disassembly_summary(
+                extracted["core"], odc_slot_sites[:24], objdump,
+                "ChatGPT.framework ODC global-slot callers",
+            )
+
+        # Expand full containing functions for Valdi globals; short summaries
+        # were insufficient to establish whether these paths initialize slots.
+        print_disassembly_summary(
+            extracted["platform"], ["0x1e24dc", "0x1e26a8"], objdump,
+            "OpenAIXPlat Valdi global initializers",
+        )
 
         # Only report the presence of compatibility-sensitive imports, not full symbol tables.
         print("\n[dyld] selected compatibility-sensitive linked frameworks")
