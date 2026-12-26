@@ -149,7 +149,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
             print(f"  {address}: no branch/load instructions captured")
         else:
             print(f"  {address}:")
-            limit = 48 if address in {"0x98a6ef0", "0x9aeb640", "0xa9ee2c",
+            limit = 128 if address in {"0xd8f1c", "0xd8b44", "0xa9edfc"} else (48 if address in {"0x98a6ef0", "0x9aeb640", "0xa9ee2c",
                                       "0xa9ef04", "0xa9e694", "0xa9f72c",
                                       "0xa9f720", "0xa9f000", "0xa9fc60",
                                       "0xa9b880", "0xa9b8e8", "0xd93b4",
@@ -165,7 +165,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                                       "0xaa3300", "0xa9f834", "0xd9864", "0xd99cc",
                                       "0xd963c", "0xd9774", "0xd9810",
                                       "0xd8df0", "0x8aba5c", "0x10c11c",
-                                      "0xd8f1c", "0xd8b44", "0x10bd4c", "0xa9edfc", "0xa9ebb0"} else 24
+                                      "0xd8f1c", "0xd8b44", "0x10bd4c", "0xa9edfc", "0xa9ebb0"} else 24)
             for row in rows[:limit]:
                 print(f"    {row}")
 
