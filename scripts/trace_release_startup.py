@@ -71,6 +71,7 @@ PLATFORM_TARGETS = [
 ]
 BRANCH_RE = re.compile(r"\b(bl|blr|br|b(?:\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\s+([^;]+)$")
 LOAD_RE = re.compile(r"\b(adrp|add|ldr|ldrsw)\s+([^;]+)$")
+DATA_RE = re.compile(r"\b(mov|movz|movk|orr|eor|sub|subs|cmp|tst|ldp|stp|str|stur|ubfx|sxtw|uxtw|lsl)\s+([^;]+)$")
 
 
 def command(args: list[str], timeout: int = 900) -> str:
@@ -110,6 +111,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
             continue
         branch = BRANCH_RE.search(line)
         load = LOAD_RE.search(line)
+        data = DATA_RE.search(line)
         if branch:
             summaries[current].append(f"{branch.group(1)} {branch.group(2).strip()}")
         elif load and current in {"0x98a6ef0", "0x98a6f44", "0x9aeb640",
@@ -130,6 +132,10 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                                   "0xd9774", "0xd9810", "0xd8df0",
                                   "0x8aba5c", "0x10c11c"}:
             summaries[current].append(f"{load.group(1)} {load.group(2).strip()}")
+        elif data and current in {"0xd8f1c", "0xd8b44", "0xd9864",
+                                  "0xd99cc", "0xd963c", "0xd9774",
+                                  "0xd9810", "0xd8df0"}:
+            summaries[current].append(f"{data.group(1)} {data.group(2).strip()}")
     print(f"\n[{label}] selected function control-flow / indirect-load summary")
     for address in addresses:
         rows = summaries.get(address)
@@ -154,7 +160,8 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                                       "0xda1b8", "0x2644c4", "0xa9f750",
                                       "0xaa3300", "0xa9f834", "0xd9864", "0xd99cc",
                                       "0xd963c", "0xd9774", "0xd9810",
-                                      "0xd8df0", "0x8aba5c", "0x10c11c"} else 24
+                                      "0xd8df0", "0x8aba5c", "0x10c11c",
+                                      "0xd8f1c", "0xd8b44"} else 24
             for row in rows[:limit]:
                 print(f"    {row}")
 
