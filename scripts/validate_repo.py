@@ -4,9 +4,15 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-REQUIRED = ["README.md", "docs/PROJECT_PLAN.md", "docs/IOS_API_COMPATIBILITY.md", "docs/TEST_MATRIX.md", "scripts/inspect_macho.py", "scripts/inspect_dyld_imports.py", "scripts/report_linkage.py"]
+REQUIRED = [
+    "README.md", "docs/PROJECT_PLAN.md", "docs/IOS_API_COMPATIBILITY.md",
+    "docs/TEST_MATRIX.md", "scripts/inspect_macho.py",
+    "scripts/inspect_dyld_imports.py", "scripts/report_linkage.py",
+    "scripts/audit_initializers.py",
+]
 FORBIDDEN_SUFFIXES = {".ipa", ".tipa", ".mobileprovision", ".p12", ".p8"}
 FORBIDDEN_NAMES = {"AuthKey", "private_key", "credentials.json"}
+
 
 def main() -> int:
     missing = [name for name in REQUIRED if not (ROOT / name).is_file()]
@@ -24,6 +30,7 @@ def main() -> int:
         return 1
     print("Repository structure and artifact checks passed.")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
