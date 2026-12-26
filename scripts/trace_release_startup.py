@@ -177,6 +177,30 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                 print(f"    {row}")
 
 
+def print_offset_reference_scan(image: Path, objdump: str, label: str,
+                               offsets: tuple[str, ...], limit: int = 100) -> None:
+    """Emit only instruction lines that reference selected structure offsets."""
+    output = command([objdump, "--macho", "--disassemble", str(image)], timeout=900)
+    address_re = re.compile(r"^\s*([0-9a-fA-F]{8,16}):\s*(.*)$")
+    hits: list[tuple[str, str]] = []
+    patterns = tuple(re.compile(r"(?<![0-9a-fA-F])#?" + re.escape(value) +
+                                r"(?![0-9a-fA-F])", re.IGNORECASE)
+                     for value in offsets)
+    for line in output.splitlines():
+        match = address_re.match(line)
+        if not match:
+            continue
+        address, instruction = match.groups()
+        if any(pattern.search(instruction) for pattern in patterns):
+            hits.append((address, instruction.strip()))
+    print(f"\n[{label}] selected structure-offset reference sites")
+    print(f"  searched offsets: {', '.join(offsets)}; matches={len(hits)}")
+    for address, instruction in hits[:limit]:
+        print(f"  0x{int(address, 16):x}: {instruction}")
+    if len(hits) > limit:
+        print(f"  ... {len(hits) - limit} additional matches omitted")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ipa", required=True, type=Path)
@@ -232,6 +256,12 @@ def main() -> int:
 
         print_disassembly_summary(extracted["core"], CORE_TARGETS, objdump, "ChatGPT.framework")
         print_disassembly_summary(extracted["platform"], PLATFORM_TARGETS, objdump, "OpenAIXPlat")
+
+        # Search full disassembly internally, but emit only selected offset references.
+        print_offset_reference_scan(extracted["platform"], objdump, "OpenAIXPlat",
+                                    ("0xe20", "0xe38"))
+        print_offset_reference_scan(extracted["core"], objdump, "ChatGPT.framework",
+                                    ("0x470",))
 
         # Only report the presence of compatibility-sensitive imports, not full symbol tables.
         print("\n[dyld] selected compatibility-sensitive linked frameworks")
