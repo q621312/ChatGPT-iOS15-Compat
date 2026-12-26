@@ -28,3 +28,15 @@ The trace workflow is retriggered by this report update. Its next run will deter
 ## Next targeted pass
 
 Run #24 adds containing-function resolution for the new 0xe38 load/store instruction addresses and expands data-flow capture for the ODC 0x470 access in 0x9aeb640. This should identify the enclosing functions and nearby register assignments without confusing instruction addresses with function starts. The new pass is still static analysis only; it does not prove runtime reachability or iOS 15/16 compatibility.
+
+
+## Run #26 — containing-function trace and ODC global-slot correction
+
+- Trace [#26](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/51930843215) passed; static validation [#97](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/51930843275) passed. The pinned IPA checksum passed and the temporary IPA and extracted Mach-O files were removed.
+- The ODCConversionService +load implementation at 0x9aeb640 loads a global value from 0xd3bc000 + 0xeb8; calls 0x9bfe1a0 and 0x9bf33fc; replaces the global at 0xe779350; then loads a function pointer from global slot 0xd3ba000 + 0x470 (absolute slot 0xd3ba470) and invokes it through blr x8.
+- Correction: 0x470 in this ODC path is not shown to be an object-member offset. It is an address formed from an ADRP page plus a global-data-page offset. The 15,301 broad textual 0x470 hits remain non-specific and cannot be used as a count of ODC field references.
+- OpenAIXPlat containing-function resolution identifies 0x1e1bc4 and 0x1e1c14 inside function 0x1e1b94; 0x1e2528 and 0x1e25e4 inside function 0x1e24dc; and 0x1e26bc / 0x1e26f4 / 0x1e2714 / 0x1e2728 inside function 0x1e26a8. The shown code reads globals at 0xed8000 + 0xe38 behind atomic-byte flag checks; function 0x1e26a8 also reads 0xe18 and passes size 8 to allocator helper 0xa9edfc. This is evidence of guarded global-state access, not proof of callback-table initialization or an unsupported API.
+- Run #26 output truncated the full Valdi functions. The next trace revision raises the output limit and adds a targeted ADRP + same-register load/store scanner for the exact ODC slot 0xd3ba470.
+- The exact-slot scanner has four synthetic fixtures (positive, wrong register, wrong page/stack offset, and out-of-window access). The four fixtures were executed locally and passed; they still need confirmation in GitHub Actions.
+- Commits: [0c606535](https://github.com/q621312/ChatGPT-iOS15-Compat/commit/0c6065354629b7c4d428a2da2c62ea96a697a85d) adds the exact-slot scan and wider Valdi captures; [df40b447](https://github.com/q621312/ChatGPT-iOS15-Compat/commit/df40b44798c2ba5f9d04cb268234094a45c12fe8) extracts the parser; [355f066b](https://github.com/q621312/ChatGPT-iOS15-Compat/commit/355f066b621a5fe6552e4d6767ede0ed7d95539b) adds its regression tests.
+- The latest scanner/test commits do not yet have an associated Actions run visible through the available run lookup. Do not treat them as CI-verified.
