@@ -248,15 +248,8 @@ def print_offset_reference_scan(image: Path, objdump: str, label: str,
         print("  WARNING: no disassembly instruction lines recognized; scan is inconclusive")
 
 
-def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
-                                    slot_offset: str, label: str,
-                                    limit: int = 40) -> list[str]:
-    """Find ADRP + nearby load/store references to one exact global data slot."""
-    process = subprocess.Popen(
-        [objdump, "--macho", "--disassemble", str(image)],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-    )
-    assert process.stdout is not None
+def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int, list[tuple[str, str]]]:
+    """Return instruction count and exact ADRP/same-register slot accesses."""
     address_re = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
     adrp_re = re.compile(
         r"\badrp\s+(x[0-9]+),.*(?:0x)?" + re.escape(page) + r"\b",
@@ -270,8 +263,7 @@ def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
     pending: list[tuple[str, str, int]] = []
     hits: list[tuple[str, str]] = []
     instruction_lines = 0
-    for raw_line in process.stdout:
-        line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+    for line in lines:
         match = address_re.match(line)
         if not match:
             continue
@@ -284,12 +276,28 @@ def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
         slot = slot_re.search(instruction)
         if slot:
             base = slot.group(1).lower()
-            for reg, adrp_address, distance in pending:
+            for reg, _adrp_address, distance in pending:
                 if reg == base and distance <= 5:
                     hits.append((current_address, instruction.strip()))
                     break
         pending = [(reg, addr, distance + 1)
                    for reg, addr, distance in pending if distance < 5]
+    return instruction_lines, hits
+
+
+def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
+                                    slot_offset: str, label: str,
+                                    limit: int = 40) -> list[str]:
+    """Find ADRP + nearby load/store references to one exact global data slot."""
+    process = subprocess.Popen(
+        [objdump, "--macho", "--disassemble", str(image)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    assert process.stdout is not None
+    instruction_lines, hits = find_global_slot_references(
+        (raw.decode("utf-8", errors="replace").rstrip("\r\n")
+         for raw in process.stdout), page, slot_offset
+    )
     return_code = process.wait()
     if return_code:
         raise RuntimeError(f"llvm-objdump global-slot scan exited {return_code}")
@@ -302,7 +310,6 @@ def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
     if instruction_lines == 0:
         print("  WARNING: no disassembly instruction lines recognized; scan is inconclusive")
     return [address for address, _ in hits[:limit]]
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
