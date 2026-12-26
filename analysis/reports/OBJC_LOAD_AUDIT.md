@@ -174,12 +174,12 @@ The global receiver loaded by `SentrySDKInternal +load` resolves to an instance 
 
 | Selector | IMP |
 |---|---:|
-| `isTracingAppLaunch` | `0x098a6e?` |
-| `setIsTracingAppLaunch:` | `0x098a6ec?` |
-| `launchTracer` | `0x098a6e?` |
+| `isTracingAppLaunch` | `0x098a6c3c` |
+| `setIsTracingAppLaunch:` | `0x098a6ccc` |
+| `launchTracer` | `0x098a6c3c` |
 | `startLaunchProfile` | `0x098a6f44` |
-| `stopAndDiscardLaunchProfileTracerWithHub:` | `0x098a6f?` |
-| `configureLaunchProfilingForNextLaunchWithOptions:` | `0x098a7?` |
+| `stopAndDiscardLaunchProfileTracerWithHub:` | `0x098a6fc0` |
+| `configureLaunchProfilingForNextLaunchWithOptions:` | `0x098a7b0c` |
 
 The exact `startLaunchProfile` implementation is 20 bytes and calls an internal helper at `0x98a6ef0` before returning. The class identity makes the intent of the dispatch much clearer: the class-load hook starts Sentry launch profiling. The helper call graph is still open; no assumption is made here about whether profiling is enabled or whether it invokes newer OS APIs.
 
