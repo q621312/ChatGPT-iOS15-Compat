@@ -282,7 +282,10 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
         address, raw_instruction = match.groups()
         current_address = f"0x{int(address, 16):x}"
         columns = raw_instruction.split("\t")
-        assembly = columns[-1].strip() if len(columns) > 1 else raw_instruction.strip()
+        if len(columns) >= 3:
+            assembly = f"{columns[-2].strip()} {columns[-1].strip()}"
+        else:
+            assembly = raw_instruction.strip()
         assembly = assembly.split(";", 1)[0].strip()
         adrp = adrp_re.search(raw_instruction)
         if adrp:
