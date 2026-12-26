@@ -136,6 +136,16 @@ class GlobalSlotReferenceTests(unittest.TestCase):
         _, hits = find_global_slot_references(lines, "d3ba000", "0x470")
         self.assertEqual(hits, [("0x6008", "ldr x8, [x8, #0x470]")])
 
+    def test_llvm_objdump_tab_separated_fields(self) -> None:
+        from scripts.trace_release_startup import find_global_slot_references
+
+        lines = [
+            "  9aeb67c: 68 c6 01 f0\tadrp\tx8, 14543 ; 0xd3ba000",
+            "  9aeb680: 08 39 42 f9\tldr\tx8, [x8, #0x470]",
+        ]
+        _, hits = find_global_slot_references(lines, "d3ba000", "0x470")
+        self.assertEqual(hits, [("0x9aeb680", "ldr x8, [x8, #0x470]")])
+
     def test_reference_must_be_near_adrp(self) -> None:
         from scripts.trace_release_startup import find_global_slot_references
 
