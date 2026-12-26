@@ -25,13 +25,14 @@ TARGETS = {
     "platform": "Payload/ChatGPT.app/Frameworks/OpenAIXPlat.framework/OpenAIXPlat",
 }
 CORE_TARGETS = [
-    "0x98a6ef0",  # Sentry launch-profile helper called by startLaunchProfile
-    "0x98a6f44",  # startLaunchProfile Objective-C implementation
-    "0x9aeb640",  # ODCConversionService +load
+    "0x98a6ef0", "0x98a6f44", "0x9aeb640",
     "0x976e554", "0x9778970", "0x978fc84", "0x97a610c",
     "0x9ad0aa8", "0x9ad0b50", "0x9ad0b94",
+    # Direct callees observed in the first release trace.
+    "0x7c674f4", "0x98a67dc", "0x9bf40bc", "0x9bf4098",
 ]
 PLATFORM_TARGETS = [
+    # 26 __init_offsets entries.
     "0x14000", "0x49af0", "0x4a788", "0x4b8d0",
     "0x4faa8", "0x51b54", "0x523a0", "0x56908",
     "0x57450", "0x6ae3c", "0x6cfb0", "0x74460",
@@ -39,6 +40,17 @@ PLATFORM_TARGETS = [
     "0xca03c", "0x1c3474", "0x619520", "0x649234",
     "0x6e8bd8", "0x7632a4", "0x777730", "0x8e75d4",
     "0x90b528", "0x9197c4",
+    # All 18 non-lazy +load IMPs identified in the first trace.
+    "0x1b2e0", "0x1c790", "0x4d830", "0x4f868",
+    "0x87b10", "0x87c38", "0x87d28", "0x12b158",
+    "0x12b284", "0x16ef18", "0x16fc90", "0x193ed4",
+    "0x194484", "0x19e34c", "0x1a3048", "0x1a8ce8",
+    "0x1ee4b0", "0x84f380",
+    # Shared Valdi registration/conversion callees observed in first trace.
+    "0xa9ee2c", "0xa9ef04", "0xa9e694", "0xa9f72c",
+    "0xa9f720", "0xa9f000", "0xa9fc60", "0xa9b880",
+    "0xa9b8e8", "0xd93b4", "0xd8e8c", "0xd8d54",
+    "0xa9edfc", "0xa9eb98", "0x10c3f8",
 ]
 BRANCH_RE = re.compile(r"\b(bl|blr|br|b(?:\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\s+([^;]+)$")
 LOAD_RE = re.compile(r"\b(adrp|ldr|ldrsw)\s+([^;]+)$")
@@ -83,7 +95,12 @@ def print_disassembly_summary(image: Path, addresses: list[str],
         load = LOAD_RE.search(line)
         if branch:
             summaries[current].append(f"{branch.group(1)} {branch.group(2).strip()}")
-        elif load and current in {"0x98a6ef0", "0x98a6f44", "0x9aeb640"}:
+        elif load and current in {"0x98a6ef0", "0x98a6f44", "0x9aeb640",
+                                  "0xa9ee2c", "0xa9ef04", "0xa9e694",
+                                  "0xa9f72c", "0xa9f720", "0xa9f000",
+                                  "0xa9fc60", "0xa9b880", "0xa9b8e8",
+                                  "0xd93b4", "0xd8e8c", "0xd8d54",
+                                  "0xa9edfc", "0xa9eb98", "0x10c3f8"}:
             summaries[current].append(f"{load.group(1)} {load.group(2).strip()}")
     print(f"\n[{label}] selected function control-flow / indirect-load summary")
     for address in addresses:
@@ -94,7 +111,13 @@ def print_disassembly_summary(image: Path, addresses: list[str],
             print(f"  {address}: no branch/load instructions captured")
         else:
             print(f"  {address}:")
-            for row in rows[:24]:
+            limit = 48 if address in {"0x98a6ef0", "0x9aeb640", "0xa9ee2c",
+                                      "0xa9ef04", "0xa9e694", "0xa9f72c",
+                                      "0xa9f720", "0xa9f000", "0xa9fc60",
+                                      "0xa9b880", "0xa9b8e8", "0xd93b4",
+                                      "0xd8e8c", "0xd8d54", "0xa9edfc",
+                                      "0xa9eb98", "0x10c3f8"} else 24
+            for row in rows[:limit]:
                 print(f"    {row}")
 
 
