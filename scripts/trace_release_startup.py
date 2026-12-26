@@ -120,6 +120,15 @@ def print_disassembly_summary(image: Path, addresses: list[str],
             continue
         if current is None:
             continue
+        # Preserve the complete instruction stream for the small set of
+        # unresolved field-provenance functions. The filtered summary below is
+        # useful for broad scans, but can omit register moves needed for dataflow.
+        full_capture = {"0x9aeb640", "0x1e1bc4", "0x1e1c14",
+                        "0x1e2528", "0x1e25e4", "0x1e26bc",
+                        "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8"}
+        if current in full_capture and line.strip():
+            summaries[current].append(line.strip())
+            continue
         branch = BRANCH_RE.search(line)
         load = LOAD_RE.search(line)
         data = DATA_RE.search(line)
