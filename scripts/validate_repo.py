@@ -9,7 +9,7 @@ REQUIRED = [
     "docs/TEST_MATRIX.md", "scripts/inspect_macho.py",
     "scripts/inspect_dyld_imports.py", "scripts/report_linkage.py",
     "scripts/audit_initializers.py", "scripts/audit_startup_metadata.py",
-    "scripts/audit_objc_load_methods.py",
+    "scripts/audit_objc_load_methods.py", "scripts/disassemble_macho_functions.py",
     "analysis/reports/STARTUP_METADATA_AUDIT.md",
     "analysis/reports/OBJC_LOAD_AUDIT.md",
 ]
