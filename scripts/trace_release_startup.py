@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Run a privacy-preserving startup trace against the pinned public Release IPA.
+
+The IPA is downloaded only inside an ephemeral GitHub Actions runner. This
+script extracts three Mach-O images to a temporary directory, runs the
+existing read-only audits, and emits only metadata plus branch/load summaries.
+It never writes the IPA, extracted images, or full disassembly to the repository
+or to an Actions artifact.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGETS = {
+    "core": "Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPT",
+    "platform": "Payload/ChatGPT.app/Frameworks/OpenAIXPlat.framework/OpenAIXPlat",
+}
+CORE_TARGETS = [
+    "0x98a6ef0",  # Sentry launch-profile helper called by startLaunchProfile
+    "0x98a6f44",  # startLaunchProfile Objective-C implementation
+    "0x9aeb640",  # ODCConversionService +load
+    "0x976e554", "0x9778970", "0x978fc84", "0x97a610c",
+    "0x9ad0aa8", "0x9ad0b50", "0x9ad0b94",
+]
+PLATFORM_TARGETS = [
+    "0x14000", "0x49af0", "0x4a788", "0x4b8d0",
+    "0x4faa8", "0x51b54", "0x523a0", "0x56908",
+    "0x57450", "0x6ae3c", "0x6cfb0", "0x74460",
+    "0x83bd0", "0x84860", "0x84dfc", "0x85fcc",
+    "0xca03c", "0x1c3474", "0x619520", "0x649234",
+    "0x6e8bd8", "0x7632a4", "0x777730", "0x8e75d4",
+    "0x90b528", "0x9197c4",
+]
+BRANCH_RE = re.compile(r"\\b(bl|blr|br|b(?:\\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\\s+([^;]+)$")
+LOAD_RE = re.compile(r"\\b(adrp|ldr|ldrsw)\\s+([^;]+)$")
+
+
+def command(args: list[str], timeout: int = 900) -> str:
+    result = subprocess.run(args, text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=timeout)
+    if result.returncode:
+        raise RuntimeError(f"{Path(args[0]).name} exited {result.returncode}")
+    return result.stdout
+
+
+def find_objdump() -> str:
+    for name in ("llvm-objdump", "llvm-objdump-20", "llvm-objdump-19",
+                 "llvm-objdump-18", "llvm-objdump-17", "llvm-objdump-16",
+                 "llvm-objdump-15", "llvm-objdump-14"):
+        found = shutil.which(name)
+        if found:
+            return found
+    raise RuntimeError("llvm-objdump is not installed")
+
+
+def print_disassembly_summary(image: Path, addresses: list[str],
+                              objdump: str, label: str) -> None:
+    tool = ROOT / "scripts" / "disassemble_macho_functions.py"
+    output = command([
+        sys.executable, str(tool), str(image), *addresses,
+        "--objdump", objdump, "--max-bytes", "8192",
+    ])
+    current = None
+    summaries: dict[str, list[str]] = {}
+    for line in output.splitlines():
+        header = re.match(r"## (0x[0-9a-fA-F]+)(?: \\(size=(\\d+)\\))?", line)
+        if header:
+            current = header.group(1)
+            summaries[current] = []
+            continue
+        if current is None:
+            continue
+        branch = BRANCH_RE.search(line)
+        load = LOAD_RE.search(line)
+        if branch:
+            summaries[current].append(f"{branch.group(1)} {branch.group(2).strip()}")
+        elif load and current in {"0x98a6ef0", "0x98a6f44", "0x9aeb640"}:
+            summaries[current].append(f"{load.group(1)} {load.group(2).strip()}")
+    print(f"\\n[{label}] selected function control-flow / indirect-load summary")
+    for address in addresses:
+        rows = summaries.get(address)
+        if rows is None:
+            print(f"  {address}: no exact LC_FUNCTION_STARTS match or disassembly unavailable")
+        elif not rows:
+            print(f"  {address}: no branch/load instructions captured")
+        else:
+            print(f"  {address}:")
+            for row in rows[:24]:
+                print(f"    {row}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ipa", required=True, type=Path)
+    args = parser.parse_args()
+    if not args.ipa.is_file():
+        raise SystemExit("IPA file is missing")
+    objdump = find_objdump()
+
+    with tempfile.TemporaryDirectory(prefix="chatgpt-release-audit-") as temp:
+        work = Path(temp)
+        extracted = {}
+        with zipfile.ZipFile(args.ipa) as archive:
+            names = set(archive.namelist())
+            for label, member in TARGETS.items():
+                if member not in names:
+                    raise RuntimeError(f"required Mach-O image missing from IPA: {member}")
+                destination = work / label
+                destination.write_bytes(archive.read(member))
+                extracted[label] = destination
+
+        # Re-run the complete metadata inventory but print only compact counts.
+        metadata_json = work / "startup-metadata.json"
+        command([
+            sys.executable, str(ROOT / "scripts" / "audit_startup_metadata.py"),
+            str(args.ipa), "--all-binaries", "--json", str(metadata_json),
+        ])
+        metadata = json.loads(metadata_json.read_text(encoding="utf-8"))
+        print("[IPA] startup metadata inventory")
+        for binary in metadata.get("binaries", []):
+            if binary.get("path") not in (
+                "Payload/ChatGPT.app/ChatGPT",
+                TARGETS["core"], TARGETS["platform"],
+            ):
+                continue
+            init_count = sum(section.get("entry_count", 0)
+                             for section in binary.get("initializer_sections", []))
+            nonlazy = next((section.get("pointer_slots") for section in
+                            binary.get("metadata_sections", [])
+                            if section.get("name") == "__objc_nlclslist"), None)
+            print(f"  {binary['path']}: initializer_entries={init_count}; "
+                  f"nonlazy_class_slots={nonlazy if nonlazy is not None else 'absent'}")
+
+        # Objective-C audit: only class names and implementation addresses are emitted.
+        print("\\n[Objective-C] non-lazy +load classes")
+        for label in ("core", "platform"):
+            output = command([
+                sys.executable, str(ROOT / "scripts" / "audit_objc_load_methods.py"),
+                str(extracted[label]), "--objdump", objdump,
+            ])
+            for line in output.splitlines():
+                if line.startswith("Non-lazy +load methods:") or re.match(r"0x[0-9a-fA-F]+\\s", line):
+                    print(f"  {label}: {line.strip()}")
+
+        print_disassembly_summary(extracted["core"], CORE_TARGETS, objdump, "ChatGPT.framework")
+        print_disassembly_summary(extracted["platform"], PLATFORM_TARGETS, objdump, "OpenAIXPlat")
+
+        # Only report the presence of compatibility-sensitive imports, not full symbol tables.
+        print("\\n[dyld] selected compatibility-sensitive linked frameworks")
+        interesting = ("AppIntents", "ActivityKit", "Observation", "FinanceKit", "MarketplaceKit")
+        for label, image in (("core", extracted["core"]), ("platform", extracted["platform"])):
+            output = command([objdump, "--macho", "--dylibs-used", str(image)])
+            matches = sorted({name for name in interesting if name in output})
+            print(f"  {label}: {', '.join(matches) if matches else 'none detected'}")
+
+    print("\\n[privacy] temporary IPA and extracted Mach-O images removed; no binary artifact uploaded")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (RuntimeError, OSError, zipfile.BadZipFile, json.JSONDecodeError,
+            subprocess.TimeoutExpired) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        raise SystemExit(2)
