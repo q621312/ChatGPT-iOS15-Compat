@@ -108,3 +108,41 @@ python scripts/report_linkage.py /path/to/private.ipa --json linkage.json
 ```
 
 The IPA itself must remain local and is not required in CI.
+
+
+## 8. Full 19-binary inventory: dependency risk also appears in bundled extensions
+
+The IPA contains 19 Mach-O binaries. A further read-only scan ran `llvm-objdump --macho --dylibs-used` against every candidate, not only the main executable and ChatGPT.framework. The scan found these additional strong-link occurrences:
+
+| Mach-O binary | Strong-linked newer dependencies observed |
+|---|---|
+| Widgets.appex | AppIntents, ActivityKit, `_AppIntents_SwiftUI` |
+| VoiceScreenSharing.appex | `libswiftObservation.dylib` |
+| NotificationServiceExtension.appex | AppIntents |
+| MessagesExtension.appex | AppIntents, `libswiftObservation.dylib` |
+| ShareExtension.appex | AppIntents, `libswiftObservation.dylib` |
+| AskChatGPTActionExtension.appex | AppIntents, `libswiftObservation.dylib` |
+| FinanceKitBackgroundDeliveryExtension.appex | AppIntents |
+| ChatGPT Watch app | `libswiftObservation.dylib` (watchOS binary; not an iOS target) |
+| ChatGPTFinanceExperianImplementation.framework | AppIntents, `libswiftObservation.dylib` |
+| ExperianIDVerifySDK.framework | `libswiftObservation.dylib` |
+| OpenAIXPlat.framework | `libswiftObservation.dylib` |
+| ChatGPT.framework | AppIntents, ActivityKit, FinanceKit, MarketplaceKit, `libswiftObservation.dylib` |
+| Main ChatGPT executable | AppIntents, ActivityKit, `libswiftObservation.dylib` |
+
+The remaining Mach-O binaries did not show the listed modern strong-link dependencies in this targeted scan. This does **not** mean they are free of other iOS 15/16 incompatibilities.
+
+### Why this matters
+
+- `OpenAIXPlat.framework` is itself a strong-linked dependency of the app/core load graph and has a strong `libswiftObservation.dylib` load command. The Observation runtime is therefore not confined to one optional finance or extension component.
+- Several extensions independently carry AppIntents and/or Observation strong links. Disabling a UI entry point in the main app would not automatically remove these dependencies from the extension executables.
+- Extensions may be loaded only when the corresponding system feature is invoked; their presence is not proof that every extension is loaded during normal app launch. The main executable's and its required framework dependency graph remain the first priority.
+- The finance-related extension also needs its own analysis. A feature may be isolated in a separate extension, but its load commands still need to be compatible with the OS on which that extension can be installed or invoked.
+
+The report tool now accepts `--all-binaries` to audit all Mach-O entries in the private IPA:
+
+```sh
+python scripts/report_linkage.py /path/to/private.ipa --all-binaries --json all-linkage.json
+```
+
+This inventory is static. Runtime module enumeration on an actual device is the next complementary step; static load commands do not reveal which lazily invoked or extension-only code paths are exercised in a given session.
