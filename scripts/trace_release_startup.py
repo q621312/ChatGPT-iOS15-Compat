@@ -59,6 +59,11 @@ PLATFORM_TARGETS = [
     # Branch/call destinations observed in shared registration and Lottie paths.
     "0x8aba5c", "0xda174", "0xda194", "0xda1b8",
     "0x2644c4", "0xa9f750", "0xaa3300", "0xa9f834",
+    # Callback/data-flow callees discovered in pass 4.
+    "0xd8df0", "0xa9f900", "0xa9f930", "0xa9f858",
+    "0xaa3ea0", "0x10d4a8", "0x10d314", "0xd8b44",
+    "0xd963c", "0xd9810", "0xd9774", "0x47c3c",
+    "0x542fc", "0xa9ee44", "0xa9edcc",
 ]
 BRANCH_RE = re.compile(r"\b(bl|blr|br|b(?:\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\s+([^;]+)$")
 LOAD_RE = re.compile(r"\b(adrp|ldr|ldrsw)\s+([^;]+)$")
