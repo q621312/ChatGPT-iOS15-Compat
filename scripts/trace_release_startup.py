@@ -290,7 +290,7 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
         slot = slot_re.search(assembly)
         if slot:
             base = slot.group(1).lower()
-            if any(reg == base and distance <= 5
+            if any(reg == base and distance < 5
                    for reg, _adrp_address, distance in pending):
                 hits.append((current_address, assembly))
 
