@@ -72,6 +72,8 @@ PLATFORM_TARGETS = [
     "0x10bd4c", "0xa9ebd4", "0xa9ebe0",
     # Caller continuation and allocation helper for the nested tagged record.
     "0xd8b44", "0xa9edfc",
+    # Post-container-dispatch cleanup/registration continuation observed in Run #13.
+    "0x47b04", "0x499a4", "0xa9ee5c", "0xa9ee44", "0xa9edcc",
 ]
 BRANCH_RE = re.compile(r"\b(bl|blr|br|b(?:\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\s+([^;]+)$")
 LOAD_RE = re.compile(r"\b(adrp|add|ldr|ldrsw)\s+([^;]+)$")
