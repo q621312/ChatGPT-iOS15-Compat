@@ -70,6 +70,8 @@ PLATFORM_TARGETS = [
     "0xa9ee20", "0xa9e8b0", "0xa9eea4",
     # Constructor helper and its compact forwarding thunks, exposed by Run #10.
     "0x10bd4c", "0xa9ebd4", "0xa9ebe0",
+    # Caller continuation and allocation helper for the nested tagged record.
+    "0xd8b44", "0xa9edfc",
 ]
 BRANCH_RE = re.compile(r"\b(bl|blr|br|b(?:\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\s+([^;]+)$")
 LOAD_RE = re.compile(r"\b(adrp|add|ldr|ldrsw)\s+([^;]+)$")
@@ -126,7 +128,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                                   "0x264464", "0x8d9ea0", "0xa9ee74",
                                   "0xa9ee80", "0xa9ee68", "0xd8f1c",
                                   "0xd9864", "0x10bda4", "0x10bda8", "0x10bd4c", "0xa9ebd4", "0xa9ebe0",
-                                  "0x47b04", "0x10c11c", "0x10c388",
+                                  "0x47b04", "0x10c11c", "0x10c388", "0xd8b44", "0xa9edfc",
                                   "0x176d40", "0x8aba5c", "0xda174",
                                   "0xda194", "0xda1b8", "0x2644c4",
                                   "0xa9f750", "0xaa3300", "0xa9f834",
