@@ -55,17 +55,16 @@ Commands used for this pass:
 
 The dyld output was filtered to binding records (not rebase records), then grouped by imported dylib. No IPA, executable, complete symbol dump, or proprietary source is included here.
 
-
 ## 6. Strong-linked frameworks that postdate the target OS
 
 A separate pass over `llvm-objdump --macho --dylibs-used` shows that several newer system frameworks are **strong-linked** by the core ChatGPT framework. This is a different and more immediate risk than the weak-linked feature imports above.
 
 | Strong-linked dependency | Evidence from Apple platform documentation | iOS 15 | iOS 16.2 | Loader-risk assessment |
 |---|---|---:|---:|---|
-| AppIntents | Introduced as a new framework for iOS 16 in Apple's WWDC22 session. [Apple WWDC22](https://developer.apple.com/videos/wwdc2022/102/) | Absent | Present | Potential strong-link blocker on iOS 15 |
+| AppIntents | Introduced as a new framework for iOS 16 in Apple's WWDC22 session. [Apple WWDC22](https://developer.apple.com/videos/play/wwdc2022/102/) | Absent | Present | Potential strong-link blocker on iOS 15 |
 | ActivityKit | Apple says ActivityKit was introduced for iOS 16.1. [Apple Developer News](https://developer.apple.com/news/?id=ttuz9vwq) | Absent | Present | Potential strong-link blocker on iOS 15 |
 | FinanceKit | Apple documents a requirement of iOS 17.4 or later for its U.S. availability. [Apple FinanceKit requirements](https://developer.apple.com/financekit/) | Absent | Absent | Potential strong-link blocker on both target versions |
-| MarketplaceKit | Apple documents alternative distribution support on iOS 17.4; its installation documentation uses iOS 17.4 as the platform version. [Apple alternative distribution support](https://developer.apple.com/la/support/alternative-app-marketplace-in-the-eu/) | Absent | Absent | Potential strong-link blocker on both target versions |
+| MarketplaceKit | Apple documents alternative distribution support on iOS 17.4; its installation documentation uses iOS 17.4 as the platform version. [Apple alternative distribution support](https://developer.apple.com/la/support/alternative-app-marketplace/) | Absent | Absent | Potential strong-link blocker on both target versions |
 | Observation Swift runtime | Apple documents SwiftUI Observation support starting with iOS 17. [Apple Developer Documentation](https://developer.apple.com/documentation/SwiftUI/Migrating-from-the-observable-object-protocol-to-the-observable-macro) | Absent | Absent | Potential strong-link blocker on both target versions |
 
 The first four framework names above were confirmed in the core framework's load-command list; AppIntents and ActivityKit are also directly linked by the main app executable. The `libswiftObservation.dylib` strong dependency is a Swift runtime library, distinct from the Objective-C `Observation.framework` naming used in documentation. The platform-version inference is based on Apple's documented introduction/availability of the corresponding technology; exact symbol-by-symbol availability remains to be mapped.
@@ -73,7 +72,6 @@ The first four framework names above were confirmed in the core framework's load
 **Implication:** for iOS 16.2, the strong FinanceKit, MarketplaceKit, and Observation runtime links are now the highest-priority loader investigation. For iOS 15, AppIntents and ActivityKit add further missing strong dependencies. If dyld treats these dependencies as required at process launch (as expected for strong load commands), changing the app's minimum-OS metadata alone cannot overcome them.
 
 This remains a static loader-risk assessment, not a device-confirmed launch failure. The next decisive test is to construct a minimal, legally obtained test binary or a controlled compatibility harness that isolates the relevant load commands on an actual iOS 15 and iOS 16.2 runtime. Do not strip these dependencies from the app until their symbols, initialization side effects, and feature use have been mapped.
-
 
 ## 7. Direct load-command audit of the main executable and core framework
 
@@ -108,7 +106,6 @@ python scripts/report_linkage.py /path/to/private.ipa --json linkage.json
 ```
 
 The IPA itself must remain local and is not required in CI.
-
 
 ## 8. Full 19-binary inventory: dependency risk also appears in bundled extensions
 
@@ -147,7 +144,6 @@ python scripts/report_linkage.py /path/to/private.ipa --all-binaries --json all-
 
 This inventory is static. Runtime module enumeration on an actual device is the next complementary step; static load commands do not reveal which lazily invoked or extension-only code paths are exercised in a given session.
 
-
 ## 9. Symbol-level confirmation for the strong-linked modern dependencies
 
 The dyld bind tables were also grouped by imported library for the main executable, ChatGPT.framework, and OpenAIXPlat.framework. Counts below are bind records / distinct imported symbol names. These are symbol references, not counts of source-level call sites.
@@ -172,3 +168,44 @@ This narrows the engineering hypotheses:
 - Observation appears across the main executable, ChatGPT.framework, and OpenAIXPlat.framework. Its use is therefore distributed across the main dependency graph rather than isolated in one optional extension.
 
 The next analysis step is to map these imported symbols to their referencing sections/functions where possible, then correlate those references with Swift metadata, Objective-C class metadata, and static initializer sections. A symbol bind alone does not reveal whether the associated code executes during launch.
+
+## 10. Static initializer and runtime-metadata inventory
+
+A new read-only parser, `scripts/audit_initializers.py`, inspected the Mach-O section tables of the main executable, ChatGPT.framework, and OpenAIXPlat.framework. It recognizes both legacy `__mod_init_func` pointer sections and the newer `__TEXT,__init_offsets` representation. Apple documents that static initializers can run before `main()`; the `__init_offsets` section stores 32-bit image-relative offsets rather than ordinary rebased function pointers. [Apple launch-time initializer guidance](https://developer.apple.com/documentation/xcode/reducing-your-app-s-launch-time) · [LLVM Mach-O init-offset implementation](https://llvm.googlesource.com/llvm-project/lld/+/517e171d5bd3f493e5ec99a6a39db5663f6511d5/MachO/SyntheticSections.cpp).
+
+### Observed initializer entries
+
+| Binary | Recognized initializer section | Entries |
+|---|---|---:|
+| Main ChatGPT executable | None found (`__mod_init_func` / `__init_offsets`) | 0 |
+| ChatGPT.framework | `__TEXT,__init_offsets` | 7 |
+| OpenAIXPlat.framework | `__TEXT,__init_offsets` | 26 |
+
+The seven core-framework image-relative offsets are:
+`0x976e554`, `0x9778970`, `0x978fc84`, `0x97a610c`, `0x9ad0aa8`, `0x9ad0b50`, and `0x9ad0b94`.
+
+The 26 OpenAIXPlat offsets are emitted in the script's JSON report. The first 17 entries do not have an exact matching symbol in the available symbol table; nearby-symbol guesses are deliberately not treated as initializer identities. For the remaining entries, the nearest preceding symbol can be far away and is not proof of function identity. The script reports this evidence without pretending to have symbolicated the initializer functions.
+
+### Objective-C and Swift metadata sections
+
+The same section inventory found:
+- Main executable: `__objc_classlist` is 88 bytes (11 pointer-sized slots); no `__objc_nlclslist` section was present in this binary.
+- ChatGPT.framework: `__objc_classlist` is 47,472 bytes (5,934 pointer-sized slots); `__objc_nlclslist` is 40 bytes (5 slots).
+- OpenAIXPlat.framework: `__objc_classlist` is 9,808 bytes (1,226 pointer-sized slots); `__objc_nlclslist` is 144 bytes (18 slots).
+
+These are section-size-derived pointer-slot estimates, not verified counts of unique runtime classes. The core framework also has extensive Swift metadata sections, including `__swift5_typeref` (11,774,832 bytes), `__swift5_fieldmd` (3,361,476 bytes), and `__constg_swiftt` (2,763,664 bytes). OpenAIXPlat has the same categories of Swift metadata at smaller scale. Metadata presence and size are not, by themselves, proof that a particular modern API is executed at startup.
+
+### What this changes in the investigation
+
+1. The main executable itself does not expose a recognized static-initializer section in this pass, but this does not mean its dependency graph has no pre-main work: required dynamic frameworks initialize in dependency order.
+2. Both core frameworks have explicit initializer entries. These must be identified and inspected before attempting to remove or rewrite their dependencies.
+3. The `__objc_nlclslist` entries make Objective-C non-lazy class registration a specific next target, alongside the Swift metadata and the imported-symbol reference map.
+4. The current static parser cannot decode chained-fixup pointers in legacy `__mod_init_func` sections and cannot prove execution order or runtime reachability. No initializer has been executed or patched.
+
+Reproduce locally with the privately held IPA:
+
+```sh
+python scripts/audit_initializers.py /path/to/private.ipa --json initializer-report.json
+```
+
+The IPA and generated full binary dumps must remain private. The script itself contains no proprietary binary content.
