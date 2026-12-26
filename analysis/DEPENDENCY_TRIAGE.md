@@ -54,3 +54,22 @@ Commands used for this pass:
 - `llvm-objdump --macho --dyld-info ChatGPT.framework/ChatGPT`
 
 The dyld output was filtered to binding records (not rebase records), then grouped by imported dylib. No IPA, executable, complete symbol dump, or proprietary source is included here.
+
+
+## 6. Strong-linked frameworks that postdate the target OS
+
+A separate pass over `llvm-objdump --macho --dylibs-used` shows that several newer system frameworks are **strong-linked** by the core ChatGPT framework. This is a different and more immediate risk than the weak-linked feature imports above.
+
+| Strong-linked dependency | Evidence from Apple platform documentation | iOS 15 | iOS 16.2 | Loader-risk assessment |
+|---|---|---:|---:|---|
+| AppIntents | Introduced as a new framework for iOS 16 in Apple's WWDC22 session. [Apple WWDC22](https://developer.apple.com/videos/wwdc2022/102/) | Absent | Present | Potential strong-link blocker on iOS 15 |
+| ActivityKit | Apple says ActivityKit was introduced for iOS 16.1. [Apple Developer News](https://developer.apple.com/news/?id=ttuz9vwq) | Absent | Present | Potential strong-link blocker on iOS 15 |
+| FinanceKit | Apple documents a requirement of iOS 17.4 or later for its U.S. availability. [Apple FinanceKit requirements](https://developer.apple.com/financekit/) | Absent | Absent | Potential strong-link blocker on both target versions |
+| MarketplaceKit | Apple documents alternative distribution support on iOS 17.4; its installation documentation uses iOS 17.4 as the platform version. [Apple alternative distribution support](https://developer.apple.com/la/support/alternative-app-marketplace-in-the-eu/) | Absent | Absent | Potential strong-link blocker on both target versions |
+| Observation Swift runtime | Apple documents SwiftUI Observation support starting with iOS 17. [Apple Developer Documentation](https://developer.apple.com/documentation/SwiftUI/Migrating-from-the-observable-object-protocol-to-the-observable-macro) | Absent | Absent | Potential strong-link blocker on both target versions |
+
+The first four framework names above were confirmed in the core framework's load-command list; AppIntents and ActivityKit are also directly linked by the main app executable. The `libswiftObservation.dylib` strong dependency is a Swift runtime library, distinct from the Objective-C `Observation.framework` naming used in documentation. The platform-version inference is based on Apple's documented introduction/availability of the corresponding technology; exact symbol-by-symbol availability remains to be mapped.
+
+**Implication:** for iOS 16.2, the strong FinanceKit, MarketplaceKit, and Observation runtime links are now the highest-priority loader investigation. For iOS 15, AppIntents and ActivityKit add further missing strong dependencies. If dyld treats these dependencies as required at process launch (as expected for strong load commands), changing the app's minimum-OS metadata alone cannot overcome them.
+
+This remains a static loader-risk assessment, not a device-confirmed launch failure. The next decisive test is to construct a minimal, legally obtained test binary or a controlled compatibility harness that isolates the relevant load commands on an actual iOS 15 and iOS 16.2 runtime. Do not strip these dependencies from the app until their symbols, initialization side effects, and feature use have been mapped.
