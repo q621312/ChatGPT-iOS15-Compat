@@ -51,6 +51,11 @@ PLATFORM_TARGETS = [
     "0xa9f720", "0xa9f000", "0xa9fc60", "0xa9b880",
     "0xa9b8e8", "0xd93b4", "0xd8e8c", "0xd8d54",
     "0xa9edfc", "0xa9eb98", "0x10c3f8",
+    # Shared +load dispatch and converter-registration targets discovered in pass 2.
+    "0x8abb34", "0xda144", "0xa9f7f8", "0x264464", "0x8d9ea0",
+    "0xa9ee74", "0xa9ee80", "0xa9ee68", "0xd8f1c", "0xd9864",
+    "0x10bda4", "0x10bda8", "0x47b04", "0x10c11c", "0x10c388",
+    "0x176d40",
 ]
 BRANCH_RE = re.compile(r"\b(bl|blr|br|b(?:\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\s+([^;]+)$")
 LOAD_RE = re.compile(r"\b(adrp|ldr|ldrsw)\s+([^;]+)$")
@@ -100,7 +105,13 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                                   "0xa9f72c", "0xa9f720", "0xa9f000",
                                   "0xa9fc60", "0xa9b880", "0xa9b8e8",
                                   "0xd93b4", "0xd8e8c", "0xd8d54",
-                                  "0xa9edfc", "0xa9eb98", "0x10c3f8"}:
+                                  "0xa9edfc", "0xa9eb98", "0x10c3f8",
+                                  "0x8abb34", "0xda144", "0xa9f7f8",
+                                  "0x264464", "0x8d9ea0", "0xa9ee74",
+                                  "0xa9ee80", "0xa9ee68", "0xd8f1c",
+                                  "0xd9864", "0x10bda4", "0x10bda8",
+                                  "0x47b04", "0x10c11c", "0x10c388",
+                                  "0x176d40"}:
             summaries[current].append(f"{load.group(1)} {load.group(2).strip()}")
     print(f"\n[{label}] selected function control-flow / indirect-load summary")
     for address in addresses:
@@ -116,7 +127,12 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                                       "0xa9f720", "0xa9f000", "0xa9fc60",
                                       "0xa9b880", "0xa9b8e8", "0xd93b4",
                                       "0xd8e8c", "0xd8d54", "0xa9edfc",
-                                      "0xa9eb98", "0x10c3f8"} else 24
+                                      "0xa9eb98", "0x10c3f8", "0x8abb34",
+                                      "0xda144", "0xa9f7f8", "0x264464",
+                                      "0x8d9ea0", "0xa9ee74", "0xa9ee80",
+                                      "0xa9ee68", "0xd8f1c", "0xd9864",
+                                      "0x10bda4", "0x10bda8", "0x47b04",
+                                      "0x10c11c", "0x10c388", "0x176d40"} else 24
             for row in rows[:limit]:
                 print(f"    {row}")
 
