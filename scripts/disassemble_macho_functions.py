@@ -107,7 +107,9 @@ def main() -> int:
     parser.add_argument("image", type=Path)
     parser.add_argument("addresses", nargs="+", help="hex or decimal function-start addresses")
     parser.add_argument("--objdump", default=DEFAULT_OBJDUMP)
-    parser.add_argument("--max-bytes", type=int, default=4096)
+    parser.add_argument("--max-bytes", type=int, default=8192)
+    parser.add_argument("--containing-function", action="store_true",
+                        help="resolve an instruction address to its containing LC_FUNCTION_STARTS function")
     args = parser.parse_args()
 
     try:
@@ -117,20 +119,34 @@ def main() -> int:
             for item in args.addresses:
                 address = int(item, 0)
                 index = bisect.bisect_left(starts, address)
-                if index >= len(starts) or starts[index] != address:
+                if index < len(starts) and starts[index] == address:
+                    function_address = address
+                    function_index = index
+                elif args.containing_function:
+                    function_index = index - 1
+                    if function_index < 0:
+                        print(f"## 0x{address:x}: no containing LC_FUNCTION_STARTS function")
+                        continue
+                    function_address = starts[function_index]
+                else:
                     print(f"## 0x{address:x}: not an exact LC_FUNCTION_STARTS entry")
                     continue
-                end = starts[index + 1] if index + 1 < len(starts) else address + 4
-                size = end - address
+                end = (starts[function_index + 1]
+                       if function_index + 1 < len(starts)
+                       else function_address + 4)
+                if not function_address <= address < end:
+                    print(f"## 0x{address:x}: no containing LC_FUNCTION_STARTS function")
+                    continue
+                size = end - function_address
                 if size > args.max_bytes:
                     print(
-                        f"## 0x{address:x}: function size {size} exceeds "
-                        f"--max-bytes={args.max_bytes}"
+                        f"## 0x{address:x}: containing function 0x{function_address:x} "
+                        f"size {size} exceeds --max-bytes={args.max_bytes}"
                     )
                     continue
-                sliced = Path(temp) / f"function-{address:x}.macho"
-                make_slice(raw, segments, address, size, sliced)
-                print(f"## 0x{address:x} (size={size})")
+                sliced = Path(temp) / f"function-{function_address:x}.macho"
+                make_slice(raw, segments, function_address, size, sliced)
+                print(f"## 0x{address:x} (function=0x{function_address:x}, size={size})")
                 print(run([args.objdump, "--macho", "--disassemble", str(sliced)], 30).strip())
     except (RuntimeError, ValueError, struct.error) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
