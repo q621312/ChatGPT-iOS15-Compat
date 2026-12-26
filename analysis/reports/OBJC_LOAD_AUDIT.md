@@ -167,6 +167,22 @@ The seven static initializer functions also resolve to a clearer runtime pattern
 
 These resolved imports and selectors make the initializer behavior more concrete. They still do not prove that the code is compatible with iOS 15/16, but they do not show an obvious direct dependency on AppIntents, ActivityKit, Observation, FinanceKit, or MarketplaceKit either.
 
+
+### Additional receiver-class resolution for Sentry launch profiling
+
+The global receiver loaded by `SentrySDKInternal +load` resolves to an instance whose Objective-C class is the Swift-mangled class `_TtC6Sentry21SentryLaunchProfiling` (demangled form: `Sentry.SentryLaunchProfiling`). Its instance method list includes:
+
+| Selector | IMP |
+|---|---:|
+| `isTracingAppLaunch` | `0x098a6e?` |
+| `setIsTracingAppLaunch:` | `0x098a6ec?` |
+| `launchTracer` | `0x098a6e?` |
+| `startLaunchProfile` | `0x098a6f44` |
+| `stopAndDiscardLaunchProfileTracerWithHub:` | `0x098a6f?` |
+| `configureLaunchProfilingForNextLaunchWithOptions:` | `0x098a7?` |
+
+The exact `startLaunchProfile` implementation is 20 bytes and calls an internal helper at `0x98a6ef0` before returning. The class identity makes the intent of the dispatch much clearer: the class-load hook starts Sentry launch profiling. The helper call graph is still open; no assumption is made here about whether profiling is enabled or whether it invokes newer OS APIs.
+
 ## 8. Next trace targets
 
 1. Resolve the implementation behind `SentrySDKInternal +load`'s `startLaunchProfile` selector and inspect the indirect callback used by the ODC conversion service.
