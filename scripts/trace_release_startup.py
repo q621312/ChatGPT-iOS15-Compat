@@ -64,6 +64,10 @@ PLATFORM_TARGETS = [
     "0xaa3ea0", "0x10d4a8", "0x10d314", "0xd8b44",
     "0xd963c", "0xd9810", "0xd9774", "0x47c3c",
     "0x542fc", "0xa9ee44", "0xa9edcc",
+    # Next-layer call targets from pass 5.
+    "0xd99cc", "0xa9ebb0", "0xaa0080", "0xa9f660",
+    "0xa9f654", "0x56014", "0x55fb0", "0x49954",
+    "0xa9ee20", "0xa9e8b0", "0xa9eea4",
 ]
 BRANCH_RE = re.compile(r"\b(bl|blr|br|b(?:\.[a-z]+)?|cbz|cbnz|tbz|tbnz)\s+([^;]+)$")
 LOAD_RE = re.compile(r"\b(adrp|ldr|ldrsw)\s+([^;]+)$")
