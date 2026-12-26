@@ -1,0 +1,22 @@
+name: Manual Apple-platform build
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type BUILD to confirm a future build job
+        required: true
+        default: NO
+
+permissions:
+  contents: read
+
+jobs:
+  guarded-placeholder:
+    if: ${{ inputs.confirmation == 'BUILD' }}
+    runs-on: macos-15
+    steps:
+      - name: Explain current project stage
+        run: |
+          echo "No application source or build target is configured yet."
+          echo "This workflow is a guarded placeholder, not an IPA build."
