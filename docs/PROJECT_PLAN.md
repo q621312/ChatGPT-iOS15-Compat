@@ -17,3 +17,12 @@ Investigate whether the native ChatGPT iOS application can be made compatible wi
 
 ## Evidence policy
 Every finding must identify the affected binary/framework, observed load command or symbol, tool and command, target OS, confidence, and next experiment. A changed deployment target is not proof of API or runtime compatibility.
+
+## Live status (2026-12-26)
+
+- Phase 1: **initial inventory complete** for baseline 1.2026.342; reproducible parser committed; sanitized report committed.
+- Phase 2: **in progress**; core framework dyld binding records inspected. Availability-check and call-path analysis remain outstanding.
+- Phase 3: not started.
+- Phase 4: not started.
+
+The static GitHub Actions validation is passing. No Apple-platform build has been started.
