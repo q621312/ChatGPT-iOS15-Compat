@@ -66,3 +66,34 @@ Examples of strong-linked system frameworks include AppIntents, ActivityKit, Fin
 - **Not performed:** symbol-by-symbol disassembly, private API analysis, device execution, or a compatibility patch.
 
 This report contains only sanitized metadata and original analysis. The IPA and proprietary executable contents are not included.
+
+## 6. Second-pass dyld binding inspection
+
+A second read-only inspection was performed on the core framework using LLVM 17.0.0 `llvm-objdump --macho --dyld-info`. The core binary has 150 direct dylib load commands: 126 strong and 24 weak. The dyld binding table contains actual symbol references into several weak-linked modern frameworks, not just their names in a load-command list.
+
+Observed bound-symbol references include:
+
+| Weak-linked framework | Binding records | Unique symbol names |
+|---|---:|---:|
+| AlarmKit | 69 | 69 |
+| FoundationModels | 66 | 65 |
+| PaperKit | 56 | 56 |
+| Speech | 38 | 38 |
+| DeclaredAgeRange | 26 | 26 |
+| ManagedApp | 4 | 4 |
+
+Examples of imported APIs include AlarmKit alarm/timer management, FoundationModels language-model sessions and generation APIs, PaperKit markup controllers, Speech transcription/analyzer APIs, and DeclaredAgeRange service APIs. These are concrete symbol references in the core framework's binding information.
+
+This materially changes the interpretation: these frameworks are weak-linked at the load-command level, but their APIs are nevertheless referenced by the binary. They may be feature-gated at runtime, but this must be verified by examining availability checks and call paths. Weak linking alone does not make those features work on iOS 15/16.
+
+The same binding inspection also found substantial references to AppIntents, ActivityKit, SwiftUI, UIKit, Foundation, and OpenAIXPlat. This supports prioritizing the core framework's Swift/Objective-C symbol and call-path analysis rather than focusing only on the app executable's relatively small entry point.
+
+**Tooling detail:** LLVM 17.0.0; `llvm-objdump --macho --dylibs-used`, `--syms`, and `--dyld-info`. The dyld-info text output is over one million lines because it includes rebases as well as bindings; the counts above were calculated from binding records only.
+
+## 7. Revised engineering priority
+
+1. Establish whether the app's primary launch path touches any iOS 17/18+ strong-linked APIs.
+2. Locate availability checks guarding the six weak-linked modern frameworks above.
+3. Trace any unguarded references to modern-only APIs back to their owning modules and feature surfaces.
+4. Assess whether optional extensions can be removed or separately downgraded without affecting the core app.
+5. Do not attempt a global deployment-target rewrite until the loader and symbol dependency graph is understood.
