@@ -179,20 +179,30 @@ def print_disassembly_summary(image: Path, addresses: list[str],
 
 def print_offset_reference_scan(image: Path, objdump: str, label: str,
                                offsets: tuple[str, ...], limit: int = 100) -> None:
-    """Emit only instruction lines that reference selected structure offsets."""
-    output = command([objdump, "--macho", "--disassemble", str(image)], timeout=900)
+    """Stream disassembly and emit only selected structure-offset references."""
+    # Framework disassembly can exceed 1.6 GB and may contain arbitrary bytes
+    # from embedded data. Stream bytes and decode each line loss-tolerantly.
+    process = subprocess.Popen(
+        [objdump, "--macho", "--disassemble", str(image)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    assert process.stdout is not None
     address_re = re.compile(r"^\s*([0-9a-fA-F]{8,16}):\s*(.*)$")
     hits: list[tuple[str, str]] = []
     patterns = tuple(re.compile(r"(?<![0-9a-fA-F])#?" + re.escape(value) +
                                 r"(?![0-9a-fA-F])", re.IGNORECASE)
                      for value in offsets)
-    for line in output.splitlines():
+    for raw_line in process.stdout:
+        line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
         match = address_re.match(line)
         if not match:
             continue
         address, instruction = match.groups()
         if any(pattern.search(instruction) for pattern in patterns):
             hits.append((address, instruction.strip()))
+    return_code = process.wait()
+    if return_code:
+        raise RuntimeError(f"llvm-objdump offset scan exited {return_code}")
     print(f"\n[{label}] selected structure-offset reference sites")
     print(f"  searched offsets: {', '.join(offsets)}; matches={len(hits)}")
     for address, instruction in hits[:limit]:
