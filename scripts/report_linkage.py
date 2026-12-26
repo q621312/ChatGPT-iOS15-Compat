@@ -35,6 +35,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ipa", help="Path to the locally held IPA")
     parser.add_argument("--all", action="store_true", help="Print every dependency")
+    parser.add_argument("--all-binaries", action="store_true", help="Audit every Mach-O binary in the IPA, including extensions")
     parser.add_argument("--json", dest="json_path", help="Write machine-readable report")
     args = parser.parse_args()
 
@@ -47,6 +48,8 @@ def main() -> int:
     selected = []
     for binary in report["binaries"]:
         role = TARGETS.get(binary["path"])
+        if not role and args.all_binaries:
+            role = "embedded binary"
         if not role:
             continue
         for index, slice_info in enumerate(binary["slices"]):
