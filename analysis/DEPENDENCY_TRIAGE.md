@@ -73,3 +73,38 @@ The first four framework names above were confirmed in the core framework's load
 **Implication:** for iOS 16.2, the strong FinanceKit, MarketplaceKit, and Observation runtime links are now the highest-priority loader investigation. For iOS 15, AppIntents and ActivityKit add further missing strong dependencies. If dyld treats these dependencies as required at process launch (as expected for strong load commands), changing the app's minimum-OS metadata alone cannot overcome them.
 
 This remains a static loader-risk assessment, not a device-confirmed launch failure. The next decisive test is to construct a minimal, legally obtained test binary or a controlled compatibility harness that isolates the relevant load commands on an actual iOS 15 and iOS 16.2 runtime. Do not strip these dependencies from the app until their symbols, initialization side effects, and feature use have been mapped.
+
+
+## 7. Direct load-command audit of the main executable and core framework
+
+A follow-up audit inspected the actual Mach-O load commands of both:
+- `Payload/ChatGPT.app/ChatGPT` (main executable)
+- `Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPT` (core framework)
+
+The counts below come from parsing the load commands, not inferring linkage from the dyld bind table.
+
+| Binary | Strong `LC_LOAD_DYLIB` dependencies | Weak `LC_LOAD_WEAK_DYLIB` dependencies | Relevant strong links |
+|---|---:|---:|---|
+| Main executable | 34 | 28 | AppIntents, ActivityKit, `libswiftObservation.dylib` |
+| ChatGPT.framework | 127 | 24 | AppIntents, ActivityKit, FinanceKit, MarketplaceKit, `libswiftObservation.dylib` |
+
+The same modern dependencies are not all in the same binary:
+- **iOS 16.2 risk:** FinanceKit and MarketplaceKit are strong-linked by the core framework; `libswiftObservation.dylib` is strong-linked by both the main executable and core framework.
+- **Additional iOS 15 risk:** AppIntents and ActivityKit are strong-linked by both binaries.
+- **Weak-linked examples:** AlarmKit is weak-linked by both; FoundationModels, ManagedApp, PaperKit, and Speech are weak-linked by the core framework.
+
+No FinanceKit, MarketplaceKit, or `libswiftObservation.dylib` binary was found packaged inside the inspected IPA. This is consistent with them being expected from the OS, not app-private embedded libraries.
+
+Apple's launch documentation states that dyld loads the executable and its dependent libraries before the app's code runs. Apple's Mach-O header defines `LC_LOAD_WEAK_DYLIB` as a dependency allowed to be missing, whereas `LC_LOAD_DYLIB` is the ordinary required load command. [Apple launch-time dependency guidance](https://developer.apple.com/documentation/xcode/reducing-your-app-s-launch-time) · [Apple/XNU Mach-O load-command definitions](https://github.com/apple/darwin-xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h).
+
+**Important limitation:** this audit establishes required load-command dependencies in the inspected files, but does not itself prove what exact diagnostic a particular iOS 15/16 dyld build will emit, or whether a given system image supplies a compatibility stub. Device-side confirmation is still needed.
+
+### Tooling
+
+`scripts/report_linkage.py` now reports load-command counts and focused dependencies for the main executable and core framework from a privately held IPA. It reuses the existing read-only IPA/Mach-O parser and can emit JSON for later comparison. Example:
+
+```sh
+python scripts/report_linkage.py /path/to/private.ipa --json linkage.json
+```
+
+The IPA itself must remain local and is not required in CI.
