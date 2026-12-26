@@ -34,3 +34,15 @@ Do not commit IPA/decrypted IPA/app executables/proprietary frameworks, decompil
 4. Define a minimal proof-of-concept before any cloud build.
 
 Full native compatibility is a research goal, not a guaranteed outcome.
+
+## Current research findings
+
+The baseline inventory report is in [analysis/reports/BASELINE_1.2026.342.md](analysis/reports/BASELINE_1.2026.342.md). It records the Mach-O deployment-target inventory and a second-pass dyld binding inspection.
+
+A read-only IPA inspector is available at `scripts/inspect_macho.py`. Run it locally against your privately held IPA:
+
+```sh
+python3 scripts/inspect_macho.py /path/to/ChatGPT_1.2026.342_ios_decrypted.ipa --json /tmp/chatgpt-ipa-inventory.json
+```
+
+Do not upload the IPA or generated private metadata to this public repository. The JSON report may contain local bundle paths and dependency names; review and sanitize it before sharing.
