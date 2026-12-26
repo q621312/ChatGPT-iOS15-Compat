@@ -260,8 +260,6 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
         r"(x[0-9]+),\s*#" + re.escape(slot_offset) + r"\]",
         re.IGNORECASE,
     )
-    # BL/BLR clobber caller-saved x0-x18. Track common destination-writing
-    # instructions so a stale ADRP base cannot survive a register overwrite.
     destination_writers = {
         "adr", "adrp", "add", "adds", "sub", "subs", "mov", "movz",
         "movn", "movk", "orr", "eor", "and", "ands", "lsl", "lsr",
@@ -287,17 +285,16 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
         else:
             assembly = raw_instruction.strip()
         assembly = assembly.split(";", 1)[0].strip()
-        adrp = adrp_re.search(raw_instruction)
-        if adrp:
-            pending = [(reg, addr, distance) for reg, addr, distance in pending
-                       if reg != adrp.group(1).lower()]
-            pending.append((adrp.group(1).lower(), current_address, 0))
+
+        # Check this instruction against the incoming ADRP state first.
         slot = slot_re.search(assembly)
         if slot:
             base = slot.group(1).lower()
             if any(reg == base and distance <= 5
                    for reg, _adrp_address, distance in pending):
                 hits.append((current_address, assembly))
+
+        # Then invalidate any old base register overwritten by this instruction.
         mnemonic_match = re.match(r"([a-z][a-z0-9.]*)\s+(.+)$", assembly, re.IGNORECASE)
         if mnemonic_match:
             mnemonic, operands = mnemonic_match.groups()
@@ -314,6 +311,14 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
                                if reg != canonical]
         pending = [(reg, addr, distance + 1)
                    for reg, addr, distance in pending if distance < 5]
+
+        # Add ADRP after processing its own destination write.
+        adrp = adrp_re.search(raw_instruction)
+        if adrp:
+            base_register = adrp.group(1).lower()
+            pending = [(reg, addr, distance) for reg, addr, distance in pending
+                       if reg != base_register]
+            pending.append((base_register, current_address, 0))
     return instruction_lines, hits
 
 def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
