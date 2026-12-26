@@ -249,17 +249,28 @@ def print_offset_reference_scan(image: Path, objdump: str, label: str,
 
 
 def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int, list[tuple[str, str]]]:
-    """Return instruction count and exact ADRP/same-register slot accesses."""
-    address_re = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
+    """Find nearby ADRP-based slot accesses without crossing base-register clobbers."""
+    address_re = re.compile(r"^\\s*(?:0x)?([0-9a-fA-F]{4,16}):\\s*(.*)$")
     adrp_re = re.compile(
-        r"\badrp\s+(x[0-9]+),.*(?:0x)?" + re.escape(page) + r"\b",
+        r"\\badrp\\s+(x[0-9]+),.*(?:0x)?" + re.escape(page) + r"\\b",
         re.IGNORECASE,
     )
     slot_re = re.compile(
-        r"\b(?:ldr|str|ldur|stur)\s+(?:x[0-9]+|w[0-9]+),\s*\["
-        r"(x[0-9]+),\s*#" + re.escape(slot_offset) + r"\]",
+        r"\\b(?:ldr|str|ldur|stur)\\s+(?:x[0-9]+|w[0-9]+),\\s*\\["
+        r"(x[0-9]+),\\s*#" + re.escape(slot_offset) + r"\\]",
         re.IGNORECASE,
     )
+    # AArch64 BL/BLR may overwrite caller-saved x0-x18. Other common
+    # destination-writing instructions invalidate a pending ADRP base when
+    # they write that same register. Stores, compares and branches do not.
+    destination_writers = {
+        "adr", "adrp", "add", "adds", "sub", "subs", "mov", "movz",
+        "movn", "movk", "orr", "eor", "and", "ands", "lsl", "lsr",
+        "asr", "ubfx", "sbfx", "sxtw", "uxtw", "ldr", "ldur",
+        "ldrb", "ldrh", "ldrsb", "ldrsh", "ldrsw", "ldp", "ldnp",
+        "csel", "csinc", "csinv", "csneg", "cset", "madd", "msub",
+        "mul", "mneg", "fmov", "fcvt", "scvtf", "ucvtf",
+    }
     pending: list[tuple[str, str, int]] = []
     hits: list[tuple[str, str]] = []
     instruction_lines = 0
@@ -268,22 +279,42 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
         if not match:
             continue
         instruction_lines += 1
-        address, instruction = match.groups()
+        address, raw_instruction = match.groups()
         current_address = f"0x{int(address, 16):x}"
-        adrp = adrp_re.search(instruction)
+        # llvm-objdump can include raw instruction bytes in tab-separated
+        # columns. Keep the final column as assembly, but retain the full line
+        # for ADRP's resolved-address annotation (e.g. "; 0xd3ba000").
+        columns = raw_instruction.split("\\t")
+        assembly = columns[-1].strip() if len(columns) > 1 else raw_instruction.strip()
+        assembly = assembly.split(";", 1)[0].strip()
+        adrp = adrp_re.search(raw_instruction)
         if adrp:
+            pending = [(reg, addr, distance) for reg, addr, distance in pending
+                       if reg != adrp.group(1).lower()]
             pending.append((adrp.group(1).lower(), current_address, 0))
-        slot = slot_re.search(instruction)
+        slot = slot_re.search(assembly)
         if slot:
             base = slot.group(1).lower()
-            for reg, _adrp_address, distance in pending:
-                if reg == base and distance <= 5:
-                    hits.append((current_address, instruction.strip()))
-                    break
+            if any(reg == base and distance <= 5
+                   for reg, _adrp_address, distance in pending):
+                hits.append((current_address, assembly))
+        mnemonic_match = re.match(r"([a-z][a-z0-9.]*)\\s+(.+)$", assembly, re.IGNORECASE)
+        if mnemonic_match:
+            mnemonic, operands = mnemonic_match.groups()
+            mnemonic = mnemonic.lower()
+            if mnemonic in {"bl", "blr"}:
+                pending = [(reg, addr, distance) for reg, addr, distance in pending
+                           if reg not in {f"x{i}" for i in range(19)}]
+            elif mnemonic in destination_writers:
+                destination = re.match(r"(x[0-9]+|w[0-9]+),", operands, re.IGNORECASE)
+                if destination:
+                    written = destination.group(1).lower()
+                    canonical = "x" + written[1:] if written.startswith("w") else written
+                    pending = [(reg, addr, distance) for reg, addr, distance in pending
+                               if reg != canonical]
         pending = [(reg, addr, distance + 1)
                    for reg, addr, distance in pending if distance < 5]
     return instruction_lines, hits
-
 
 def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
                                     slot_offset: str, label: str,
