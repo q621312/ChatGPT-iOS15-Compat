@@ -103,6 +103,39 @@ class GlobalSlotReferenceTests(unittest.TestCase):
         _, hits = find_global_slot_references(lines, "d3ba000", "0x470")
         self.assertEqual(hits, [])
 
+    def test_register_overwrite_invalidates_pending_adrp(self) -> None:
+        from scripts.trace_release_startup import find_global_slot_references
+
+        lines = [
+            "  4000: adrp x8, 14543 ; 0xd3ba000",
+            "  4004: mov x8, x0",
+            "  4008: ldr x8, [x8, #0x470]",
+        ]
+        _, hits = find_global_slot_references(lines, "d3ba000", "0x470")
+        self.assertEqual(hits, [])
+
+    def test_call_invalidates_caller_saved_adrp_base(self) -> None:
+        from scripts.trace_release_startup import find_global_slot_references
+
+        lines = [
+            "  5000: adrp x8, 14543 ; 0xd3ba000",
+            "  5004: bl 0x1234",
+            "  5008: ldr x8, [x8, #0x470]",
+        ]
+        _, hits = find_global_slot_references(lines, "d3ba000", "0x470")
+        self.assertEqual(hits, [])
+
+    def test_unrelated_register_write_preserves_adrp_base(self) -> None:
+        from scripts.trace_release_startup import find_global_slot_references
+
+        lines = [
+            "  6000: adrp x8, 14543 ; 0xd3ba000",
+            "  6004: mov x9, x0",
+            "  6008: ldr x8, [x8, #0x470]",
+        ]
+        _, hits = find_global_slot_references(lines, "d3ba000", "0x470")
+        self.assertEqual(hits, [("0x6008", "ldr x8, [x8, #0x470]")])
+
     def test_reference_must_be_near_adrp(self) -> None:
         from scripts.trace_release_startup import find_global_slot_references
 
