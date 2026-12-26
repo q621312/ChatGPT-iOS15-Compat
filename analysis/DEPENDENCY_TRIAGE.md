@@ -209,3 +209,28 @@ python scripts/audit_initializers.py /path/to/private.ipa --json initializer-rep
 ```
 
 The IPA and generated full binary dumps must remain private. The script itself contains no proprietary binary content.
+
+
+## 11. Startup-plugin metadata connects modern APIs to the launch lifecycle
+
+A targeted string-table and Swift-symbol demangling pass over the main executable found the following registration factories and their declared plugin protocols:
+
+| Demangled factory | Declared return type | Compatibility relevance |
+|---|---|---|
+| `ChatGPTStartup.ChatGPTStartupObservationPluginRegistration.make(dependencies:)` | `AppLifecycleInterface.ApplicationWillFinishLaunchingPlugin` | Observation-related plugin is explicitly associated with the will-finish-launching lifecycle |
+| `ChatGPT.ChatGPTIntentLaunchPluginRegistration.make(dependencies:)` | `AppLifecycleInterface.ApplicationWillFinishLaunchingPlugin` | AppIntents-related launch plugin is explicitly associated with the same lifecycle |
+| `ChatGPTWatchPhone.WatchLinkLaunchPluginRegistration.make(dependencies:)` | `AppLifecycleInterface.ApplicationWillFinishLaunchingPlugin` | Watch-link startup integration |
+| `ChatGPT.ChatGPTWindowSceneLifecyclePluginRegistration.make(dependencies:)` | `AppLifecycleInterface.ApplicationWillFinishLaunchingPlugin` | Window/scene lifecycle integration |
+| `ChatGPTFinanceChatGPTHost.FinanceKitPeriodicSyncStartupPluginRegistration.make(dependencies:)` | `AppLifecycleStartupInterface.MainSceneStartupPlugin` | FinanceKit periodic-sync integration is represented as a startup plugin |
+
+The same main executable also contains the concrete type name `ChatGPTStartupObservationPlugin`, generated registry conformance names for the workspace metadata observation plugin, and the FinanceKit periodic-sync plugin registration. These names were obtained from the private binary's string/symbol metadata and demangled with Swift's demangler; they are not copied into the public repository as a full binary dump.
+
+**Interpretation:** this is stronger evidence than merely finding an imported framework symbol. Observation and AppIntents have named plugin factories whose declared lifecycle protocol is `ApplicationWillFinishLaunchingPlugin`; FinanceKit periodic sync has a named main-scene startup plugin factory. Therefore these dependencies cannot yet be classified as purely isolated, user-invoked features. They are wired into startup-plugin architecture at the metadata/type level.
+
+**Limitations:** a factory's presence and declared return type do not prove that the factory is always invoked, that its plugin body executes on every launch, or that the feature is enabled for every account/region. This is not a runtime call trace. The next decisive static step is to map these factory references and plugin registry construction sites to code ranges, then determine whether their creation/execution is conditional. Until then, the launch-path risk should be treated as elevated, not proven.
+
+The result strengthens the priority order:
+1. Map the main executable's Observation and AppIntents launch-plugin registry paths.
+2. Map the core framework's Observation-related imports to the startup plugin implementation.
+3. Determine whether FinanceKit startup registration is gated before any unavailable FinanceKit symbol is touched.
+4. Only then design a narrow compatibility harness; do not strip frameworks or initializer entries based solely on this evidence.
