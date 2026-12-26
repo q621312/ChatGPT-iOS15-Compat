@@ -97,3 +97,8 @@ The same binding inspection also found substantial references to AppIntents, Act
 3. Trace any unguarded references to modern-only APIs back to their owning modules and feature surfaces.
 4. Assess whether optional extensions can be removed or separately downgraded without affecting the core app.
 5. Do not attempt a global deployment-target rewrite until the loader and symbol dependency graph is understood.
+
+
+## 8. Third-pass weak-framework symbol triage
+
+A third read-only pass extracted and grouped the actual dyld bind entries for the six weak-linked frameworks. The resulting feature families, Apple platform-availability evidence, and limits of static inference are documented in [Dependency Triage](../DEPENDENCY_TRIAGE.md). The key distinction is now explicit: these are real imported symbols, but there is not yet proof that their call paths are executed during launch or that every use is availability-guarded.
