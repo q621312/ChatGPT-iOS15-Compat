@@ -69,5 +69,55 @@ class MachOParserTests(unittest.TestCase):
         self.assertEqual(parsed[0]["dylibs"][0]["kind"], "strong")
 
 
+class GlobalSlotReferenceTests(unittest.TestCase):
+    def test_exact_global_slot_read_is_found(self) -> None:
+        from scripts.trace_release_startup import find_global_slot_references
+
+        lines = [
+            "  9aeb67c: adrp x8, 14543 ; 0xd3ba000",
+            "  9aeb680: ldr x8, [x8, #0x470]",
+            "  9aeb684: blr x8",
+        ]
+        count, hits = find_global_slot_references(lines, "d3ba000", "0x470")
+        self.assertEqual(count, 3)
+        self.assertEqual(hits, [("0x9aeb680", "ldr x8, [x8, #0x470]")])
+
+    def test_different_register_does_not_match(self) -> None:
+        from scripts.trace_release_startup import find_global_slot_references
+
+        lines = [
+            "  1000: adrp x8, 14543 ; 0xd3ba000",
+            "  1004: ldr x9, [x9, #0x470]",
+        ]
+        _, hits = find_global_slot_references(lines, "d3ba000", "0x470")
+        self.assertEqual(hits, [])
+
+    def test_unrelated_page_and_stack_offset_do_not_match(self) -> None:
+        from scripts.trace_release_startup import find_global_slot_references
+
+        lines = [
+            "  2000: adrp x8, 14543 ; 0xd3bc000",
+            "  2004: ldr x8, [x8, #0x470]",
+            "  2008: str x8, [sp, #0x470]",
+        ]
+        _, hits = find_global_slot_references(lines, "d3ba000", "0x470")
+        self.assertEqual(hits, [])
+
+    def test_reference_must_be_near_adrp(self) -> None:
+        from scripts.trace_release_startup import find_global_slot_references
+
+        lines = [
+            "  3000: adrp x8, 14543 ; 0xd3ba000",
+            "  3004: nop",
+            "  3008: nop",
+            "  300c: nop",
+            "  3010: nop",
+            "  3014: nop",
+            "  3018: ldr x8, [x8, #0x470]",
+        ]
+        _, hits = find_global_slot_references(lines, "d3ba000", "0x470")
+        self.assertEqual(hits, [])
+
+
 if __name__ == "__main__":
     unittest.main()
