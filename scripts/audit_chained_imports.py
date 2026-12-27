@@ -293,7 +293,13 @@ def main() -> int:
         result = parse_chained_imports(args.macho.read_bytes())
     except (OSError, ValueError, struct.error, zlib.error) as exc:
         parser.error(str(exc))
-    print(json.dumps({k: v for k, v in result.items() if k != "imports"}, indent=2))
+    if result["supported"]:
+        result["bind_site_audit"] = decode_chained_bind_sites(args.macho.read_bytes(), result["imports"])
+    print(json.dumps({k: v for k, v in result.items()
+                       if k not in {"imports", "bind_site_audit"}}, indent=2))
+    if "bind_site_audit" in result:
+        audit = result["bind_site_audit"]
+        print(json.dumps({k: v for k, v in audit.items() if k != "bind_sites"}, indent=2))
     for requested in args.show_library:
         selected = [item for item in result.get("imports", [])
                     if item["library"].rsplit("/", 1)[-1] == requested]
@@ -303,6 +309,11 @@ def main() -> int:
             print(f"  {item['symbol']}{weak} addend={item['addend']}")
         if len(selected) > args.symbol_limit:
             print(f"  ... {len(selected) - args.symbol_limit} more symbols omitted")
+        if "bind_site_audit" in result:
+            sites = [site for site in result["bind_site_audit"]["bind_sites"]
+                     if site["library"].rsplit("/", 1)[-1] == requested]
+            locations = [site["vm_address"] + ":" + site["segment"] for site in sites[:12]]
+            print(f"  bind_sites={len(sites)}; sample_locations=" + ", ".join(locations))
     if args.json_path:
         args.json_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return 0 if result["supported"] else 3
