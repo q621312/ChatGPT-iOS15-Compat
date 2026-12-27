@@ -52,3 +52,35 @@ The core framework's ActivityKit imports include `Activity`, `ActivityAttributes
 The first implementation sign-extended every 8-bit/16-bit dylib ordinal. This misclassified valid positive ordinals above 127 as negative special ordinals in the large core framework import table. The decoder now treats only the three reserved encodings (`-1`, `-2`, `-3`) as negative and preserves all other values as unsigned positive indices. Synthetic tests cover high positive and reserved negative ordinals. The corrected run no longer reports spurious `UNKNOWN_ORDINAL` groups.
 
 This remains static analysis only: no iOS 15/16 device launch, IPA patch, re-signing, or runtime compatibility claim has been made.
+## Chained bind-site mapping (same pinned IPA)
+
+The follow-up pass walked the chained pointer chains and mapped each bind pointer to its import-table symbol. The focused workflow completed successfully:
+
+- Bind-site workflow: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52127684867
+- Synthetic parser and bind-site tests: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52127716232
+
+| Image | Pointer nodes walked | Bind sites | Unsupported pointer formats | Invalid import ordinals |
+|---|---:|---:|---:|---:|
+| Main executable | 5,829 | 2,163 | 0 | 0 |
+| ChatGPT.framework | 1,028,071 | 132,234 | 0 | 0 |
+
+### Bind sites for target dependencies
+
+| Library | Main executable | ChatGPT.framework |
+|---|---:|---:|
+| AppIntents | 360 | 7 |
+| ActivityKit | 3 | 96 |
+| FinanceKit | 0 | 23 |
+| MarketplaceKit | 0 | 8 |
+| libswiftObservation.dylib | 9 | 207 |
+
+The counts above are pointer bind sites, not unique APIs or function call counts. For example, the core framework has 9 Observation import records but 207 chained bind locations that resolve to those imports. The main executable has 8 Observation import records and 9 bind locations.
+
+Representative VM addresses in the core framework's `__DATA_CONST` segment include:
+
+- Observation: `0xcb90d48`, `0xcb990e8`, `0xcb9daa0`, `0xcba1ed8`, `0xcbb35f0`
+- FinanceKit: `0xd3bd980`, `0xd3bd988`, `0xd3bd990`, `0xd3bd998`
+- MarketplaceKit: `0xd3be570`, `0xd3be578`, `0xd3be580`, `0xd3be588`
+- ActivityKit: `0xcce2c58`, `0xcce2c60`, `0xcce2c68`, `0xcce2c70`
+
+This is stronger than an import-table-only inventory: each reported bind site is reached by walking a chained pointer and resolving its import ordinal. It still does not identify every code reference to a slot, establish runtime execution, or prove startup reachability. The next pass must map code references to these slots and then identify the containing functions.
