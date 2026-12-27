@@ -103,10 +103,7 @@ jobs:
           PY
           echo "===== Xref-to-caller symbol correlation ====="
           for name in main framework; do
-            python scripts/join_xref_callers.py \\
-              --xrefs "$RUNNER_TEMP/$name-xrefs.json" \\
-              --callers "$RUNNER_TEMP/$name-callers.json" \\
-              --json "$RUNNER_TEMP/$name-xref-callers.json"
+            python scripts/join_xref_callers.py --xrefs "$RUNNER_TEMP/$name-xrefs.json" --callers "$RUNNER_TEMP/$name-callers.json" --json "$RUNNER_TEMP/$name-xref-callers.json"
           done
       - name: Remove downloaded IPA
         if: always()
