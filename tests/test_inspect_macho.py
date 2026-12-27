@@ -200,6 +200,7 @@ class GlobalSlotReferenceTests(unittest.TestCase):
             "Bind table:",
             "__DATA_CONST __got 0x470 pointer 0 libSystem _target_symbol",
             "__DATA_CONST __got 0x478 pointer 0 libSystem _other_symbol",
+            "__DATA_CONST __got 0x1470 pointer 0 libSystem _substring_false_positive",
             "__DATA __data 0x470 pointer 0 libSystem _wrong_segment",
         ]
         preview, matches = select_bind_info_lines(
@@ -265,6 +266,102 @@ class GlobalSlotReferenceTests(unittest.TestCase):
         self.assertEqual(result["symbol"], "_target_symbol")
         self.assertEqual(result["library"], "/usr/lib/libSystem.B.dylib")
         self.assertFalse(result["weak_import"])
+
+    def test_chained_fixup_multi_start_uses_combined_page_start_array(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from scripts.trace_release_startup import inspect_chained_fixup
+
+        vmaddr = 0x100000000
+        segment_name = b"__DATA_CONST" + b"\0" * 4
+        section_name = b"__got" + b"\0" * 11
+        segment = struct.pack(
+            "<II16sQQQQiiII", 0x19, 152, segment_name,
+            vmaddr, 0x1000, 0x1000, 0x1000, 3, 3, 1, 0
+        )
+        section = struct.pack(
+            "<16s16sQQIIIIIIII", section_name, segment_name,
+            vmaddr, 0x108, 0x1000, 3, 0, 0, 0, 0, 0, 0
+        )
+        symbols = b"_multi_symbol\0"
+        starts_segment = struct.pack(
+            "<IHHQIHHH", 26, 0x1000, 2, 0, 0, 1, 0x8001, 0x8100
+        )
+        fixup_payload = (
+            struct.pack("<7I", 0, 28, 62, 66, 1, 1, 0)
+            + struct.pack("<II", 1, 8)
+            + starts_segment
+            + struct.pack("<I", 1)
+            + symbols
+        )
+        fixups_command = struct.pack(
+            "<IIII", 0x80000034, 16, 0x2000, len(fixup_payload)
+        )
+        commands = segment + section + fixups_command
+        header = struct.pack(
+            "<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 2,
+            len(commands), 0, 0
+        )
+        raw = bytearray(header + commands)
+        raw.extend(b"\0" * (0x1108 - len(raw)))
+        raw.extend(struct.pack("<Q", 1 << 63))
+        raw.extend(b"\0" * (0x2000 - len(raw)))
+        raw.extend(fixup_payload)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "multi.macho"
+            path.write_bytes(raw)
+            result = inspect_chained_fixup(path, vmaddr + 0x108)
+        self.assertTrue(result["found"])
+        self.assertEqual(result["symbol"], "_multi_symbol")
+
+    def test_arm64e_chained_pointer_uses_eight_byte_next_stride(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from scripts.trace_release_startup import inspect_chained_fixup
+
+        vmaddr = 0x100000000
+        segment_name = b"__DATA_CONST" + b"\0" * 4
+        section_name = b"__got" + b"\0" * 11
+        segment = struct.pack(
+            "<II16sQQQQiiII", 0x19, 152, segment_name,
+            vmaddr, 0x1000, 0x1000, 0x1000, 3, 3, 1, 0
+        )
+        section = struct.pack(
+            "<16s16sQQIIIIIIII", section_name, segment_name,
+            vmaddr, 0x108, 0x1000, 3, 0, 0, 0, 0, 0, 0
+        )
+        symbols = b"_arm64e_symbol\0"
+        starts_segment = struct.pack(
+            "<IHHQIHH", 24, 0x1000, 9, 0, 0, 1, 0x100
+        )
+        fixup_payload = (
+            struct.pack("<7I", 0, 28, 60, 64, 1, 1, 0)
+            + struct.pack("<II", 1, 8)
+            + starts_segment
+            + struct.pack("<I", 1)
+            + symbols
+        )
+        fixups_command = struct.pack(
+            "<IIII", 0x80000034, 16, 0x2000, len(fixup_payload)
+        )
+        commands = segment + section + fixups_command
+        header = struct.pack(
+            "<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 2,
+            len(commands), 0, 0
+        )
+        raw = bytearray(header + commands)
+        raw.extend(b"\0" * (0x1100 - len(raw)))
+        raw.extend(struct.pack("<Q", 1 << 51))
+        raw.extend(struct.pack("<Q", 1 << 62))
+        raw.extend(b"\0" * (0x2000 - len(raw)))
+        raw.extend(fixup_payload)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "arm64e.macho"
+            path.write_bytes(raw)
+            result = inspect_chained_fixup(path, vmaddr + 0x108)
+        self.assertTrue(result["found"])
+        self.assertEqual(result["pointer_format_name"], "DYLD_CHAINED_PTR_ARM64E_USERLAND")
+        self.assertEqual(result["symbol"], "_arm64e_symbol")
 
     def test_reference_must_be_near_adrp(self) -> None:
         from scripts.trace_release_startup import find_global_slot_references
