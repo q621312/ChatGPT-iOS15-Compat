@@ -389,6 +389,7 @@ def inspect_vm_address(image: Path, address: int) -> dict:
         cursor += command_size
     if result is None:
         return {"vm_address": hex(address), "mapped": False, "has_chained_fixups": chained_fixups}
+    result["has_chained_fixups"] = chained_fixups
     return {"mapped": True, **result}
 
 
