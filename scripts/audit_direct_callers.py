@@ -18,6 +18,24 @@ BL_RE = re.compile(r"^bl\s+(?:0x)?([0-9a-fA-F]{4,16})(?:\s|$)", re.IGNORECASE)
 RAW_WORDS_RE = re.compile(r"^(?:(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{4})\s+)+")
 
 
+def extract_target_addresses(data):
+    """Read target addresses from either an xref report or a compact address list."""
+    if isinstance(data, dict) and "references_by_function" in data:
+        values = [
+            row["function_address"]
+            for row in data.get("references_by_function", [])
+            if row.get("function_address")
+        ]
+    elif isinstance(data, dict):
+        values = data.get("targets", [])
+    elif isinstance(data, list):
+        values = data
+    else:
+        raise ValueError("target address input must be an object or list")
+    return sorted({int(value, 16) if isinstance(value, str) else int(value)
+                   for value in values})
+
+
 def index_direct_callers(lines, function_starts, targets):
     targets = set(targets)
     callers = {target: set() for target in targets}
@@ -73,19 +91,21 @@ def index_direct_callers(lines, function_starts, targets):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("macho", type=Path)
-    parser.add_argument("--targets-json", required=True, type=Path,
-                        help="JSON output from audit_bind_xrefs.py")
+    target_group = parser.add_mutually_exclusive_group(required=True)
+    target_group.add_argument("--targets-json", type=Path,
+                              help="JSON output from audit_bind_xrefs.py")
+    target_group.add_argument("--target-addresses-json", type=Path,
+                              help="JSON object with a 'targets' array of hex function addresses")
     parser.add_argument("--objdump", default="llvm-objdump")
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
 
     raw = args.macho.read_bytes()
     targets_data = json.loads(args.targets_json.read_text(encoding="utf-8"))
-    targets = sorted({
-        int(row["function_address"], 16)
-        for row in targets_data.get("references_by_function", [])
-        if row.get("function_address")
-    })
+    targets_data = json.loads(
+        (args.targets_json or args.target_addresses_json).read_text(encoding="utf-8")
+    )
+    targets = extract_target_addresses(targets_data)
     starts = parse_function_starts(raw)
     process = subprocess.Popen(
         [args.objdump, "--macho", "--disassemble", "--no-show-raw-insn", str(args.macho)],
