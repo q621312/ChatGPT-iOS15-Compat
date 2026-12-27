@@ -98,7 +98,7 @@ def parse_chained_imports(raw: bytes) -> dict:
             addend = 0
         elif imports_format == 2:
             value, addend = struct.unpack_from("<Ii", raw, pos)
-            library_ordinal = _signed(value & 0xFF, 8)
+            library_ordinal = _library_ordinal(value & 0xFF, 8)
             weak = bool((value >> 8) & 1)
             name_offset = value >> 9
         else:
