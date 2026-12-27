@@ -54,3 +54,12 @@ class ChainedImportTests(unittest.TestCase):
         result = parse_chained_imports(header)
         self.assertFalse(result["supported"])
         self.assertEqual(result["imports"], [])
+
+    def test_reserved_negative_ordinals_do_not_corrupt_high_positive_indices(self):
+        from scripts.audit_chained_imports import _library_ordinal
+        self.assertEqual(_library_ordinal(0x96, 8), 150)
+        self.assertEqual(_library_ordinal(0xFD, 8), -3)
+        self.assertEqual(_library_ordinal(0xFE, 8), -2)
+        self.assertEqual(_library_ordinal(0xFF, 8), -1)
+        self.assertEqual(_library_ordinal(0xFF96, 16), 65430)
+        self.assertEqual(_library_ordinal(0xFFFD, 16), -3)
