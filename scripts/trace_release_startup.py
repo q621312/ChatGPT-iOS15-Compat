@@ -193,7 +193,9 @@ def print_disassembly_summary(image: Path, addresses: list[str],
             limit = 160 if address in {"0x1e1bc4", "0x1e1c14", "0x1e2528",
                                       "0x1e25e4", "0x1e26bc", "0x1e26f4",
                                       "0x1e2714", "0x1e2728", "0x1e6ea8",
-                                      "0x1e24dc", "0x1e26a8"} else (128 if address in {"0xd8f1c", "0xd8b44", "0xa9edfc"} else (48 if address in {"0x98a6ef0", "0x9aeb640", "0xa9ee2c",
+                                      "0x1e24dc", "0x1e26a8"}
+        if "selector-reference caller functions" in label:
+            full_capture.update(addresses) else (128 if address in {"0xd8f1c", "0xd8b44", "0xa9edfc"} else (48 if address in {"0x98a6ef0", "0x9aeb640", "0xa9ee2c",
                                       "0xa9ef04", "0xa9e694", "0xa9f72c",
                                       "0xa9f720", "0xa9f000", "0xa9fc60",
                                       "0xa9b880", "0xa9b8e8", "0xd93b4",
@@ -836,13 +838,16 @@ def print_selector_reference_xrefs(image: Path, objdump: str) -> None:
               f"reads={reads}; writes={writes}; other={other}")
         for address, instruction in rows[:24]:
             print(f"    {address}: {instruction}")
+        # Keep full disassembly bounded: two representative callers per selector
+        # are enough for the next manual register/data-flow pass.
+        for address, _ in rows[:2]:
             if address not in selected_addresses:
                 selected_addresses.append(address)
         if len(rows) > 24:
             print(f"    ... {len(rows) - 24} additional matches omitted")
     if selected_addresses:
         print_disassembly_summary(
-            image, selected_addresses[:48], objdump,
+            image, selected_addresses, objdump,
             "ChatGPT.framework selector-reference caller functions",
         )
     if instruction_lines == 0:
