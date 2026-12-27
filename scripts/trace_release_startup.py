@@ -504,20 +504,23 @@ def inspect_chained_fixup(image: Path, address: int) -> dict:
             if file_offset + 8 > len(raw):
                 raise RuntimeError("chained pointer extends beyond file")
             pointer = struct.unpack_from("<Q", raw, file_offset)[0]
+            # Decode the link field for every node in the chain, not only the
+            # requested slot. Otherwise traversal to a later pointer references
+            # an uninitialized next_count and aborts the real-image trace.
+            if pointer_format in {2, 6}:
+                bind = bool(pointer >> 63)
+                auth = False
+                ordinal = pointer & 0xFFFFFF
+                next_count = (pointer >> 51) & 0xFFF
+                pointer_addend = _signed((pointer >> 24) & 0xFF, 8)
+            else:
+                auth = bool((pointer >> 63) & 1)
+                bind = bool((pointer >> 62) & 1)
+                ordinal_bits = 24 if pointer_format == 12 else 16
+                ordinal = pointer & ((1 << ordinal_bits) - 1)
+                next_count = (pointer >> 51) & 0x7FF
+                pointer_addend = 0 if auth else _signed((pointer >> 32) & 0x7FFFF, 19)
             if file_offset == target_file_offset:
-                if pointer_format in {2, 6}:
-                    bind = bool(pointer >> 63)
-                    auth = False
-                    ordinal = pointer & 0xFFFFFF
-                    next_count = (pointer >> 51) & 0xFFF
-                    pointer_addend = _signed((pointer >> 24) & 0xFF, 8)
-                else:
-                    auth = bool((pointer >> 63) & 1)
-                    bind = bool((pointer >> 62) & 1)
-                    ordinal_bits = 24 if pointer_format == 12 else 16
-                    ordinal = pointer & ((1 << ordinal_bits) - 1)
-                    next_count = (pointer >> 51) & 0x7FF
-                    pointer_addend = 0 if auth else _signed((pointer >> 32) & 0x7FFFF, 19)
                 decoded = {"found": True, "pointer_format": pointer_format,
                            "pointer_format_name": formats[pointer_format],
                            "bind": bind, "authenticated": auth,
