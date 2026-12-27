@@ -7,11 +7,11 @@ from scripts.audit_chained_imports import parse_chained_imports
 
 
 def make_fixture(imports_format: int = 1) -> bytes:
-    dylib_name = b"/System/Library/Frameworks/AppIntents.framework/AppIntents\\0"
+    dylib_name = b"/System/Library/Frameworks/AppIntents.framework/AppIntents\0"
     dylib_size = (24 + len(dylib_name) + 7) & ~7
     dylib = struct.pack("<IIIIII", 0x0C, dylib_size, 24, 0, 0, 0)
     dylib += dylib_name + b"\0" * (dylib_size - 24 - len(dylib_name))
-    symbols = b"_AppIntentPerform\\0"
+    symbols = b"_AppIntentPerform\0"
     if imports_format == 1:
         record = struct.pack("<I", 1)
     elif imports_format == 2:
