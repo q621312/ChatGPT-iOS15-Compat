@@ -50,10 +50,28 @@ jobs:
             fi
             unset status
           done
+          echo "===== Main executable code references to missing-system-library bind slots ====="
+          python scripts/audit_bind_xrefs.py "$RUNNER_TEMP/main-executable" \
+            --library AppIntents --library ActivityKit \
+            --library libswiftObservation.dylib \
+            --json "$RUNNER_TEMP/main-xrefs.json"
           echo "===== ChatGPT.framework code references to missing-system-library bind slots ====="
           python scripts/audit_bind_xrefs.py "$RUNNER_TEMP/chatgpt-framework" \
             --library libswiftObservation.dylib --library FinanceKit \
-            --library MarketplaceKit --library ActivityKit
+            --library MarketplaceKit --library ActivityKit \
+            --json "$RUNNER_TEMP/framework-xrefs.json"
+          echo "===== Xref attribution coverage ====="
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ("main", "framework"):
+              data = json.loads(Path(f"$RUNNER_TEMP/{name}-xrefs.json").read_text())
+              rows = data["hits"]
+              assigned = sum(bool(row.get("function")) for row in rows)
+              print(f"{name}: {len(rows)} code references; "
+                    f"{assigned} assigned to function labels; "
+                    f"{len(rows) - assigned} unresolved")
+          PY
       - name: Remove downloaded IPA
         if: always()
         run: rm -f "$RUNNER_TEMP/release.ipa"
