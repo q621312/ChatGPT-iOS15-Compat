@@ -936,10 +936,13 @@ def main() -> int:
         # GOT slots used by each stub instead of treating stub instructions
         # as implementations. 0x430 is the slot loaded by 0x9bf3288.
         print("\\n[dyld chained fixups] Objective-C and adjacent helper-stub GOT slots")
-        for slot_address in (0xd3ba428, 0xd3ba430, 0xd3ba438, 0xd3ba440,
-                             0xd3ba448, 0xd3ba450, 0xd3ba458, 0xd3ba460,
-                             0xd3ba528, 0xd3ba530, 0xd3ba538, 0xd3ba540,
-                             0xd3ba548, 0xd3ba550, 0xd3ba558):
+        # Sweep the complete nearby 0xd3ba400..0xd3ba4c0 GOT window,
+        # not just the one selector thunk slot, then retain the known helper
+        # family above 0x520. Unmapped/non-chained entries are reported safely.
+        helper_got_slots = (*range(0xd3ba400, 0xd3ba4c8, 8),
+                            0xd3ba528, 0xd3ba530, 0xd3ba538, 0xd3ba540,
+                            0xd3ba548, 0xd3ba550, 0xd3ba558)
+        for slot_address in helper_got_slots:
             try:
                 location = inspect_vm_address(extracted["core"], slot_address)
                 chained = inspect_chained_fixup(extracted["core"], slot_address)
