@@ -303,7 +303,10 @@ class GlobalSlotReferenceTests(unittest.TestCase):
             len(commands), 0, 0
         )
         raw = bytearray(header + commands)
-        raw.extend(b"\0" * (0x1108 - len(raw)))
+        raw.extend(b"\0" * (0x1100 - len(raw)))
+        # The chain begins at page offset 0x100 and advances 8 bytes
+        # (two 4-byte stride units) to the target slot at 0x108.
+        raw.extend(struct.pack("<Q", 2 << 51))
         raw.extend(struct.pack("<Q", 1 << 63))
         raw.extend(b"\0" * (0x2000 - len(raw)))
         raw.extend(fixup_payload)
