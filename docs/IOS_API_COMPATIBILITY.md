@@ -24,3 +24,46 @@ A read-only scan detected 19 Mach-O files. Twelve iOS binaries declare a minimum
 The core ChatGPT framework has 150 direct dylib load commands (126 strong, 24 weak). A dyld binding pass confirmed symbol references into several weak-linked frameworks, including AlarmKit, FoundationModels, PaperKit, Speech, and DeclaredAgeRange. Therefore, these dependencies are not merely decorative load-command entries: the core binary contains imported references to their APIs. Their actual runtime impact depends on availability guards and call paths, which have not yet been fully traced.
 
 See [the detailed baseline report](../analysis/reports/BASELINE_1.2026.342.md) for counts, methods, and limitations.
+
+## Target-specific loader-risk graph tooling (2026-12-27)
+
+A new read-only tool, `scripts/compat_loader_graph.py`, builds a per-iOS-binary report from the locally held IPA's Mach-O load commands:
+
+```sh
+python scripts/compat_loader_graph.py /path/to/ChatGPT_1.2026.342.ipa --json loader-graph.json
+```
+
+It separates iOS 15.0 from iOS 16.2, ignores watchOS slices, distinguishes required load commands (strong/reexport/upward) from weak/lazy links, and resolves candidate embedded-framework edges by install-name basename. It reports the main executable and core-framework direct risks separately from extension-only risks. The script does not modify, extract, sign, or upload the IPA.
+
+### Known dependency classification used by this pass
+
+| Dependency | iOS 15.0 target | iOS 16.2 target | Why it is classified this way |
+|---|---|---|---|
+| AppIntents | Missing | Available | Introduced with iOS 16 |
+| ActivityKit | Missing | Available | Introduced with iOS 16.1 |
+| FinanceKit | Missing | Missing | Requires iOS 17.4-era platform support |
+| MarketplaceKit | Missing | Missing | Alternative distribution framework is iOS 17.4-era |
+| libswiftObservation.dylib | Missing | Missing | Observation runtime availability starts with iOS 17-era SwiftUI Observation |
+
+The matrix is deliberately pinned to iOS 16.2, not all iOS 16 releases. It is a curated platform-availability set, not a complete SDK symbol database; exact runtime image contents still require target-device validation.
+
+### Existing inventory cross-check
+
+The current baseline report already establishes:
+- Main executable: 34 strong and 28 weak direct dylib dependencies; strong links include AppIntents, ActivityKit, and libswiftObservation.
+- ChatGPT.framework: 127 strong and 24 weak direct dylib dependencies; strong links include AppIntents, ActivityKit, FinanceKit, MarketplaceKit, and libswiftObservation.
+- OpenAIXPlat.framework: strong link to libswiftObservation.
+- Additional extensions independently contain some of these dependencies. Their presence does not mean they are all loaded in the normal foreground launch path.
+
+The new graph tool makes these facts queryable per binary and prevents extension-only risks from being conflated with the main executable's direct load set. It also avoids treating a weak link as a guaranteed launch blocker. It does not yet prove runtime load order or whether a system dyld build supplies a compatibility stub.
+
+### Validation
+
+Synthetic tests cover:
+- iOS 15 vs iOS 16.2 dependency classification;
+- weak/lazy dependencies not being reported as hard blockers;
+- embedded framework edge resolution;
+- watchOS slices being excluded.
+
+The tests run in the repository's standard static-check workflow. A successful synthetic test validates the graph logic, not the pinned IPA's runtime compatibility.
+
