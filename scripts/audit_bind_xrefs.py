@@ -106,6 +106,7 @@ def scan_slot_references(lines, slots: dict[tuple[int, int], list[dict]], functi
     instruction_lines = 0
     current_function = None
     current_function_address = None
+    function_start_index = -1
     for line in lines:
         function_match = FUNCTION_RE.match(line)
         if function_match:
@@ -119,10 +120,12 @@ def scan_slot_references(lines, slots: dict[tuple[int, int], list[dict]], functi
         address, raw = match.groups()
         current_value = int(address, 16)
         current = f"0x{current_value:x}"
-        if function_starts and (current_function_address is None or current_value < int(current_function_address, 16)):
-            index = bisect.bisect_right(function_starts, current_value) - 1
-            if index >= 0:
-                start = function_starts[index]
+        if function_starts:
+            while (function_start_index + 1 < len(function_starts)
+                   and function_starts[function_start_index + 1] <= current_value):
+                function_start_index += 1
+            if function_start_index >= 0:
+                start = function_starts[function_start_index]
                 current_function_address = f"0x{start:x}"
                 current_function = f"sub_{start:x} (LC_FUNCTION_STARTS)"
         columns = raw.split("\t")
