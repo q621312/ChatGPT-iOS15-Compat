@@ -9,6 +9,8 @@ on:
       - "scripts/audit_startup_metadata.py"
       - "scripts/audit_objc_load_methods.py"
       - "scripts/disassemble_macho_functions.py"
+      - "scripts/compat_loader_graph.py"
+      - "scripts/inspect_macho.py"
   workflow_dispatch:
 
 permissions:
@@ -42,6 +44,10 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/trace_release_startup.py --ipa "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa"
+      - name: Build target-specific iOS 15/16 loader-risk graph
+        run: |
+          set -euo pipefail
+          python scripts/compat_loader_graph.py "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/loader-graph.json"
       - name: Remove downloaded IPA
         if: always()
         run: rm -f "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa"
