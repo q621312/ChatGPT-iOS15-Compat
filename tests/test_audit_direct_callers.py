@@ -1,4 +1,4 @@
-from scripts.audit_direct_callers import index_direct_callers
+from scripts.audit_direct_callers import extract_target_addresses, index_direct_callers
 
 
 def test_indexes_direct_bl_callers_for_target_function():
@@ -69,3 +69,23 @@ def test_reports_unattributed_bl_when_function_boundaries_are_unavailable():
     assert result["bl_mnemonic_count"] == 1
     assert result["direct_bl_count"] == 0
     assert result["unattributed_bl_count"] == 1
+
+
+
+def test_extracts_targets_from_xref_report():
+    data = {"references_by_function": [
+        {"function_address": "0x2000"},
+        {"function_address": "0x2100"},
+        {"function_address": None},
+    ]}
+    assert extract_target_addresses(data) == [0x2000, 0x2100]
+
+
+def test_extracts_and_deduplicates_explicit_target_addresses():
+    assert extract_target_addresses({"targets": ["0x2100", "0x2000", "0x2100"]}) == [
+        0x2000, 0x2100
+    ]
+
+
+def test_extracts_integer_targets_from_list():
+    assert extract_target_addresses([0x2100, 0x2000]) == [0x2000, 0x2100]
