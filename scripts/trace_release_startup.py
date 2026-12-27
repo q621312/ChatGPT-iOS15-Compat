@@ -788,6 +788,23 @@ def main() -> int:
                 print("  " + json.dumps({"slot": hex(slot_address),
                                          "error": str(error)}, sort_keys=True))
 
+        # Run #46: ODC helper stubs load selector references before tail-calling objc_msgSend.
+        # Record storage mapping and raw pointer words; encoded fixups are not ordinary addresses.
+        print("\\n[ChatGPT.framework ODC objc selector-reference storage]")
+        for selector_ref in (0xd6074c8, 0xd6074d0, 0xd6074d8):
+            try:
+                location = inspect_vm_address(extracted["core"], selector_ref)
+                print("  " + json.dumps({
+                    "address": hex(selector_ref),
+                    "mapped": location.get("mapped"),
+                    "segment": location.get("segment"),
+                    "section": location.get("section"),
+                    "file_offset": location.get("file_offset"),
+                    "bytes": location.get("bytes"),
+                    "raw_u64": location.get("raw_u64"),
+                }, sort_keys=True))
+            except (RuntimeError, struct.error) as error:
+                print("  " + json.dumps({"address": hex(selector_ref), "error": str(error)}, sort_keys=True))
         # Expand full containing functions for Valdi globals; short summaries
         # were insufficient to establish whether these paths initialize slots.
         print_disassembly_summary(
