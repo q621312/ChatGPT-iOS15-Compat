@@ -10,12 +10,12 @@ def make_fixture(imports_format: int = 1) -> bytes:
     dylib_name = b"/System/Library/Frameworks/AppIntents.framework/AppIntents\\0"
     dylib_size = (24 + len(dylib_name) + 7) & ~7
     dylib = struct.pack("<IIIIII", 0x0C, dylib_size, 24, 0, 0, 0)
-    dylib += dylib_name + b"\\0" * (dylib_size - 24 - len(dylib_name))
+    dylib += dylib_name + b"\0" * (dylib_size - 24 - len(dylib_name))
     symbols = b"_AppIntentPerform\\0"
     if imports_format == 1:
         record = struct.pack("<I", 1)
     elif imports_format == 2:
-        record = struct.pack("<Ii", (1 << 9) | 1, -7)
+        record = struct.pack("<Ii", 1, -7)
     else:
         record = struct.pack("<Qq", (1 << 16) | 1, 11)
     header = struct.pack("<7I", 0, 28, 28, 28 + len(record), 1,
@@ -26,7 +26,7 @@ def make_fixture(imports_format: int = 1) -> bytes:
     macho_header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2,
                                2, len(commands), 0, 0)
     raw = bytearray(macho_header + commands)
-    raw.extend(b"\\0" * (0x2000 - len(raw)))
+    raw.extend(b"\0" * (0x2000 - len(raw)))
     raw.extend(payload)
     return bytes(raw)
 
