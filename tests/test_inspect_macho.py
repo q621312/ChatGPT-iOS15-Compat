@@ -193,6 +193,23 @@ class GlobalSlotReferenceTests(unittest.TestCase):
         self.assertEqual(result["raw_u64"], "0x123456789abcdef0")
         self.assertTrue(result["has_chained_fixups"])
 
+    def test_bind_info_filter_matches_exact_segment_and_offset(self) -> None:
+        from scripts.trace_release_startup import select_bind_info_lines
+
+        lines = [
+            "Bind table:",
+            "__DATA_CONST __got 0x470 pointer 0 libSystem _target_symbol",
+            "__DATA_CONST __got 0x478 pointer 0 libSystem _other_symbol",
+            "__DATA __data 0x470 pointer 0 libSystem _wrong_segment",
+        ]
+        preview, matches = select_bind_info_lines(
+            lines, "__DATA_CONST", "0x470", "0xd3ba470"
+        )
+        self.assertEqual(len(preview), 4)
+        self.assertEqual(matches, [
+            "__DATA_CONST __got 0x470 pointer 0 libSystem _target_symbol"
+        ])
+
     def test_reference_must_be_near_adrp(self) -> None:
         from scripts.trace_release_startup import find_global_slot_references
 
