@@ -107,19 +107,33 @@ def find_objdump() -> str:
     raise RuntimeError("llvm-objdump is not installed")
 
 
+def parse_disassembly_header(line: str) -> str | None:
+    """Return the requested address only for a real disassembly header."""
+    match = re.match(
+        r"## (0x[0-9a-fA-F]+) \((?:function=0x[0-9a-fA-F]+|window=0x[0-9a-fA-F]+|size=\d+), size=\d+\)",
+        line,
+    )
+    if match:
+        return match.group(1)
+    # Legacy exact-function header used a single size field.
+    legacy = re.match(r"## (0x[0-9a-fA-F]+) \(size=\d+\)", line)
+    return legacy.group(1) if legacy else None
+
+
 def print_disassembly_summary(image: Path, addresses: list[str],
                               objdump: str, label: str) -> None:
     tool = ROOT / "scripts" / "disassemble_macho_functions.py"
     output = command([
         sys.executable, str(tool), str(image), *addresses,
         "--objdump", objdump, "--max-bytes", "8192", "--containing-function",
+        "--fallback-window", "256",
     ])
     current = None
     summaries: dict[str, list[str]] = {}
     for line in output.splitlines():
-        header = re.match(r"## (0x[0-9a-fA-F]+)(?: \(function=(0x[0-9a-fA-F]+), size=(\d+)\))?(?: \(size=(\d+)\))?", line)
-        if header:
-            current = header.group(1)
+        header_address = parse_disassembly_header(line)
+        if header_address:
+            current = header_address
             summaries[current] = []
             continue
         if current is None:
