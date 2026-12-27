@@ -11,6 +11,7 @@ on:
       - "scripts/disassemble_macho_functions.py"
       - "scripts/compat_loader_graph.py"
       - "scripts/inspect_macho.py"
+      - "scripts/audit_chained_imports.py"
   workflow_dispatch:
 
 permissions:
@@ -48,6 +49,25 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/compat_loader_graph.py "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/loader-graph.json"
+
+      - name: Audit symbol imports from missing system frameworks
+        run: |
+          set -euo pipefail
+          IPA="$RUNNER_TEMP/ChatGPT_1.2026.342.ipa"
+          unzip -p "$IPA" Payload/ChatGPT.app/ChatGPT > "$RUNNER_TEMP/main-executable"
+          unzip -p "$IPA" Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPT > "$RUNNER_TEMP/chatgpt-framework"
+          for target in main-executable chatgpt-framework; do
+            echo "===== $target chained dyld imports ====="
+            python scripts/audit_chained_imports.py "$RUNNER_TEMP/$target" \\
+              --show-library AppIntents --show-library ActivityKit \\
+              --show-library FinanceKit --show-library MarketplaceKit \\
+              --show-library libswiftObservation.dylib --symbol-limit 120 \\
+              || status=$?
+            if [ "${status:-0}" -ne 0 ] && [ "${status:-0}" -ne 3 ]; then
+              exit "${status}"
+            fi
+            unset status
+          done
       - name: Remove downloaded IPA
         if: always()
         run: rm -f "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa"
