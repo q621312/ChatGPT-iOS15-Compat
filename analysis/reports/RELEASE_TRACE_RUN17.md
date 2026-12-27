@@ -46,3 +46,13 @@ The disassembly shows `ldr x0, [x9, #0x350]` immediately before replacing the gl
 3. Continue the loader-critical dependency inventory independently of this ODC path. A future native compatibility experiment must be based on a target-OS load test, not on changing deployment metadata.
 
 No IPA patch, compatibility shim, deployment-target change, or IPA build was performed.
+
+
+## Cross-reference scan of the same GOT slot
+
+The same trace scanned the full `ChatGPT.framework` disassembly (40,811,847 recognized instruction lines) for ADRP-based accesses to the exact page/offset pair `0xd3ba000 + 0x470`, while invalidating base-register candidates on writes and calls. It found 380 candidate reads, zero writes, and zero other access types.
+
+The first 24 read sites were mapped to their containing functions for a bounded call-flow summary. Several show indirect `blr x8` instructions in the same functions, consistent with repeated use of a shared runtime function slot. However, the current compact summary does not prove that every `blr x8` is data-dependent on the particular GOT load. Therefore:
+- 380 is a static load-site count under the scanner's bounded ADRP/register model, not a runtime call count.
+- Zero writes means the scanner found no matching code-side store through that exact ADRP pattern; dyld's chained fixup supplies the initial bind.
+- Per-site load-to-call data-flow remains a follow-up, especially for call sites beyond the first 24 disassembled containing functions.
