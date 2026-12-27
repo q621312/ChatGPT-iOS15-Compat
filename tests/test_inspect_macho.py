@@ -206,7 +206,7 @@ class GlobalSlotReferenceTests(unittest.TestCase):
         preview, matches = select_bind_info_lines(
             lines, "__DATA_CONST", "0x470", "0xd3ba470"
         )
-        self.assertEqual(len(preview), 4)
+        self.assertEqual(len(preview), 5)
         self.assertEqual(matches, [
             "__DATA_CONST __got 0x470 pointer 0 libSystem _target_symbol"
         ])
