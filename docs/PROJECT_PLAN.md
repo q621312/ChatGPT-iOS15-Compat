@@ -56,3 +56,20 @@ The next trace pass classifies the 380 references into reads and writes and maps
 ## Run #18 selector-resolution update (2026-12-27)
 
 The next ODC pass decoded three chained selector references in `ChatGPT.framework`: `date`, `dateByAddingTimeInterval:`, and `dateFromString:`. The `ODCConversionService +load` call at `0x9aeb640` invokes the `date` message-send stub; its GOT target resolves to Objective-C `_objc_msgSend`. The next stub resolves to `_objc_retainAutoreleasedReturnValue`, followed by replacement of a global object and a call through the previously resolved `_objc_release` slot. This is consistent with a date-object creation/retention and global replacement sequence, but the receiver class and global's broader role remain unknown. The other two selector stubs have not yet been tied to callers. See [RELEASE_TRACE_RUN18.md](../analysis/reports/RELEASE_TRACE_RUN18.md). IPA trace [#48](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52117332477) and static checks [#139](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52117332448) passed. Phase 2 remains in progress; no iOS 15/16 compatibility claim or native device test is made.
+
+## Run #20 update — confirmed Objective-C selector dispatch (2026-12-27)
+
+Three consecutive full trace runs and their static-check workflows completed successfully after the selector/GOT scan was expanded and the redundant full-image 0x470 text scan was removed. The sanitized result is documented in [RELEASE_TRACE_RUN20.md](../analysis/reports/RELEASE_TRACE_RUN20.md).
+
+New confirmed evidence:
+- ChatGPT.framework GOT slot 0xd3ba430 is a non-weak chained bind to _objc_msgSend from /usr/lib/libobjc.A.dylib.
+- Stub 0x9bf3288 loads that exact slot and branches through it.
+- Function 0x97c2dc0 loads the decoded selector date at 0x97c2e3c and calls the stub at 0x97c2e40.
+- Function 0x987e9fc loads the decoded selector dateFromString: at 0x987ea28 and calls the stub at 0x987ea34.
+- The main executable has zero recognized static initializer entries and no __objc_nlclslist in this metadata scan. This does not mean it has no startup work: dyld still loads its 34 strong and 28 weak dependencies, and it calls into its required frameworks after process startup.
+- The core framework's five non-lazy +load classes and OpenAIXPlat's eighteen remain the current concrete pre-main code targets.
+
+Compatibility decision remains unchanged: the main executable and core framework declare iOS 18.0; the main executable and core framework strongly link libswiftObservation.dylib; the core framework additionally strongly links FinanceKit and MarketplaceKit; both main executable and core framework strongly link AppIntents and ActivityKit. Thus iOS 16.2 still has strong-link risks from Observation, FinanceKit, and MarketplaceKit; iOS 15 has those plus AppIntents and ActivityKit. These are static loader-risk findings, not a device-confirmed launch failure.
+
+Next broad pass is to trace the 18 OpenAIXPlat +load registrations and core framework initializer call edges against the strong dependency inventory, then build a per-binary loader graph that distinguishes the main process from extensions. Phase 3 remains blocked until the minimal missing strong-dependency set is established. No IPA has been modified, and no iOS 15/16 compatibility claim is made.
+
