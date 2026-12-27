@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import subprocess
+import struct
 import sys
 import tempfile
 import zipfile
@@ -321,6 +322,76 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
             pending.append((base_register, current_address, 0))
     return instruction_lines, hits
 
+def summarize_global_slot_hits(hits: list[tuple[str, str]]) -> tuple[int, int, int]:
+    """Count global-slot reads, writes, and unclassified accesses."""
+    reads = writes = other = 0
+    for _address, instruction in hits:
+        mnemonic = instruction.split(None, 1)[0].lower()
+        if mnemonic in {"ldr", "ldur"}:
+            reads += 1
+        elif mnemonic in {"str", "stur"}:
+            writes += 1
+        else:
+            other += 1
+    return reads, writes, other
+
+
+def inspect_vm_address(image: Path, address: int) -> dict:
+    """Locate a VM address in a thin arm64 Mach-O segment/section and read file-backed bytes."""
+    raw = image.read_bytes()
+    if len(raw) < 32:
+        raise RuntimeError("Mach-O image is too small")
+    magic, cpu_type, _, _, ncmds, _, _, _ = struct.unpack_from("<IiiIIIII", raw, 0)
+    if magic != 0xFEEDFACF or cpu_type != 0x0100000C:
+        raise RuntimeError("address inspection supports thin little-endian arm64 Mach-O only")
+    cursor = 32
+    result = None
+    chained_fixups = False
+    for _ in range(ncmds):
+        if cursor + 8 > len(raw):
+            raise RuntimeError("truncated Mach-O load command")
+        command, command_size = struct.unpack_from("<II", raw, cursor)
+        if command_size < 8 or cursor + command_size > len(raw):
+            raise RuntimeError("malformed Mach-O load command")
+        if command == 0x80000034:
+            chained_fixups = True
+        if command == 0x19 and command_size >= 72:
+            segname = raw[cursor + 8:cursor + 24].split(b"\0", 1)[0].decode("ascii", "replace")
+            vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", raw, cursor + 24)
+            if vmaddr <= address < vmaddr + vmsize:
+                file_offset = fileoff + (address - vmaddr)
+                file_backed = address < vmaddr + filesize
+                section_name = None
+                section_cursor = cursor + 72
+                nsects = struct.unpack_from("<I", raw, cursor + 64)[0]
+                for _section in range(nsects):
+                    if section_cursor + 80 > cursor + command_size:
+                        break
+                    sectname = raw[section_cursor:section_cursor + 16].split(b"\0", 1)[0].decode("ascii", "replace")
+                    sec_segname = raw[section_cursor + 16:section_cursor + 32].split(b"\0", 1)[0].decode("ascii", "replace")
+                    sec_addr, sec_size = struct.unpack_from("<QQ", raw, section_cursor + 32)
+                    if sec_segname == segname and sec_addr <= address < sec_addr + sec_size:
+                        section_name = sectname
+                        break
+                    section_cursor += 80
+                sample = raw[file_offset:file_offset + 16] if file_backed and file_offset < len(raw) else b""
+                result = {
+                    "segment": segname,
+                    "section": section_name,
+                    "vm_address": hex(address),
+                    "file_offset": hex(file_offset) if file_backed else None,
+                    "file_backed": file_backed,
+                    "bytes": sample.hex(),
+                    "raw_u64": hex(struct.unpack_from("<Q", sample, 0)[0]) if len(sample) >= 8 else None,
+                    "has_chained_fixups": chained_fixups,
+                }
+                break
+        cursor += command_size
+    if result is None:
+        return {"vm_address": hex(address), "mapped": False, "has_chained_fixups": chained_fixups}
+    return {"mapped": True, **result}
+
+
 def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
                                     slot_offset: str, label: str,
                                     limit: int = 40) -> list[str]:
@@ -338,7 +409,9 @@ def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
     if return_code:
         raise RuntimeError(f"llvm-objdump global-slot scan exited {return_code}")
     print(f"\n[{label}] exact global-slot references")
-    print(f"  slot: {page}+{slot_offset}; instruction_lines={instruction_lines}; matches={len(hits)}")
+    reads, writes, other = summarize_global_slot_hits(hits)
+    print(f"  slot: {page}+{slot_offset}; instruction_lines={instruction_lines}; "
+          f"matches={len(hits)}; reads={reads}; writes={writes}; other={other}")
     for address, instruction in hits[:limit]:
         print(f"  {address}: {instruction}")
     if len(hits) > limit:
@@ -417,6 +490,9 @@ def main() -> int:
                 extracted["core"], odc_slot_sites[:24], objdump,
                 "ChatGPT.framework ODC global-slot callers",
             )
+        slot_location = inspect_vm_address(extracted["core"], 0xd3ba470)
+        print("\n[ChatGPT.framework ODC global-slot storage]")
+        print("  " + json.dumps(slot_location, sort_keys=True))
 
         # Expand full containing functions for Valdi globals; short summaries
         # were insufficient to establish whether these paths initialize slots.
