@@ -411,6 +411,39 @@ def inspect_vm_address(image: Path, address: int) -> dict:
     return {"mapped": True, **result}
 
 
+
+def inspect_vm_cstring(image: Path, address: int, limit: int = 256) -> dict:
+    """Read a bounded NUL-terminated string from a file-backed Mach-O VM address."""
+    raw = image.read_bytes()
+    if len(raw) < 32:
+        raise RuntimeError("Mach-O image is too small")
+    magic, cpu_type, _, _, ncmds, _, _, _ = struct.unpack_from("<IiiIIIII", raw, 0)
+    if magic != 0xFEEDFACF or cpu_type != 0x0100000C:
+        raise RuntimeError("string inspection supports thin little-endian arm64 Mach-O only")
+    cursor = 32
+    for _ in range(ncmds):
+        command, command_size = struct.unpack_from("<II", raw, cursor)
+        if command_size < 8 or cursor + command_size > len(raw):
+            raise RuntimeError("malformed Mach-O load command")
+        if command == 0x19 and command_size >= 72:
+            vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", raw, cursor + 24)
+            if vmaddr <= address < vmaddr + min(vmsize, filesize):
+                offset = fileoff + address - vmaddr
+                chunk = raw[offset:min(offset + limit, fileoff + filesize)]
+                end = chunk.find(b"\\0")
+                if end < 0:
+                    return {"mapped": True, "file_offset": hex(offset),
+                            "terminated": False, "bytes": chunk.hex(),
+                            "text": chunk.decode("utf-8", "replace")}
+                value = chunk[:end]
+                return {"mapped": True, "file_offset": hex(offset),
+                        "terminated": True, "bytes": value.hex(),
+                        "text": value.decode("utf-8", "replace")}
+        cursor += command_size
+    return {"mapped": False, "address": hex(address)}
+
+
+
 def _signed(value: int, bits: int) -> int:
     sign = 1 << (bits - 1)
     return (value ^ sign) - sign
@@ -794,14 +827,17 @@ def main() -> int:
         for selector_ref in (0xd6074c8, 0xd6074d0, 0xd6074d8):
             try:
                 location = inspect_vm_address(extracted["core"], selector_ref)
+                pointer = int(location["raw_u64"], 16) if location.get("raw_u64") else None
+                selector = inspect_vm_cstring(extracted["core"], pointer) if pointer is not None else {"mapped": False}
                 print("  " + json.dumps({
                     "address": hex(selector_ref),
                     "mapped": location.get("mapped"),
                     "segment": location.get("segment"),
                     "section": location.get("section"),
                     "file_offset": location.get("file_offset"),
-                    "bytes": location.get("bytes"),
                     "raw_u64": location.get("raw_u64"),
+                    "selector_vm_address": hex(pointer) if pointer is not None else None,
+                    "selector": selector,
                 }, sort_keys=True))
             except (RuntimeError, struct.error) as error:
                 print("  " + json.dumps({"address": hex(selector_ref), "error": str(error)}, sort_keys=True))
