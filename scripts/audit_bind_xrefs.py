@@ -7,8 +7,10 @@ sequences. It reports static code xrefs, not execution or call reachability.
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import re
+import struct
 import subprocess
 from collections import defaultdict
 from pathlib import Path
@@ -17,6 +19,9 @@ try:
     from .audit_chained_imports import parse_chained_imports, decode_chained_bind_sites
 except ImportError:
     from audit_chained_imports import parse_chained_imports, decode_chained_bind_sites
+
+LC_SEGMENT_64 = 0x19
+LC_FUNCTION_STARTS = 0x26
 
 FUNCTION_RE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}) <([^>]+)>:\s*$")
 ADDRESS_RE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
@@ -36,7 +41,65 @@ DESTINATION_WRITERS = {
 CALLER_SAVED = {f"x{i}" for i in range(19)}
 
 
-def scan_slot_references(lines, slots: dict[tuple[int, int], list[dict]]) -> dict:
+def _read_uleb128(data: bytes, offset: int) -> tuple[int, int]:
+    value = 0
+    shift = 0
+    while offset < len(data):
+        byte = data[offset]
+        offset += 1
+        value |= (byte & 0x7F) << shift
+        if not byte & 0x80:
+            return value, offset
+        shift += 7
+        if shift > 63:
+            raise ValueError("LC_FUNCTION_STARTS ULEB128 value is too large")
+    raise ValueError("truncated LC_FUNCTION_STARTS ULEB128 value")
+
+
+def parse_function_starts(raw: bytes) -> list[int]:
+    """Decode LC_FUNCTION_STARTS into absolute VM addresses (names may be stripped)."""
+    if len(raw) < 32 or struct.unpack_from("<I", raw, 0)[0] != 0xFEEDFACF:
+        return []
+    ncmds, sizeofcmds = struct.unpack_from("<II", raw, 16)
+    command_end = 32 + sizeofcmds
+    if command_end > len(raw):
+        raise ValueError("Mach-O load commands exceed file")
+    text_vmaddr = None
+    function_data = None
+    cursor = 32
+    for _ in range(ncmds):
+        if cursor + 8 > command_end:
+            raise ValueError("truncated Mach-O load command")
+        command, command_size = struct.unpack_from("<II", raw, cursor)
+        if command_size < 8 or cursor + command_size > command_end:
+            raise ValueError("invalid Mach-O load command size")
+        if command == LC_SEGMENT_64 and command_size >= 72:
+            name = raw[cursor + 8:cursor + 24].split(b"\\0", 1)[0].decode("ascii", "replace")
+            vmaddr = struct.unpack_from("<Q", raw, cursor + 24)[0]
+            if name == "__TEXT":
+                text_vmaddr = vmaddr
+        elif command == LC_FUNCTION_STARTS and command_size >= 16:
+            function_data = struct.unpack_from("<II", raw, cursor + 8)
+        cursor += command_size
+    if text_vmaddr is None or function_data is None:
+        return []
+    dataoff, datasize = function_data
+    if dataoff + datasize > len(raw):
+        raise ValueError("LC_FUNCTION_STARTS payload exceeds Mach-O file")
+    payload = raw[dataoff:dataoff + datasize]
+    starts = []
+    address = text_vmaddr
+    offset = 0
+    while offset < len(payload):
+        delta, offset = _read_uleb128(payload, offset)
+        if delta == 0:
+            break
+        address += delta
+        starts.append(address)
+    return starts
+
+
+def scan_slot_references(lines, slots: dict[tuple[int, int], list[dict]], function_starts: list[int] | None = None) -> dict:
     """Find load/store instructions referencing any exact (ADRP page, slot offset)."""
     pending: dict[str, tuple[int, int]] = {}
     hits = []
@@ -54,7 +117,14 @@ def scan_slot_references(lines, slots: dict[tuple[int, int], list[dict]]) -> dic
             continue
         instruction_lines += 1
         address, raw = match.groups()
-        current = f"0x{int(address, 16):x}"
+        current_value = int(address, 16)
+        current = f"0x{current_value:x}"
+        if function_starts and (current_function_address is None or current_value < int(current_function_address, 16)):
+            index = bisect.bisect_right(function_starts, current_value) - 1
+            if index >= 0:
+                start = function_starts[index]
+                current_function_address = f"0x{start:x}"
+                current_function = f"sub_{start:x} (LC_FUNCTION_STARTS)"
         columns = raw.split("\t")
         assembly = (f"{columns[-2].strip()} {columns[-1].strip()}"
                     if len(columns) >= 3 else raw.strip())
@@ -159,9 +229,11 @@ def main() -> int:
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
     )
     assert process.stdout is not None
+    function_starts = parse_function_starts(raw)
+    print(f"LC_FUNCTION_STARTS entries: {len(function_starts)}")
     result = scan_slot_references(
         (raw_line.decode("utf-8", "replace").rstrip("\r\n")
-         for raw_line in process.stdout), slots
+         for raw_line in process.stdout), slots, function_starts
     )
     return_code = process.wait()
     if return_code:
