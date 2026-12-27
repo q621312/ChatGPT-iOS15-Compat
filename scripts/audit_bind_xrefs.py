@@ -18,6 +18,7 @@ try:
 except ImportError:
     from audit_chained_imports import parse_chained_imports, decode_chained_bind_sites
 
+FUNCTION_RE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}) <([^>]+)>:\s*$")
 ADDRESS_RE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
 ADRP_RE = re.compile(r"\badrp\s+(x[0-9]+),.*?;\s*(0x[0-9a-fA-F]+)\b", re.IGNORECASE)
 ADRP_DIRECT_RE = re.compile(r"\badrp\s+(x[0-9]+),\s*(0x[0-9a-fA-F]+)\b", re.IGNORECASE)
@@ -40,7 +41,14 @@ def scan_slot_references(lines, slots: dict[tuple[int, int], list[dict]]) -> dic
     pending: dict[str, tuple[int, int]] = {}
     hits = []
     instruction_lines = 0
+    current_function = None
+    current_function_address = None
     for line in lines:
+        function_match = FUNCTION_RE.match(line)
+        if function_match:
+            current_function_address = f"0x{int(function_match.group(1), 16):x}"
+            current_function = function_match.group(2)
+            continue
         match = ADDRESS_RE.match(line)
         if not match:
             continue
@@ -64,6 +72,8 @@ def scan_slot_references(lines, slots: dict[tuple[int, int], list[dict]]) -> dic
                     for target in slots[key]:
                         hits.append({
                             "instruction": current,
+                            "function": current_function,
+                            "function_address": current_function_address,
                             "mnemonic": mnemonic.lower(),
                             "slot_vm_address": hex(page + offset),
                             "symbol": target["symbol"],
@@ -95,8 +105,10 @@ def scan_slot_references(lines, slots: dict[tuple[int, int], list[dict]]) -> dic
             pending[register] = (page, 0)
 
     by_library = defaultdict(list)
+    by_function = defaultdict(list)
     for hit in hits:
         by_library[hit["library"]].append(hit)
+        by_function[(hit["library"], hit["function_address"], hit["function"])].append(hit)
     return {
         "instruction_lines": instruction_lines,
         "reference_count": len(hits),
@@ -105,6 +117,12 @@ def scan_slot_references(lines, slots: dict[tuple[int, int], list[dict]]) -> dic
             {"library": library, "reference_count": len(rows),
              "slot_count": len({row["slot_vm_address"] for row in rows})}
             for library, rows in sorted(by_library.items())
+        ],
+        "references_by_function": [
+            {"library": key[0], "function_address": key[1],
+             "function": key[2], "reference_count": len(rows),
+             "symbols": sorted({row["symbol"] for row in rows})}
+            for key, rows in sorted(by_function.items(), key=lambda item: (item[0][0], item[0][1] or "", item[0][2] or ""))
         ],
         "hits": hits,
     }
