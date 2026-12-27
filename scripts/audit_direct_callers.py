@@ -6,7 +6,6 @@ import argparse
 import json
 import re
 import subprocess
-import struct
 from pathlib import Path
 
 try:
@@ -14,8 +13,8 @@ try:
 except ImportError:
     from audit_bind_xrefs import parse_function_starts
 
-ADDRESS_RE = re.compile(r"^\\s*(?:0x)?([0-9a-fA-F]{4,16}):\\s*(.*)$")
-BL_RE = re.compile(r"^bl\\s+(?:0x)?([0-9a-fA-F]{4,16})(?:\\s|$)", re.IGNORECASE)
+ADDRESS_RE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
+BL_RE = re.compile(r"^bl\s+(?:0x)?([0-9a-fA-F]{4,16})(?:\s|$)", re.IGNORECASE)
 
 
 def index_direct_callers(lines, function_starts, targets):
@@ -37,7 +36,7 @@ def index_direct_callers(lines, function_starts, targets):
         if index >= 0:
             current_function = starts[index]
         assembly = match.group(2).split(";", 1)[0].strip()
-        columns = assembly.split("\\t")
+        columns = assembly.split("\t")
         if len(columns) >= 2:
             assembly = columns[-1].strip()
         branch = BL_RE.match(assembly)
@@ -81,7 +80,7 @@ def main():
     )
     assert process.stdout is not None
     result = index_direct_callers(
-        (line.decode("utf-8", "replace").rstrip("\\r\\n")
+        (line.decode("utf-8", "replace").rstrip("\r\n")
          for line in process.stdout), starts, targets
     )
     code = process.wait()
@@ -91,7 +90,7 @@ def main():
     result["function_start_count"] = len(starts)
     print(json.dumps(result, indent=2))
     if args.json:
-        args.json.write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+        args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return 0
 
 
