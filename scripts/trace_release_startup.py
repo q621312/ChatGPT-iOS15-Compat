@@ -378,6 +378,8 @@ def inspect_vm_address(image: Path, address: int) -> dict:
                 result = {
                     "segment": segname,
                     "section": section_name,
+                    "segment_vm_address": hex(vmaddr),
+                    "segment_offset": hex(address - vmaddr),
                     "vm_address": hex(address),
                     "file_offset": hex(file_offset) if file_backed else None,
                     "file_backed": file_backed,
@@ -390,6 +392,53 @@ def inspect_vm_address(image: Path, address: int) -> dict:
         return {"vm_address": hex(address), "mapped": False, "has_chained_fixups": chained_fixups}
     result["has_chained_fixups"] = chained_fixups
     return {"mapped": True, **result}
+
+
+def select_bind_info_lines(lines, segment: str, segment_offset: str,
+                           vm_address: str) -> tuple[list[str], list[str]]:
+    """Return bind-table lines that identify the target segment offset or VM address."""
+    preview: list[str] = []
+    matches: list[str] = []
+    needles = {segment_offset.lower(), vm_address.lower()}
+    for line in lines:
+        stripped = line.strip()
+        if len(preview) < 16 and stripped:
+            preview.append(stripped)
+        lowered = stripped.lower()
+        if segment.lower() in lowered and any(needle in lowered for needle in needles):
+            matches.append(stripped)
+    return preview, matches
+
+
+def print_bind_info_for_slot(image: Path, objdump: str, location: dict) -> None:
+    """Ask LLVM objdump for Mach-O bind information and isolate the target GOT slot."""
+    if not location.get("mapped"):
+        print("[dyld bind] skipped: target VM address is not mapped")
+        return
+    process = subprocess.Popen(
+        [objdump, "--macho", "--bind", str(image)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    assert process.stdout is not None
+    preview, matches = select_bind_info_lines(
+        (raw.decode("utf-8", errors="replace").rstrip("\r\n")
+         for raw in process.stdout),
+        location["segment"], location.get("segment_offset", ""),
+        location["vm_address"],
+    )
+    return_code = process.wait()
+    print("\n[dyld bind] LLVM bind-table lookup for ODC GOT slot")
+    print(f"  segment={location['segment']} segment_offset={location.get('segment_offset')} "
+          f"vm_address={location['vm_address']} exit={return_code}")
+    if matches:
+        for line in matches[:20]:
+            print("  " + line)
+    else:
+        print("  no exact matching bind-table line; output preview:")
+        for line in preview[:16]:
+            print("  " + line)
+        if return_code:
+            print("  WARNING: this LLVM objdump does not expose Mach-O bind info for this image")
 
 
 def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
@@ -493,6 +542,7 @@ def main() -> int:
         slot_location = inspect_vm_address(extracted["core"], 0xd3ba470)
         print("\n[ChatGPT.framework ODC global-slot storage]")
         print("  " + json.dumps(slot_location, sort_keys=True))
+        print_bind_info_for_slot(extracted["core"], objdump, slot_location)
 
         # Expand full containing functions for Valdi globals; short summaries
         # were insufficient to establish whether these paths initialize slots.
