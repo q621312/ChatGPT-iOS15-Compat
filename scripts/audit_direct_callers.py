@@ -46,7 +46,7 @@ def index_direct_callers(lines, function_starts, targets):
         assembly = RAW_WORDS_RE.sub("", assembly).strip()
         if len(sample_instructions) < 12:
             sample_instructions.append({"address": hex(address), "assembly": assembly})
-        if re.match(r"^bl(?:\\s|$)", assembly, re.IGNORECASE):
+        if re.match(r"^bl(?:\s|$)", assembly, re.IGNORECASE):
             bl_mnemonic_count += 1
         branch = BL_RE.match(assembly)
         if not branch or current_function is None:
