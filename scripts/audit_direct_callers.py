@@ -15,6 +15,7 @@ except ImportError:
 
 ADDRESS_RE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
 BL_RE = re.compile(r"^bl\s+(?:0x)?([0-9a-fA-F]{4,16})(?:\s|$)", re.IGNORECASE)
+RAW_WORDS_RE = re.compile(r"^(?:(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{4})\s+)+")
 
 
 def index_direct_callers(lines, function_starts, targets):
@@ -36,9 +37,11 @@ def index_direct_callers(lines, function_starts, targets):
         if index >= 0:
             current_function = starts[index]
         assembly = match.group(2).split(";", 1)[0].strip()
-        columns = assembly.split("\t")
-        if len(columns) >= 2:
-            assembly = columns[-1].strip()
+        # llvm-objdump may print raw instruction bytes before the mnemonic,
+        # with either spaces or tab-separated columns. Strip encoding words
+        # without discarding the mnemonic/operand columns.
+        assembly = assembly.replace("\t", " ").strip()
+        assembly = RAW_WORDS_RE.sub("", assembly).strip()
         branch = BL_RE.match(assembly)
         if not branch or current_function is None:
             continue
