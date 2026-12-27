@@ -157,6 +157,42 @@ class GlobalSlotReferenceTests(unittest.TestCase):
         ]
         self.assertEqual(summarize_global_slot_hits(hits), (2, 2, 0))
 
+    def test_vm_address_lookup_reports_section_bytes_and_chained_fixups(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from scripts.trace_release_startup import inspect_vm_address
+
+        vmaddr = 0x100000000
+        segment_name = b"__DATA_CONST" + b"\0" * 4
+        section_name = b"__const" + b"\0" * 9
+        segment = struct.pack(
+            "<II16sQQQQiiII", 0x19, 152, segment_name,
+            vmaddr, 0x1000, 0x1000, 0x1000, 3, 3, 1, 0
+        )
+        section = struct.pack(
+            "<16s16sQQIIIIIIII", section_name, segment_name,
+            vmaddr, 0x100, 0x1000, 3, 0, 0, 0, 0, 0, 0
+        )
+        fixups = struct.pack("<IIII", 0x80000034, 16, 0, 0)
+        commands = segment + section + fixups
+        header = struct.pack(
+            "<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 2,
+            len(commands), 0, 0
+        )
+        raw = bytearray(header + commands)
+        raw.extend(b"\0" * (0x1000 - len(raw)))
+        raw.extend(struct.pack("<Q", 0x123456789ABCDEF0))
+        raw.extend(b"\0" * (0x2000 - len(raw)))
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "fixture.macho"
+            path.write_bytes(raw)
+            result = inspect_vm_address(path, vmaddr)
+        self.assertTrue(result["mapped"])
+        self.assertEqual(result["segment"], "__DATA_CONST")
+        self.assertEqual(result["section"], "__const")
+        self.assertEqual(result["raw_u64"], "0x123456789abcdef0")
+        self.assertTrue(result["has_chained_fixups"])
+
     def test_reference_must_be_near_adrp(self) -> None:
         from scripts.trace_release_startup import find_global_slot_references
 
