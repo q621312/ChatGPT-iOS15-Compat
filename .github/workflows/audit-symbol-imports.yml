@@ -125,9 +125,7 @@ jobs:
           print(f"Second-hop target functions: {len(addresses)}")
           print("\n".join(addresses))
           PY
-          python scripts/audit_direct_callers.py "$RUNNER_TEMP/chatgpt-framework" \\
-            --target-addresses-json "$RUNNER_TEMP/framework-hop2-targets.json" \\
-            --json "$RUNNER_TEMP/framework-hop2-callers.json"
+          python scripts/audit_direct_callers.py "$RUNNER_TEMP/chatgpt-framework" --target-addresses-json "$RUNNER_TEMP/framework-hop2-targets.json" --json "$RUNNER_TEMP/framework-hop2-callers.json"
           RUNNER_TEMP="$RUNNER_TEMP" python - <<'PY'
           import json
           import os
