@@ -142,6 +142,145 @@ def parse_chained_imports(raw: bytes) -> dict:
     }
 
 
+def decode_chained_bind_sites(raw: bytes, imports: list[dict]) -> dict:
+    """Walk supported arm64 chained-pointer pages and map bind sites to imports."""
+    magic, cpu_type, _, _, ncmds, sizeofcmds, _, _ = struct.unpack_from("<IiiIIIII", raw, 0)
+    if magic != 0xFEEDFACF or cpu_type != 0x0100000C:
+        raise ValueError("bind-site walk supports thin little-endian arm64 Mach-O images only")
+    command_end = 32 + sizeofcmds
+    segments = []
+    fixups = None
+    cursor = 32
+    for _ in range(ncmds):
+        command, command_size = struct.unpack_from("<II", raw, cursor)
+        if command_size < 8 or cursor + command_size > command_end:
+            raise ValueError("malformed load command while reading bind sites")
+        if command == 0x19 and command_size >= 72:
+            name = raw[cursor + 8:cursor + 24].split(b"\0", 1)[0].decode("ascii", "replace")
+            vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", raw, cursor + 24)
+            segments.append({"name": name, "vmaddr": vmaddr, "vmsize": vmsize,
+                             "fileoff": fileoff, "filesize": filesize})
+        elif command == LC_DYLD_CHAINED_FIXUPS and command_size >= 16:
+            dataoff, datasize = struct.unpack_from("<II", raw, cursor + 8)
+            fixups = (dataoff, datasize)
+        cursor += command_size
+    if fixups is None:
+        return {"supported": False, "reason": "LC_DYLD_CHAINED_FIXUPS is absent",
+                "bind_sites": [], "unsupported_pointer_formats": []}
+
+    dataoff, datasize = fixups
+    payload_end = dataoff + datasize
+    if datasize < 28 or payload_end > len(raw):
+        raise ValueError("chained-fixups payload is truncated during bind-site walk")
+    version, starts_offset, _, _, _, _, _ = struct.unpack_from("<7I", raw, dataoff)
+    if version != 0:
+        raise ValueError(f"unsupported chained-fixups version {version}")
+    starts_base = dataoff + starts_offset
+    if starts_base + 4 > payload_end:
+        raise ValueError("chained starts table is outside fixups payload")
+    segment_count = struct.unpack_from("<I", raw, starts_base)[0]
+    if starts_base + 4 + segment_count * 4 > payload_end:
+        raise ValueError("chained starts segment-offset table is truncated")
+
+    supported_formats = {1, 2, 6, 9, 12}
+    unsupported = Counter()
+    bind_sites = []
+    walked = 0
+    for segment_index, segment in enumerate(segments):
+        if segment_index >= segment_count:
+            break
+        info_offset = struct.unpack_from("<I", raw, starts_base + 4 + segment_index * 4)[0]
+        if info_offset == 0:
+            continue
+        info = starts_base + info_offset
+        if info + 22 > payload_end:
+            raise ValueError("chained starts-in-segment header is truncated")
+        info_size, page_size, pointer_format = struct.unpack_from("<IHH", raw, info)
+        if info_size < 22 or info + info_size > payload_end or page_size == 0:
+            raise ValueError("invalid chained starts-in-segment structure")
+        page_count = struct.unpack_from("<H", raw, info + 20)[0]
+        page_array = info + 22
+        if page_array + page_count * 2 > info + info_size:
+            raise ValueError("chained page-start array is truncated")
+        if pointer_format not in supported_formats:
+            unsupported[pointer_format] += 1
+            continue
+        stride = 8 if pointer_format in {1, 9, 12} else 4
+
+        for page_index in range(page_count):
+            start_value = struct.unpack_from("<H", raw, page_array + page_index * 2)[0]
+            if start_value == 0xFFFF:
+                continue
+            starts = []
+            if start_value & 0x8000:
+                overflow_index = start_value & 0x7FFF
+                while True:
+                    pos = page_array + overflow_index * 2
+                    if overflow_index < page_count or pos + 2 > info + info_size:
+                        raise ValueError("chained multi-start overflow list is invalid")
+                    entry = struct.unpack_from("<H", raw, pos)[0]
+                    starts.append(entry & 0x7FFF)
+                    overflow_index += 1
+                    if entry & 0x8000:
+                        break
+            else:
+                starts.append(start_value)
+
+            for chain_start in starts:
+                chain_offset = chain_start
+                for _ in range(page_size // stride + 1):
+                    if chain_offset >= page_size:
+                        break
+                    file_offset = segment["fileoff"] + page_index * page_size + chain_offset
+                    if (file_offset + 8 > len(raw) or
+                            file_offset + 8 > segment["fileoff"] + segment["filesize"]):
+                        break
+                    pointer = struct.unpack_from("<Q", raw, file_offset)[0]
+                    if pointer_format in {2, 6}:
+                        bind = bool(pointer >> 63)
+                        ordinal = pointer & 0xFFFFFF
+                        next_count = (pointer >> 51) & 0xFFF
+                    else:
+                        bind = bool((pointer >> 62) & 1)
+                        ordinal_bits = 24 if pointer_format == 12 else 16
+                        ordinal = pointer & ((1 << ordinal_bits) - 1)
+                        next_count = (pointer >> 51) & 0x7FF
+                    walked += 1
+                    if bind:
+                        imported = imports[ordinal] if ordinal < len(imports) else None
+                        bind_sites.append({
+                            "segment": segment["name"],
+                            "vm_address": hex(segment["vmaddr"] + page_index * page_size + chain_offset),
+                            "file_offset": hex(file_offset),
+                            "import_ordinal": ordinal,
+                            "library": imported["library"] if imported else "INVALID_IMPORT_ORDINAL",
+                            "symbol": imported["symbol"] if imported else "",
+                            "weak_import": imported["weak_import"] if imported else False,
+                        })
+                    if next_count == 0:
+                        break
+                    chain_offset += next_count * stride
+
+    counts = Counter((site["library"], site["weak_import"]) for site in bind_sites)
+    by_library = [
+        {"library": library, "weak_import": weak, "count": count}
+        for (library, weak), count in sorted(counts.items())
+    ]
+    return {
+        "supported": True, "walked_pointer_count": walked,
+        "bind_site_count": len(bind_sites),
+        "bind_sites_by_library": by_library,
+        "unsupported_pointer_formats": [
+            {"pointer_format": fmt, "segment_count": count}
+            for fmt, count in sorted(unsupported.items())
+        ],
+        "invalid_import_ordinal_count": sum(
+            1 for site in bind_sites if site["library"] == "INVALID_IMPORT_ORDINAL"
+        ),
+        "bind_sites": bind_sites,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("macho", type=Path)
