@@ -204,7 +204,12 @@ def print_disassembly_summary(image: Path, addresses: list[str],
             print(f"  {address}: no branch/load instructions captured")
             continue
         print(f"  {address}:")
-        limit = 160 if address in large_limits else (128 if address in {"0xd8f1c", "0xd8b44", "0xa9edfc"} else (48 if address in medium_limits else 24))
+        if "selector-reference caller functions" in label:
+            # Preserve enough of each selected containing function to include
+            # the selector load and its subsequent message-send call site.
+            limit = 256
+        else:
+            limit = 160 if address in large_limits else (128 if address in {"0xd8f1c", "0xd8b44", "0xa9edfc"} else (48 if address in medium_limits else 24))
         for row in rows[:limit]:
             print(f"    {row}")
 
