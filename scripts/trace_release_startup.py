@@ -27,11 +27,13 @@ TARGETS = {
     "platform": "Payload/ChatGPT.app/Frameworks/OpenAIXPlat.framework/OpenAIXPlat",
 }
 CORE_TARGETS = [
-    "0x98a6ef0", "0x98a6f44", "0x9aeb640",
+    "0x98a6ef0", "0x98a6f44", "0x9aeb640", "0x9bfe1a0", "0x9bf33fc",
     "0x976e554", "0x9778970", "0x978fc84", "0x97a610c",
     "0x9ad0aa8", "0x9ad0b50", "0x9ad0b94",
     # Direct callees observed in the first release trace.
     "0x7c674f4", "0x98a67dc", "0x9bf40bc", "0x9bf4098",
+    # Run #42: ODC +load helper callees for value construction/replacement.
+    "0x9bfe1a0", "0x9bf33fc",
 ]
 PLATFORM_TARGETS = [
     # 26 __init_offsets entries.
@@ -125,7 +127,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
         # Preserve the complete instruction stream for the small set of
         # unresolved field-provenance functions. The filtered summary below is
         # useful for broad scans, but can omit register moves needed for dataflow.
-        full_capture = {"0x9aeb640", "0x1e1bc4", "0x1e1c14",
+        full_capture = {"0x9aeb640", "0x9bfe1a0", "0x9bf33fc", "0x1e1bc4", "0x1e1c14",
                         "0x1e2528", "0x1e25e4", "0x1e26bc",
                         "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8",
                         "0x1e24dc", "0x1e26a8"}
@@ -156,7 +158,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
                                   "0xd9774", "0xd9810", "0xd8df0", "0x9aeb640",
                                   "0x1e1bc4", "0x1e1c14", "0x1e2528", "0x1e25e4",
                                   "0x1e26bc", "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8",
-                                  "0x8aba5c", "0x10c11c"}:
+                                  "0x8aba5c", "0x10c11c", "0x9bfe1a0", "0x9bf33fc"}:
             summaries[current].append(f"{load.group(1)} {load.group(2).strip()}")
         elif data and current in {"0xd8f1c", "0xd8b44", "0xd9864",
                                   "0xd99cc", "0xd963c", "0xd9774",
