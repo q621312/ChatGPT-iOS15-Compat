@@ -472,9 +472,12 @@ def inspect_chained_fixup(image: Path, address: int) -> dict:
     starts = []
     if start_value & 0x8000:
         overflow_index = start_value & 0x7FFF
-        overflow_base = page_array + page_count * 2
+        # MULTI entries store an absolute index into the combined page_start[]
+        # array (the per-page entries followed by overflow entries).
         while True:
-            pos = overflow_base + overflow_index * 2
+            if overflow_index < page_count:
+                raise RuntimeError("multi-start index points into the per-page array")
+            pos = page_array + overflow_index * 2
             if pos + 2 > info + size:
                 raise RuntimeError("multi-start overflow list is truncated")
             entry = struct.unpack_from("<H", raw, pos)[0]
@@ -525,7 +528,8 @@ def inspect_chained_fixup(image: Path, address: int) -> dict:
                 break
             if next_count == 0:
                 break
-            chain_offset += next_count * 4
+            stride = 8 if pointer_format in {1, 9, 12} else 4
+            chain_offset += next_count * stride
         if decoded:
             break
     if decoded is None:
@@ -596,7 +600,11 @@ def select_bind_info_lines(lines, segment: str, segment_offset: str,
         if len(preview) < 16 and stripped:
             preview.append(stripped)
         lowered = stripped.lower()
-        if segment.lower() in lowered and any(needle in lowered for needle in needles):
+        exact_offset = any(
+            re.search(r"(?<![0-9a-f])" + re.escape(needle) + r"(?![0-9a-f])", lowered)
+            for needle in needles if needle
+        )
+        if segment.lower() in lowered and exact_offset:
             matches.append(stripped)
     return preview, matches
 
