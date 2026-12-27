@@ -26,6 +26,8 @@ def index_direct_callers(lines, function_starts, targets):
     current_function = None
     instruction_count = 0
     branch_count = 0
+    bl_mnemonic_count = 0
+    sample_instructions = []
     for line in lines:
         match = ADDRESS_RE.match(line)
         if not match:
@@ -42,6 +44,10 @@ def index_direct_callers(lines, function_starts, targets):
         # without discarding the mnemonic/operand columns.
         assembly = assembly.replace("\t", " ").strip()
         assembly = RAW_WORDS_RE.sub("", assembly).strip()
+        if len(sample_instructions) < 12:
+            sample_instructions.append({"address": hex(address), "assembly": assembly})
+        if re.match(r"^bl(?:\\s|$)", assembly, re.IGNORECASE):
+            bl_mnemonic_count += 1
         branch = BL_RE.match(assembly)
         if not branch or current_function is None:
             continue
@@ -52,6 +58,8 @@ def index_direct_callers(lines, function_starts, targets):
     return {
         "instruction_count": instruction_count,
         "direct_bl_count": branch_count,
+        "bl_mnemonic_count": bl_mnemonic_count,
+        "sample_instructions": sample_instructions,
         "targets": [
             {"target": hex(target), "caller_count": len(callers[target]),
              "callers": [hex(value) for value in sorted(callers[target])]}
@@ -78,7 +86,7 @@ def main():
     })
     starts = parse_function_starts(raw)
     process = subprocess.Popen(
-        [args.objdump, "--macho", "--disassemble", str(args.macho)],
+        [args.objdump, "--macho", "--disassemble", "--no-show-raw-insn", str(args.macho)],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
     )
     assert process.stdout is not None
