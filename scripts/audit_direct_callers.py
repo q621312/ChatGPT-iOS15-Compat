@@ -46,11 +46,14 @@ def index_direct_callers(lines, function_starts, targets):
         assembly = RAW_WORDS_RE.sub("", assembly).strip()
         if len(sample_instructions) < 12:
             sample_instructions.append({"address": hex(address), "assembly": assembly})
-        if re.match(r"^bl(?:\s|$)", assembly, re.IGNORECASE):
-            bl_mnemonic_count += 1
         branch = BL_RE.match(assembly)
-        if not branch or current_function is None:
+        if not branch:
             continue
+        bl_mnemonic_count += 1
+        if current_function is None:
+            continue
+        branch_count += 1
+        destination = int(branch.group(1), 16)
         branch_count += 1
         destination = int(branch.group(1), 16)
         if destination in callers:
@@ -59,6 +62,7 @@ def index_direct_callers(lines, function_starts, targets):
         "instruction_count": instruction_count,
         "direct_bl_count": branch_count,
         "bl_mnemonic_count": bl_mnemonic_count,
+        "unattributed_bl_count": bl_mnemonic_count - branch_count,
         "unattributed_bl_count": bl_mnemonic_count - branch_count,
         "sample_instructions": sample_instructions,
         "targets": [
