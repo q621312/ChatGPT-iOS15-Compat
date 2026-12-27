@@ -343,15 +343,15 @@ def find_global_slot_references_many(
     lines, page: str, slot_offsets: list[str]
 ) -> tuple[int, dict[str, list[tuple[str, str]]]]:
     """Scan one disassembly stream for several exact slots on the same ADRP page."""
-    address_re = re.compile(r"^\\s*(?:0x)?([0-9a-fA-F]{4,16}):\\s*(.*)$")
+    address_re = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
     adrp_re = re.compile(
-        r"\\badrp\\s+(x[0-9]+),.*(?:0x)?" + re.escape(page) + r"\\b",
+        r"\badrp\s+(x[0-9]+),.*(?:0x)?" + re.escape(page) + r"\b",
         re.IGNORECASE,
     )
     slot_patterns = {
         offset: re.compile(
-            r"\\b(?:ldr|str|ldur|stur)\\s+(?:x[0-9]+|w[0-9]+),\\s*\\["
-            r"(x[0-9]+),\\s*#" + re.escape(offset) + r"\\]",
+            r"\b(?:ldr|str|ldur|stur)\s+(?:x[0-9]+|w[0-9]+),\s*\["
+            r"(x[0-9]+),\s*#" + re.escape(offset) + r"\]",
             re.IGNORECASE,
         )
         for offset in slot_offsets
@@ -375,7 +375,7 @@ def find_global_slot_references_many(
         instruction_lines += 1
         address, raw_instruction = match.groups()
         current_address = f"0x{int(address, 16):x}"
-        columns = raw_instruction.split("\\t")
+        columns = raw_instruction.split("\t")
         assembly = (f"{columns[-2].strip()} {columns[-1].strip()}"
                     if len(columns) >= 3 else raw_instruction.strip())
         assembly = assembly.split(";", 1)[0].strip()
@@ -388,7 +388,7 @@ def find_global_slot_references_many(
                        for reg, _adrp_address, distance in pending):
                     hits[offset].append((current_address, assembly))
 
-        mnemonic_match = re.match(r"([a-z][a-z0-9.]*)\\s+(.+)$", assembly, re.IGNORECASE)
+        mnemonic_match = re.match(r"([a-z][a-z0-9.]*)\s+(.+)$", assembly, re.IGNORECASE)
         if mnemonic_match:
             mnemonic, operands = mnemonic_match.groups()
             mnemonic = mnemonic.lower()
@@ -820,14 +820,14 @@ def print_selector_reference_xrefs(image: Path, objdump: str) -> None:
     )
     assert process.stdout is not None
     instruction_lines, hits = find_global_slot_references_many(
-        (raw.decode("utf-8", errors="replace").rstrip("\\r\\n")
+        (raw.decode("utf-8", errors="replace").rstrip("\r\n")
          for raw in process.stdout), "d607000", offsets
     )
     return_code = process.wait()
     if return_code:
         raise RuntimeError(f"llvm-objdump selector-reference scan exited {return_code}")
     selected_addresses: list[str] = []
-    print("\\n[ChatGPT.framework selector-reference xrefs]")
+    print("\n[ChatGPT.framework selector-reference xrefs]")
     print(f"  scanned_instruction_lines={instruction_lines}")
     for offset in offsets:
         rows = hits[offset]
