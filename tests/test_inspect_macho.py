@@ -465,3 +465,68 @@ class MultiGlobalSlotReferenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CompatibilityLoaderGraphTests(unittest.TestCase):
+    def test_target_specific_required_dependencies_and_embedded_edges(self) -> None:
+        from scripts.compat_loader_graph import build_graph
+
+        report = {
+            "bundle": "com.openai.chat", "version": "1.0", "build": "1",
+            "plist_minimum_os": "18.0",
+            "binaries": [
+                {"path": "Payload/ChatGPT.app/ChatGPT", "slices": [{
+                    "platform": "iOS", "min_os": "18.0", "sdk": "27.2",
+                    "dylibs": [
+                        {"name": "/System/Library/Frameworks/AppIntents.framework/AppIntents", "kind": "strong"},
+                        {"name": "@rpath/ChatGPT.framework/ChatGPT", "kind": "strong"},
+                        {"name": "/System/Library/Frameworks/FinanceKit.framework/FinanceKit", "kind": "weak"},
+                    ],
+                }]},
+                {"path": "Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPT", "slices": [{
+                    "platform": "iOS", "min_os": "18.0", "sdk": "27.2",
+                    "dylibs": [
+                        {"name": "/System/Library/Frameworks/FinanceKit.framework/FinanceKit", "kind": "strong"},
+                        {"name": "/usr/lib/swift/libswiftObservation.dylib", "kind": "strong"},
+                    ],
+                }]},
+                {"path": "Payload/ChatGPT.app/Watch/Watch.app/Watch", "slices": [{
+                    "platform": "watchOS", "min_os": "26.0", "sdk": "27.2",
+                    "dylibs": [{"name": "/System/Library/Frameworks/FinanceKit.framework/FinanceKit", "kind": "strong"}],
+                }]},
+            ],
+        }
+        graph = build_graph(report)
+        ios15 = graph["target_summaries"]["iOS 15.0"]
+        ios162 = graph["target_summaries"]["iOS 16.2"]
+        self.assertEqual(ios15["affected_ios_binary_count"], 2)
+        self.assertEqual(ios162["affected_ios_binary_count"], 1)
+        self.assertEqual(
+            [x["dependency"].rsplit("/", 1)[-1]
+             for x in ios15["main_executable_direct_risks"]],
+            ["AppIntents"],
+        )
+        self.assertEqual(
+            [x["dependency"].rsplit("/", 1)[-1]
+             for x in ios162["core_framework_direct_risks"]],
+            ["FinanceKit", "libswiftObservation.dylib"],
+        )
+        main = next(x for x in graph["ios_binaries"]
+                    if x["path"].endswith("/ChatGPT.app/ChatGPT"))
+        self.assertEqual(main["embedded_dependency_edges"][0]["resolved_embedded_path"],
+                         "Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPT")
+        self.assertNotIn("Watch.app/Watch", [x["path"] for x in graph["ios_binaries"]])
+
+    def test_weak_and_lazy_links_are_not_hard_blockers(self) -> None:
+        from scripts.compat_loader_graph import build_graph
+
+        graph = build_graph({"binaries": [{
+            "path": "Payload/ChatGPT.app/ChatGPT",
+            "slices": [{"platform": "iOS", "dylibs": [
+                {"name": "/System/Library/Frameworks/FinanceKit.framework/FinanceKit", "kind": "weak"},
+                {"name": "/System/Library/Frameworks/MarketplaceKit.framework/MarketplaceKit", "kind": "lazy"},
+            ]}],
+        }]})
+        self.assertEqual(graph["target_summaries"]["iOS 16.2"]["affected_binary_count"]
+                         if "affected_binary_count" in graph["target_summaries"]["iOS 16.2"] else
+                         graph["target_summaries"]["iOS 16.2"]["affected_ios_binary_count"], 0)
+
