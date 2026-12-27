@@ -69,6 +69,28 @@ class MachOParserTests(unittest.TestCase):
         self.assertEqual(parsed[0]["dylibs"][0]["kind"], "strong")
 
 
+class DisassemblyHeaderTests(unittest.TestCase):
+    def test_real_function_header_is_recognized(self) -> None:
+        from scripts.trace_release_startup import parse_disassembly_header
+        self.assertEqual(
+            parse_disassembly_header("## 0x9bfe1a0 (function=0x9bfe190, size=128)"),
+            "0x9bfe1a0",
+        )
+
+    def test_fallback_window_header_is_recognized(self) -> None:
+        from scripts.trace_release_startup import parse_disassembly_header
+        self.assertEqual(
+            parse_disassembly_header("## 0x9bfe1a0 (window=0x9bfe1a0, size=256)"),
+            "0x9bfe1a0",
+        )
+
+    def test_missing_function_diagnostic_is_not_a_header(self) -> None:
+        from scripts.trace_release_startup import parse_disassembly_header
+        self.assertIsNone(
+            parse_disassembly_header("## 0x9bfe1a0: no containing LC_FUNCTION_STARTS function")
+        )
+
+
 class GlobalSlotReferenceTests(unittest.TestCase):
     def test_exact_global_slot_read_is_found(self) -> None:
         from scripts.trace_release_startup import find_global_slot_references
