@@ -59,6 +59,7 @@ def index_direct_callers(lines, function_starts, targets):
         "instruction_count": instruction_count,
         "direct_bl_count": branch_count,
         "bl_mnemonic_count": bl_mnemonic_count,
+        "unattributed_bl_count": bl_mnemonic_count - branch_count,
         "sample_instructions": sample_instructions,
         "targets": [
             {"target": hex(target), "caller_count": len(callers[target]),
