@@ -47,7 +47,7 @@ def parse_chained_imports(raw: bytes) -> dict:
             if name_offset >= command_size:
                 raise ValueError("dylib name offset outside load command")
             start = cursor + name_offset
-            end = raw.find(b"\\0", start, cursor + command_size)
+            end = raw.find(b"\0", start, cursor + command_size)
             if end < 0:
                 raise ValueError("unterminated dylib install name")
             dylibs.append(raw[start:end].decode("utf-8", "replace"))
@@ -105,7 +105,7 @@ def parse_chained_imports(raw: bytes) -> dict:
             name_offset = value >> 32
         if name_offset >= len(symbols):
             raise ValueError(f"symbol name offset {name_offset} outside symbol pool")
-        name_end = symbols.find(b"\\0", name_offset)
+        name_end = symbols.find(b"\0", name_offset)
         if name_end < 0:
             raise ValueError("unterminated chained import symbol")
         symbol = symbols[name_offset:name_end].decode("utf-8", "replace")
