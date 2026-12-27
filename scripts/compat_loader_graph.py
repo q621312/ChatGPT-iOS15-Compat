@@ -12,7 +12,10 @@ import json
 from pathlib import Path
 import sys
 
-from inspect_macho import inventory
+try:
+    from .inspect_macho import inventory
+except ImportError:  # direct script execution from the scripts directory
+    from inspect_macho import inventory
 
 TARGETS = {
     "iOS 15.0": {
