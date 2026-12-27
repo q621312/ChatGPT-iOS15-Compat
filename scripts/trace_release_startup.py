@@ -130,6 +130,50 @@ def print_disassembly_summary(image: Path, addresses: list[str],
     ])
     current = None
     summaries: dict[str, list[str]] = {}
+    full_capture = {"0x9aeb640", "0x9bfe1a0", "0x9bf33fc", "0x1e1bc4", "0x1e1c14",
+                    "0x1e2528", "0x1e25e4", "0x1e26bc",
+                    "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8",
+                    "0x1e24dc", "0x1e26a8"}
+    if "selector-reference caller functions" in label:
+        full_capture.update(addresses)
+    load_addresses = {
+        "0x98a6ef0", "0x98a6f44", "0x9aeb640", "0xa9ee2c", "0xa9ef04",
+        "0xa9e694", "0xa9f72c", "0xa9f720", "0xa9f000", "0xa9fc60",
+        "0xa9b880", "0xa9b8e8", "0xd93b4", "0xd8e8c", "0xd8d54",
+        "0xa9edfc", "0xa9eb98", "0x10c3f8", "0x8abb34", "0xda144",
+        "0xa9f7f8", "0x264464", "0x8d9ea0", "0xa9ee74", "0xa9ee80",
+        "0xa9ee68", "0xd8f1c", "0xd9864", "0x10bda4", "0x10bda8",
+        "0x10bd4c", "0xa9ebd4", "0xa9ebe0", "0x47b04", "0x10c11c",
+        "0x10c388", "0xd8b44", "0xa9e7b4", "0xa9ede4", "0x176d40",
+        "0x8aba5c", "0xda174", "0xda194", "0xda1b8", "0x2644c4",
+        "0xa9f750", "0xaa3300", "0xa9f834", "0xd99cc", "0xd963c",
+        "0xd9774", "0xd9810", "0xd8df0", "0x9bfe1a0", "0x9bf33fc",
+    }
+    data_addresses = {
+        "0xd8f1c", "0xd8b44", "0xd9864", "0xd99cc", "0xd963c",
+        "0xd9774", "0xd9810", "0xd8df0", "0x10bd4c", "0xa9edfc",
+        "0xa9ebb0", "0xa9e7b4", "0xa9e694", "0xa9ede4", "0x9aeb640",
+        "0x1e1bc4", "0x1e1c14", "0x1e2528", "0x1e25e4", "0x1e26bc",
+        "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8",
+    }
+    large_limits = {
+        "0x1e1bc4", "0x1e1c14", "0x1e2528", "0x1e25e4", "0x1e26bc",
+        "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8", "0x1e24dc",
+        "0x1e26a8",
+    }
+    medium_limits = {
+        "0x98a6ef0", "0x9aeb640", "0xa9ee2c", "0xa9ef04", "0xa9e694",
+        "0xa9f72c", "0xa9f720", "0xa9f000", "0xa9fc60", "0xa9b880",
+        "0xa9b8e8", "0xd93b4", "0xd8e8c", "0xd8d54", "0xa9edfc",
+        "0xa9eb98", "0x10c3f8", "0x8abb34", "0xda144", "0xa9f7f8",
+        "0x264464", "0x8d9ea0", "0xa9ee74", "0xa9ee80", "0xa9ee68",
+        "0xd8f1c", "0xd9864", "0x10bda4", "0x10bda8", "0x47b04",
+        "0x10c11c", "0x10c388", "0x176d40", "0x8aba5c", "0xda174",
+        "0xda194", "0xda1b8", "0x2644c4", "0xa9f750", "0xaa3300",
+        "0xa9f834", "0xd99cc", "0xd963c", "0xd9774", "0xd9810",
+        "0xd8df0", "0xd8b44", "0x10bd4c", "0xa9ebb0", "0xa9e7b4",
+        "0xa9e694", "0xa9ede4",
+    }
     for line in output.splitlines():
         header_address = parse_disassembly_header(line)
         if header_address:
@@ -138,13 +182,6 @@ def print_disassembly_summary(image: Path, addresses: list[str],
             continue
         if current is None:
             continue
-        # Preserve the complete instruction stream for the small set of
-        # unresolved field-provenance functions. The filtered summary below is
-        # useful for broad scans, but can omit register moves needed for dataflow.
-        full_capture = {"0x9aeb640", "0x9bfe1a0", "0x9bf33fc", "0x1e1bc4", "0x1e1c14",
-                        "0x1e2528", "0x1e25e4", "0x1e26bc",
-                        "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8",
-                        "0x1e24dc", "0x1e26a8"}
         if current in full_capture and line.strip():
             summaries[current].append(line.strip())
             continue
@@ -153,68 +190,23 @@ def print_disassembly_summary(image: Path, addresses: list[str],
         data = DATA_RE.search(line)
         if branch:
             summaries[current].append(f"{branch.group(1)} {branch.group(2).strip()}")
-        elif load and current in {"0x98a6ef0", "0x98a6f44", "0x9aeb640",
-                                  "0xa9ee2c", "0xa9ef04", "0xa9e694",
-                                  "0xa9f72c", "0xa9f720", "0xa9f000",
-                                  "0xa9fc60", "0xa9b880", "0xa9b8e8",
-                                  "0xd93b4", "0xd8e8c", "0xd8d54",
-                                  "0xa9edfc", "0xa9eb98", "0x10c3f8",
-                                  "0x8abb34", "0xda144", "0xa9f7f8",
-                                  "0x264464", "0x8d9ea0", "0xa9ee74",
-                                  "0xa9ee80", "0xa9ee68", "0xd8f1c",
-                                  "0xd9864", "0x10bda4", "0x10bda8", "0x10bd4c", "0xa9ebd4", "0xa9ebe0",
-                                  "0x47b04", "0x10c11c", "0x10c388", "0xd8b44", "0xa9edfc",
-                                  "0xa9e7b4", "0xa9e694", "0xa9ede4",
-                                  "0x176d40", "0x8aba5c", "0xda174",
-                                  "0xda194", "0xda1b8", "0x2644c4",
-                                  "0xa9f750", "0xaa3300", "0xa9f834",
-                                  "0xd9864", "0xd99cc", "0xd963c",
-                                  "0xd9774", "0xd9810", "0xd8df0", "0x9aeb640",
-                                  "0x1e1bc4", "0x1e1c14", "0x1e2528", "0x1e25e4",
-                                  "0x1e26bc", "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8",
-                                  "0x8aba5c", "0x10c11c", "0x9bfe1a0", "0x9bf33fc"}:
+        elif load and current in load_addresses:
             summaries[current].append(f"{load.group(1)} {load.group(2).strip()}")
-        elif data and current in {"0xd8f1c", "0xd8b44", "0xd9864",
-                                  "0xd99cc", "0xd963c", "0xd9774",
-                                  "0xd9810", "0xd8df0", "0x10bd4c", "0xa9edfc", "0xa9ebb0",
-                                  "0xa9e7b4", "0xa9e694", "0xa9ede4", "0x9aeb640",
-                                  "0x1e1bc4", "0x1e1c14", "0x1e2528", "0x1e25e4",
-                                  "0x1e26bc", "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8"}:
+        elif data and current in data_addresses:
             summaries[current].append(f"{data.group(1)} {data.group(2).strip()}")
-    print(f"\n[{label}] selected function control-flow / indirect-load summary")
+    print(f"\\n[{label}] selected function control-flow / indirect-load summary")
     for address in addresses:
         rows = summaries.get(address)
         if rows is None:
             print(f"  {address}: no exact LC_FUNCTION_STARTS match or disassembly unavailable")
-        elif not rows:
+            continue
+        if not rows:
             print(f"  {address}: no branch/load instructions captured")
-        else:
-            print(f"  {address}:")
-            limit = 160 if address in {"0x1e1bc4", "0x1e1c14", "0x1e2528",
-                                      "0x1e25e4", "0x1e26bc", "0x1e26f4",
-                                      "0x1e2714", "0x1e2728", "0x1e6ea8",
-                                      "0x1e24dc", "0x1e26a8"}
-        if "selector-reference caller functions" in label:
-            full_capture.update(addresses) else (128 if address in {"0xd8f1c", "0xd8b44", "0xa9edfc"} else (48 if address in {"0x98a6ef0", "0x9aeb640", "0xa9ee2c",
-                                      "0xa9ef04", "0xa9e694", "0xa9f72c",
-                                      "0xa9f720", "0xa9f000", "0xa9fc60",
-                                      "0xa9b880", "0xa9b8e8", "0xd93b4",
-                                      "0xd8e8c", "0xd8d54", "0xa9edfc",
-                                      "0xa9eb98", "0x10c3f8", "0x8abb34",
-                                      "0xda144", "0xa9f7f8", "0x264464",
-                                      "0x8d9ea0", "0xa9ee74", "0xa9ee80",
-                                      "0xa9ee68", "0xd8f1c", "0xd9864",
-                                      "0x10bda4", "0x10bda8", "0x47b04",
-                                      "0x10c11c", "0x10c388", "0x176d40",
-                                      "0x8aba5c", "0xda174", "0xda194",
-                                      "0xda1b8", "0x2644c4", "0xa9f750",
-                                      "0xaa3300", "0xa9f834", "0xd9864", "0xd99cc",
-                                      "0xd963c", "0xd9774", "0xd9810",
-                                      "0xd8df0", "0x8aba5c", "0x10c11c",
-                                      "0xd8f1c", "0xd8b44", "0x10bd4c", "0xa9edfc", "0xa9ebb0",
-                                      "0xa9e7b4", "0xa9e694", "0xa9ede4"} else 24))
-            for row in rows[:limit]:
-                print(f"    {row}")
+            continue
+        print(f"  {address}:")
+        limit = 160 if address in large_limits else (128 if address in {"0xd8f1c", "0xd8b44", "0xa9edfc"} else (48 if address in medium_limits else 24))
+        for row in rows[:limit]:
+            print(f"    {row}")
 
 
 def print_offset_reference_scan(image: Path, objdump: str, label: str,
