@@ -33,7 +33,7 @@ CORE_TARGETS = [
     # Direct callees observed in the first release trace.
     "0x7c674f4", "0x98a67dc", "0x9bf40bc", "0x9bf4098",
     # Run #42: ODC +load helper callees for value construction/replacement.
-    "0x9bfe1a0", "0x9bf33fc",
+    "0x9bfe1a0", "0x9bf33fc", "0x9bf3288",
 ]
 PLATFORM_TARGETS = [
     # 26 __init_offsets entries.
@@ -130,7 +130,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
     ])
     current = None
     summaries: dict[str, list[str]] = {}
-    full_capture = {"0x9aeb640", "0x9bfe1a0", "0x9bf33fc", "0x1e1bc4", "0x1e1c14",
+    full_capture = {"0x9aeb640", "0x9bfe1a0", "0x9bf33fc", "0x9bf3288", "0x1e1bc4", "0x1e1c14",
                     "0x1e2528", "0x1e25e4", "0x1e26bc",
                     "0x1e26f4", "0x1e2714", "0x1e2728", "0x1e6ea8",
                     "0x1e24dc", "0x1e26a8"}
