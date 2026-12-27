@@ -768,6 +768,26 @@ def main() -> int:
         except (RuntimeError, struct.error, zlib.error) as error:
             print(f"\\n[dyld chained fixup] decode failed: {error}")
 
+        # Run #45: the ODC helpers are dyld stubs. Resolve the GOT slots
+        # used by those stubs (0x428 and the adjacent 0x528..0x550 family)
+        # instead of treating the stub instructions as the implementation.
+        print("\\n[dyld chained fixups] ODC helper-stub GOT slots")
+        for slot_address in (0xd3ba428, 0xd3ba528, 0xd3ba530, 0xd3ba538,
+                             0xd3ba540, 0xd3ba548, 0xd3ba550, 0xd3ba558):
+            try:
+                location = inspect_vm_address(extracted["core"], slot_address)
+                chained = inspect_chained_fixup(extracted["core"], slot_address)
+                print("  " + json.dumps({
+                    "slot": hex(slot_address),
+                    "section": location.get("section"),
+                    "segment": location.get("segment"),
+                    "mapped": location.get("mapped"),
+                    "fixup": chained,
+                }, sort_keys=True))
+            except (RuntimeError, struct.error, zlib.error) as error:
+                print("  " + json.dumps({"slot": hex(slot_address),
+                                         "error": str(error)}, sort_keys=True))
+
         # Expand full containing functions for Valdi globals; short summaries
         # were insufficient to establish whether these paths initialize slots.
         print_disassembly_summary(
