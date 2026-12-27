@@ -146,6 +146,17 @@ class GlobalSlotReferenceTests(unittest.TestCase):
         _, hits = find_global_slot_references(lines, "d3ba000", "0x470")
         self.assertEqual(hits, [("0x9aeb680", "ldr x8, [x8, #0x470]")])
 
+    def test_global_slot_access_summary_counts_reads_and_writes(self) -> None:
+        from scripts.trace_release_startup import summarize_global_slot_hits
+
+        hits = [
+            ("0x1000", "ldr x8, [x8, #0x470]"),
+            ("0x1004", "ldur x9, [x9, #0x470]"),
+            ("0x1008", "str x10, [x10, #0x470]"),
+            ("0x100c", "stur x11, [x11, #0x470]"),
+        ]
+        self.assertEqual(summarize_global_slot_hits(hits), (2, 2, 0))
+
     def test_reference_must_be_near_adrp(self) -> None:
         from scripts.trace_release_startup import find_global_slot_references
 
