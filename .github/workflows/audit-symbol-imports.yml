@@ -1,0 +1,50 @@
+name: Audit missing-framework symbol imports
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/audit-symbol-imports.yml"
+      - "scripts/audit_chained_imports.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  imports:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download and verify pinned Release IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.0.0/ChatGPT_1.2026.342.ipa
+          EXPECTED_SHA256: cee7a761ba17d570b27a7551db10a3e1e37803cd7c06a84c573bdd47d871b286
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/release.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/release.ipa" | sha256sum --check -
+      - name: Extract and audit main executable and ChatGPT.framework
+        run: |
+          set -euo pipefail
+          unzip -p "$RUNNER_TEMP/release.ipa" Payload/ChatGPT.app/ChatGPT > "$RUNNER_TEMP/main-executable"
+          unzip -p "$RUNNER_TEMP/release.ipa" Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPT > "$RUNNER_TEMP/chatgpt-framework"
+          for target in main-executable chatgpt-framework; do
+            echo "===== $target chained dyld imports ====="
+            python scripts/audit_chained_imports.py "$RUNNER_TEMP/$target" \
+              --show-library AppIntents --show-library ActivityKit \
+              --show-library FinanceKit --show-library MarketplaceKit \
+              --show-library libswiftObservation.dylib --symbol-limit 120 \
+              || status=$?
+            if [ "${status:-0}" -ne 0 ] && [ "${status:-0}" -ne 3 ]; then
+              exit "${status}"
+            fi
+            unset status
+          done
+      - name: Remove downloaded IPA
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.ipa"
