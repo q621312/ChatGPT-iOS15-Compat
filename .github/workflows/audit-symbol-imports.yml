@@ -22,6 +22,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install audit test runner
+        run: python -m pip install pytest
+      - name: Run static audit tests
+        run: python -m pytest -q
       - name: Install LLVM disassembly tools
         run: |
           sudo apt-get update
@@ -95,6 +99,13 @@ jobs:
                     f"{assigned} assigned to function labels; "
                     f"{len(rows) - assigned} unresolved")
           PY
+          echo "===== Xref-to-caller symbol correlation ====="
+          for name in main framework; do
+            python scripts/join_xref_callers.py \\
+              --xrefs "$RUNNER_TEMP/$name-xrefs.json" \\
+              --callers "$RUNNER_TEMP/$name-callers.json" \\
+              --json "$RUNNER_TEMP/$name-xref-callers.json"
+          done
       - name: Remove downloaded IPA
         if: always()
         run: rm -f "$RUNNER_TEMP/release.ipa"
