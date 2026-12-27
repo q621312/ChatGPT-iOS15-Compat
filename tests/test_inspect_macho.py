@@ -404,5 +404,31 @@ class GlobalSlotReferenceTests(unittest.TestCase):
         self.assertEqual(hits, [])
 
 
+
+class ChainedRebaseTests(unittest.TestCase):
+    def test_64_offset_rebase_is_relative_to_image_base(self) -> None:
+        from scripts.trace_release_startup import chained_rebase_target
+
+        pointer = 0x01000000B6186FC
+        self.assertEqual(
+            chained_rebase_target(pointer, 6, 0x100000000),
+            0x10B6186FC,
+        )
+
+    def test_plain_64_rebase_preserves_high8(self) -> None:
+        from scripts.trace_release_startup import chained_rebase_target
+
+        pointer = (0x12 << 36) | 0x123456789
+        self.assertEqual(
+            chained_rebase_target(pointer, 2, 0x100000000),
+            (0x12 << 56) | 0x123456789,
+        )
+
+    def test_unsupported_rebase_format_is_not_guessed(self) -> None:
+        from scripts.trace_release_startup import chained_rebase_target
+
+        self.assertIsNone(chained_rebase_target(0x1234, 9, 0x100000000))
+
+
 if __name__ == "__main__":
     unittest.main()
