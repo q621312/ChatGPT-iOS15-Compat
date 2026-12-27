@@ -73,7 +73,7 @@ def parse_function_starts(raw: bytes) -> list[int]:
         if command_size < 8 or cursor + command_size > command_end:
             raise ValueError("invalid Mach-O load command size")
         if command == LC_SEGMENT_64 and command_size >= 72:
-            name = raw[cursor + 8:cursor + 24].split(b"\\0", 1)[0].decode("ascii", "replace")
+            name = raw[cursor + 8:cursor + 24].split(b"\0", 1)[0].decode("ascii", "replace")
             vmaddr = struct.unpack_from("<Q", raw, cursor + 24)[0]
             if name == "__TEXT":
                 text_vmaddr = vmaddr
