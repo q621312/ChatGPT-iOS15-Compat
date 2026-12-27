@@ -47,3 +47,13 @@ def test_accepts_space_separated_raw_instruction_bytes():
     assert result["instruction_count"] == 2
     assert result["direct_bl_count"] == 1
     assert result["targets"][0]["callers"] == ["0x100001000"]
+
+
+def test_accepts_clean_llvm_objdump_disassembly():
+    lines = [
+        "100001000: bl 0x100001100",
+        "100001100: ret",
+    ]
+    result = index_direct_callers(lines, [0x100001000, 0x100001100], [0x100001100])
+    assert result["direct_bl_count"] == 1
+    assert result["targets"][0]["callers"] == ["0x100001000"]
