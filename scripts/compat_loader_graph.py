@@ -19,15 +19,15 @@ except ImportError:  # direct script execution from the scripts directory
 
 TARGETS = {
     "iOS 15.0": {
-        "AppIntents.framework/AppIntents",
-        "ActivityKit.framework/ActivityKit",
-        "FinanceKit.framework/FinanceKit",
-        "MarketplaceKit.framework/MarketplaceKit",
+        "AppIntents",
+        "ActivityKit",
+        "FinanceKit",
+        "MarketplaceKit",
         "libswiftObservation.dylib",
     },
     "iOS 16.2": {
-        "FinanceKit.framework/FinanceKit",
-        "MarketplaceKit.framework/MarketplaceKit",
+        "FinanceKit",
+        "MarketplaceKit",
         "libswiftObservation.dylib",
     },
 }
@@ -38,11 +38,12 @@ def install_name(dep: str) -> str:
     return dep.rsplit("/", 1)[-1]
 
 
-def binary_name(path: str) -> str:
-    name = path.rsplit("/", 1)[-1]
-    if name.endswith(".framework"):
-        return name[:-10]
-    return name
+def embedded_framework_name(path: str) -> str | None:
+    parts = path.split("/")
+    for index, part in enumerate(parts[:-1]):
+        if part.endswith(".framework"):
+            return part[:-10]
+    return None
 
 
 def build_graph(report: dict) -> dict:
@@ -51,7 +52,9 @@ def build_graph(report: dict) -> dict:
     for binary in binaries:
         for item in binary.get("slices", []):
             if item.get("platform") == "iOS":
-                embedded[binary_name(binary["path"])] = binary["path"]
+                framework = embedded_framework_name(binary["path"])
+                if framework:
+                    embedded[framework] = binary["path"]
                 break
 
     rows = []
@@ -66,10 +69,15 @@ def build_graph(report: dict) -> dict:
                 name = dep.get("name", "")
                 leaf = install_name(name)
                 kind = dep.get("kind", "unknown")
-                if leaf in embedded and embedded[leaf] != binary["path"]:
+                framework = embedded_framework_name(name)
+                if framework in embedded and embedded[framework] != binary["path"]:
+                    resolved = embedded[framework]
+                else:
+                    resolved = None
+                if resolved:
                     internal_edges.append({
                         "dependency": name, "kind": kind,
-                        "resolved_embedded_path": embedded[leaf],
+                        "resolved_embedded_path": resolved,
                     })
                 if kind in REQUIRED_KINDS:
                     for target, missing in TARGETS.items():
