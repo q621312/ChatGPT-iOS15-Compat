@@ -7,7 +7,6 @@ sequences. It reports static code xrefs, not execution or call reachability.
 from __future__ import annotations
 
 import argparse
-import bisect
 import json
 import re
 import struct
