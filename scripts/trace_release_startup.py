@@ -910,8 +910,9 @@ def main() -> int:
         # Search full disassembly internally, but emit only selected offset references.
         print_offset_reference_scan(extracted["platform"], objdump, "OpenAIXPlat",
                                     ("0xe20", "0xe38"))
-        print_offset_reference_scan(extracted["core"], objdump, "ChatGPT.framework",
-                                    ("0x470",))
+        # The exact ADRP + GOT-slot scan below covers 0xd3ba470 with
+        # register-clobber tracking; a second whole-image textual 0x470 scan
+        # was redundant and substantially increased CI runtime.
         # ODC +load reads a global function-pointer slot at 0xd3ba470.
         odc_slot_sites = print_global_slot_reference_scan(
             extracted["core"], objdump, "d3ba000", "0x470", "ChatGPT.framework"
