@@ -61,3 +61,11 @@ def test_accepts_clean_llvm_objdump_disassembly():
     result = index_direct_callers(lines, [0x100001000, 0x100001100], [0x100001100])
     assert result["direct_bl_count"] == 1
     assert result["targets"][0]["callers"] == ["0x100001000"]
+
+
+
+def test_reports_unattributed_bl_when_function_boundaries_are_unavailable():
+    result = index_direct_callers(["100001000: bl 0x100001100"], [], [0x100001100])
+    assert result["bl_mnemonic_count"] == 1
+    assert result["direct_bl_count"] == 0
+    assert result["unattributed_bl_count"] == 1
