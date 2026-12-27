@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Map AArch64 code references to selected chained dyld bind slots.
+
+The scanner streams llvm-objdump output and tracks short ADRP-to-load/store
+sequences. It reports static code xrefs, not execution or call reachability.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+from collections import defaultdict
+from pathlib import Path
+
+try:
+    from .audit_chained_imports import parse_chained_imports, decode_chained_bind_sites
+except ImportError:
+    from audit_chained_imports import parse_chained_imports, decode_chained_bind_sites
+
+ADDRESS_RE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
+ADRP_RE = re.compile(r"\badrp\s+(x[0-9]+),.*?;\s*(0x[0-9a-fA-F]+)\b", re.IGNORECASE)
+ADRP_DIRECT_RE = re.compile(r"\badrp\s+(x[0-9]+),\s*(0x[0-9a-fA-F]+)\b", re.IGNORECASE)
+ACCESS_RE = re.compile(
+    r"\b(ldr|str|ldur|stur)\s+(?:x[0-9]+|w[0-9]+),\s*\[(x[0-9]+)(?:,\s*#(0x[0-9a-fA-F]+|[0-9]+))?\]",
+    re.IGNORECASE,
+)
+DESTINATION_WRITERS = {
+    "adr", "adrp", "add", "adds", "sub", "subs", "mov", "movz", "movn",
+    "movk", "orr", "eor", "and", "ands", "lsl", "lsr", "asr", "ubfx",
+    "sbfx", "sxtw", "uxtw", "ldr", "ldur", "ldrb", "ldrh", "ldrsb",
+    "ldrsh", "ldrsw", "ldp", "ldnp", "csel", "csinc", "csinv", "csneg",
+    "cset", "madd", "msub", "mul", "mneg", "fmov", "fcvt", "scvtf", "ucvtf",
+}
+CALLER_SAVED = {f"x{i}" for i in range(19)}
+
+
+def scan_slot_references(lines, slots: dict[tuple[int, int], list[dict]]) -> dict:
+    """Find load/store instructions referencing any exact (ADRP page, slot offset)."""
+    pending: dict[str, tuple[int, int]] = {}
+    hits = []
+    instruction_lines = 0
+    for line in lines:
+        match = ADDRESS_RE.match(line)
+        if not match:
+            continue
+        instruction_lines += 1
+        address, raw = match.groups()
+        current = f"0x{int(address, 16):x}"
+        columns = raw.split("\t")
+        assembly = (f"{columns[-2].strip()} {columns[-1].strip()}"
+                    if len(columns) >= 3 else raw.strip())
+        assembly = assembly.split(";", 1)[0].strip()
+
+        access = ACCESS_RE.search(assembly)
+        if access:
+            mnemonic, base, offset_text = access.groups()
+            base = base.lower()
+            offset = int(offset_text, 0) if offset_text else 0
+            if base in pending:
+                page, _distance = pending[base]
+                key = (page, offset)
+                if key in slots:
+                    for target in slots[key]:
+                        hits.append({
+                            "instruction": current,
+                            "mnemonic": mnemonic.lower(),
+                            "slot_vm_address": hex(page + offset),
+                            "symbol": target["symbol"],
+                            "library": target["library"],
+                            "segment": target["segment"],
+                        })
+
+        mnemonic_match = re.match(r"([a-z][a-z0-9.]*)\s+(.+)$", assembly, re.IGNORECASE)
+        if mnemonic_match:
+            mnemonic, operands = mnemonic_match.groups()
+            mnemonic = mnemonic.lower()
+            if mnemonic in {"bl", "blr"}:
+                pending = {reg: value for reg, value in pending.items()
+                           if reg not in CALLER_SAVED}
+            elif mnemonic in DESTINATION_WRITERS:
+                destination = re.match(r"(x[0-9]+|w[0-9]+),", operands, re.IGNORECASE)
+                if destination:
+                    written = destination.group(1).lower()
+                    canonical = "x" + written[1:] if written.startswith("w") else written
+                    pending.pop(canonical, None)
+
+        pending = {reg: (page, distance + 1)
+                   for reg, (page, distance) in pending.items() if distance < 5}
+
+        adrp = ADRP_RE.search(raw) or ADRP_DIRECT_RE.search(raw)
+        if adrp:
+            register = adrp.group(1).lower()
+            page = int(adrp.group(2), 16) & ~0xFFF
+            pending[register] = (page, 0)
+
+    by_library = defaultdict(list)
+    for hit in hits:
+        by_library[hit["library"]].append(hit)
+    return {
+        "instruction_lines": instruction_lines,
+        "reference_count": len(hits),
+        "referenced_slot_count": len({hit["slot_vm_address"] for hit in hits}),
+        "references_by_library": [
+            {"library": library, "reference_count": len(rows),
+             "slot_count": len({row["slot_vm_address"] for row in rows})}
+            for library, rows in sorted(by_library.items())
+        ],
+        "hits": hits,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("macho", type=Path)
+    parser.add_argument("--objdump", default="llvm-objdump")
+    parser.add_argument("--library", action="append", required=True,
+                        help="Dylib basename to scan (repeatable)")
+    parser.add_argument("--json", dest="json_path", type=Path)
+    args = parser.parse_args()
+
+    raw = args.macho.read_bytes()
+    imports = parse_chained_imports(raw)
+    if not imports["supported"]:
+        parser.error(imports.get("reason", "chained imports unsupported"))
+    bind_audit = decode_chained_bind_sites(raw, imports["imports"])
+    if not bind_audit["supported"]:
+        parser.error(bind_audit.get("reason", "chained bind-site walk unsupported"))
+
+    selected = [site for site in bind_audit["bind_sites"]
+                if site["library"].rsplit("/", 1)[-1] in set(args.library)]
+    slots: dict[tuple[int, int], list[dict]] = defaultdict(list)
+    for site in selected:
+        address = int(site["vm_address"], 16)
+        slots[(address & ~0xFFF, address & 0xFFF)].append(site)
+    print(f"Selected libraries: {', '.join(args.library)}")
+    print(f"Selected bind sites: {len(selected)}; unique slots: {len(slots)}")
+
+    process = subprocess.Popen(
+        [args.objdump, "--macho", "--disassemble", str(args.macho)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    assert process.stdout is not None
+    result = scan_slot_references(
+        (raw_line.decode("utf-8", "replace").rstrip("\r\n")
+         for raw_line in process.stdout), slots
+    )
+    return_code = process.wait()
+    if return_code:
+        raise SystemExit(f"llvm-objdump exited with status {return_code}")
+    summary = {key: value for key, value in result.items() if key != "hits"}
+    print(json.dumps(summary, indent=2))
+    for library in args.library:
+        rows = [hit for hit in result["hits"]
+                if hit["library"].rsplit("/", 1)[-1] == library]
+        print(f"\n[{library}] code references={len(rows)}")
+        for hit in rows[:40]:
+            print(f"  {hit['instruction']}: {hit['mnemonic']} -> "
+                  f"{hit['slot_vm_address']} {hit['symbol']}")
+        if len(rows) > 40:
+            print(f"  ... {len(rows) - 40} more references omitted")
+    if args.json_path:
+        args.json_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
