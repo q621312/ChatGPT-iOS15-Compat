@@ -67,3 +67,6 @@ Synthetic tests cover:
 
 The tests run in the repository's standard static-check workflow. A successful synthetic test validates the graph logic, not the pinned IPA's runtime compatibility.
 
+### Verified real-IPA target graph (Run 21)
+
+The pinned Release IPA was processed successfully by the target-specific graph workflow. The full per-binary iOS 15.0 and iOS 16.2 result, including the exact affected images and direct dependency counts, is recorded in [RELEASE_LOADER_GRAPH_RUN21.md](../analysis/reports/RELEASE_LOADER_GRAPH_RUN21.md). Workflow evidence: [Run 52125718745](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52125718745). This confirms the static inventory against the actual pinned IPA; it is not a launch test and does not establish that patching these dependencies alone is sufficient.
