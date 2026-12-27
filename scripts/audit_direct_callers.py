@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Index direct AArch64 BL callers of functions identified by bind-slot xrefs."""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import struct
+from pathlib import Path
+
+try:
+    from .audit_bind_xrefs import parse_function_starts
+except ImportError:
+    from audit_bind_xrefs import parse_function_starts
+
+ADDRESS_RE = re.compile(r"^\\s*(?:0x)?([0-9a-fA-F]{4,16}):\\s*(.*)$")
+BL_RE = re.compile(r"^bl\\s+(?:0x)?([0-9a-fA-F]{4,16})(?:\\s|$)", re.IGNORECASE)
+
+
+def index_direct_callers(lines, function_starts, targets):
+    targets = set(targets)
+    callers = {target: set() for target in targets}
+    starts = sorted(function_starts)
+    index = -1
+    current_function = None
+    instruction_count = 0
+    branch_count = 0
+    for line in lines:
+        match = ADDRESS_RE.match(line)
+        if not match:
+            continue
+        instruction_count += 1
+        address = int(match.group(1), 16)
+        while index + 1 < len(starts) and starts[index + 1] <= address:
+            index += 1
+        if index >= 0:
+            current_function = starts[index]
+        assembly = match.group(2).split(";", 1)[0].strip()
+        columns = assembly.split("\\t")
+        if len(columns) >= 2:
+            assembly = columns[-1].strip()
+        branch = BL_RE.match(assembly)
+        if not branch or current_function is None:
+            continue
+        branch_count += 1
+        destination = int(branch.group(1), 16)
+        if destination in callers:
+            callers[destination].add(current_function)
+    return {
+        "instruction_count": instruction_count,
+        "direct_bl_count": branch_count,
+        "targets": [
+            {"target": hex(target), "caller_count": len(callers[target]),
+             "callers": [hex(value) for value in sorted(callers[target])]}
+            for target in sorted(targets)
+        ],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("macho", type=Path)
+    parser.add_argument("--targets-json", required=True, type=Path,
+                        help="JSON output from audit_bind_xrefs.py")
+    parser.add_argument("--objdump", default="llvm-objdump")
+    parser.add_argument("--json", type=Path)
+    args = parser.parse_args()
+
+    raw = args.macho.read_bytes()
+    targets_data = json.loads(args.targets_json.read_text(encoding="utf-8"))
+    targets = sorted({
+        int(row["function_address"], 16)
+        for row in targets_data.get("references_by_function", [])
+        if row.get("function_address")
+    })
+    starts = parse_function_starts(raw)
+    process = subprocess.Popen(
+        [args.objdump, "--macho", "--disassemble", str(args.macho)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    assert process.stdout is not None
+    result = index_direct_callers(
+        (line.decode("utf-8", "replace").rstrip("\\r\\n")
+         for line in process.stdout), starts, targets
+    )
+    code = process.wait()
+    if code:
+        raise SystemExit(f"llvm-objdump exited with status {code}")
+    result["target_function_count"] = len(targets)
+    result["function_start_count"] = len(starts)
+    print(json.dumps(result, indent=2))
+    if args.json:
+        args.json.write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
