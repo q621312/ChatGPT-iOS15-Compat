@@ -210,6 +210,62 @@ class GlobalSlotReferenceTests(unittest.TestCase):
             "__DATA_CONST __got 0x470 pointer 0 libSystem _target_symbol"
         ])
 
+    def test_chained_fixup_resolves_import_name_and_dylib(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from scripts.trace_release_startup import inspect_chained_fixup
+
+        vmaddr = 0x100000000
+        segment_name = b"__DATA_CONST" + b"\0" * 4
+        section_name = b"__got" + b"\0" * 11
+        segment = struct.pack(
+            "<II16sQQQQiiII", 0x19, 152, segment_name,
+            vmaddr, 0x1000, 0x1000, 0x1000, 3, 3, 1, 0
+        )
+        section = struct.pack(
+            "<16s16sQQIIIIIIII", section_name, segment_name,
+            vmaddr, 0x100, 0x1000, 3, 0, 0, 0, 0, 0, 0
+        )
+        dylib_name = b"/usr/lib/libSystem.B.dylib\0"
+        dylib_size = (24 + len(dylib_name) + 7) & ~7
+        dylib = struct.pack("<IIIIII", 0x0C, dylib_size, 24, 0, 0, 0)
+        dylib += dylib_name + b"\0" * (dylib_size - 24 - len(dylib_name))
+
+        symbols = b"_target_symbol\0"
+        fixup_payload = (
+            struct.pack("<7I", 0, 28, 60, 64, 1, 1, 0)
+            + struct.pack("<II", 1, 8)
+            + struct.pack("<IHHQIHH", 24, 0x1000, 2, 0, 0, 1, 0x100)
+            + struct.pack("<I", 1)
+            + symbols
+        )
+        fixups_command = struct.pack(
+            "<IIII", 0x80000034, 16, 0x2000, len(fixup_payload)
+        )
+        commands = segment + section + dylib + fixups_command
+        header = struct.pack(
+            "<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 3,
+            len(commands), 0, 0
+        )
+        raw = bytearray(header + commands)
+        raw.extend(b"\0" * (0x1100 - len(raw)))
+        raw.extend(struct.pack("<Q", 1 << 63))
+        raw.extend(b"\0" * (0x2000 - len(raw)))
+        raw.extend(fixup_payload)
+
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "chained.macho"
+            path.write_bytes(raw)
+            result = inspect_chained_fixup(path, vmaddr + 0x100)
+
+        self.assertTrue(result["found"])
+        self.assertTrue(result["bind"])
+        self.assertEqual(result["pointer_format_name"], "DYLD_CHAINED_PTR_64")
+        self.assertEqual(result["import_ordinal"], 0)
+        self.assertEqual(result["symbol"], "_target_symbol")
+        self.assertEqual(result["library"], "/usr/lib/libSystem.B.dylib")
+        self.assertFalse(result["weak_import"])
+
     def test_reference_must_be_near_adrp(self) -> None:
         from scripts.trace_release_startup import find_global_slot_references
 
