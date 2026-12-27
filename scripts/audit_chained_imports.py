@@ -143,12 +143,24 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("macho", type=Path)
     parser.add_argument("--json", dest="json_path", type=Path)
+    parser.add_argument("--show-library", action="append", default=[],
+                        help="Print symbol imports for a dylib basename (repeatable)")
+    parser.add_argument("--symbol-limit", type=int, default=80)
     args = parser.parse_args()
     try:
         result = parse_chained_imports(args.macho.read_bytes())
     except (OSError, ValueError, struct.error, zlib.error) as exc:
         parser.error(str(exc))
     print(json.dumps({k: v for k, v in result.items() if k != "imports"}, indent=2))
+    for requested in args.show_library:
+        selected = [item for item in result.get("imports", [])
+                    if item["library"].rsplit("/", 1)[-1] == requested]
+        print(f"\\n[imports from {requested}] count={len(selected)}")
+        for item in selected[:max(0, args.symbol_limit)]:
+            weak = " weak" if item["weak_import"] else ""
+            print(f"  {item['symbol']}{weak} addend={item['addend']}")
+        if len(selected) > args.symbol_limit:
+            print(f"  ... {len(selected) - args.symbol_limit} more symbols omitted")
     if args.json_path:
         args.json_path.write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
     return 0 if result["supported"] else 3
