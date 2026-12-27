@@ -11,6 +11,7 @@ def test_indexes_direct_bl_callers_for_target_function():
     result = index_direct_callers(lines, [0x2000, 0x2100, 0x2200], [0x2100])
     assert result["instruction_count"] == 4
     assert result["direct_bl_count"] == 2
+    assert result["bl_mnemonic_count"] == result["direct_bl_count"]
     assert result["targets"] == [{
         "target": "0x2100",
         "caller_count": 2,
@@ -23,6 +24,7 @@ def test_ignores_indirect_blr_calls():
         ["    2000: d63f0000 blr x0"], [0x2000], [0x2100]
     )
     assert result["direct_bl_count"] == 0
+    assert result["bl_mnemonic_count"] == 0
     assert result["targets"][0]["caller_count"] == 0
 
 
@@ -34,6 +36,8 @@ def test_accepts_objdump_raw_bytes_and_tab_separated_assembly():
     result = index_direct_callers(lines, [0x100001000, 0x100001100], [0x100001100])
     assert result["instruction_count"] == 2
     assert result["direct_bl_count"] == 1
+    assert result["bl_mnemonic_count"] == 1
+    assert result["bl_mnemonic_count"] == 1
     assert result["targets"][0]["callers"] == ["0x100001000"]
 
 
