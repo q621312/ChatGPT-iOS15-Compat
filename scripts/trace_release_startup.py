@@ -339,6 +339,80 @@ def find_global_slot_references(lines, page: str, slot_offset: str) -> tuple[int
             pending.append((base_register, current_address, 0))
     return instruction_lines, hits
 
+def find_global_slot_references_many(
+    lines, page: str, slot_offsets: list[str]
+) -> tuple[int, dict[str, list[tuple[str, str]]]]:
+    """Scan one disassembly stream for several exact slots on the same ADRP page."""
+    address_re = re.compile(r"^\\s*(?:0x)?([0-9a-fA-F]{4,16}):\\s*(.*)$")
+    adrp_re = re.compile(
+        r"\\badrp\\s+(x[0-9]+),.*(?:0x)?" + re.escape(page) + r"\\b",
+        re.IGNORECASE,
+    )
+    slot_patterns = {
+        offset: re.compile(
+            r"\\b(?:ldr|str|ldur|stur)\\s+(?:x[0-9]+|w[0-9]+),\\s*\\["
+            r"(x[0-9]+),\\s*#" + re.escape(offset) + r"\\]",
+            re.IGNORECASE,
+        )
+        for offset in slot_offsets
+    }
+    destination_writers = {
+        "adr", "adrp", "add", "adds", "sub", "subs", "mov", "movz",
+        "movn", "movk", "orr", "eor", "and", "ands", "lsl", "lsr",
+        "asr", "ubfx", "sbfx", "sxtw", "uxtw", "ldr", "ldur",
+        "ldrb", "ldrh", "ldrsb", "ldrsh", "ldrsw", "ldp", "ldnp",
+        "csel", "csinc", "csinv", "csneg", "cset", "madd", "msub",
+        "mul", "mneg", "fmov", "fcvt", "scvtf", "ucvtf",
+    }
+    caller_saved = {f"x{i}" for i in range(19)}
+    pending: list[tuple[str, str, int]] = []
+    hits = {offset: [] for offset in slot_offsets}
+    instruction_lines = 0
+    for line in lines:
+        match = address_re.match(line)
+        if not match:
+            continue
+        instruction_lines += 1
+        address, raw_instruction = match.groups()
+        current_address = f"0x{int(address, 16):x}"
+        columns = raw_instruction.split("\\t")
+        assembly = (f"{columns[-2].strip()} {columns[-1].strip()}"
+                    if len(columns) >= 3 else raw_instruction.strip())
+        assembly = assembly.split(";", 1)[0].strip()
+
+        for offset, pattern in slot_patterns.items():
+            slot = pattern.search(assembly)
+            if slot:
+                base = slot.group(1).lower()
+                if any(reg == base and distance < 5
+                       for reg, _adrp_address, distance in pending):
+                    hits[offset].append((current_address, assembly))
+
+        mnemonic_match = re.match(r"([a-z][a-z0-9.]*)\\s+(.+)$", assembly, re.IGNORECASE)
+        if mnemonic_match:
+            mnemonic, operands = mnemonic_match.groups()
+            mnemonic = mnemonic.lower()
+            if mnemonic in {"bl", "blr"}:
+                pending = [(reg, addr, distance) for reg, addr, distance in pending
+                           if reg not in caller_saved]
+            elif mnemonic in destination_writers:
+                destination = re.match(r"(x[0-9]+|w[0-9]+),", operands, re.IGNORECASE)
+                if destination:
+                    written = destination.group(1).lower()
+                    canonical = "x" + written[1:] if written.startswith("w") else written
+                    pending = [(reg, addr, distance) for reg, addr, distance in pending
+                               if reg != canonical]
+        pending = [(reg, addr, distance + 1)
+                   for reg, addr, distance in pending if distance < 5]
+        adrp = adrp_re.search(raw_instruction)
+        if adrp:
+            base_register = adrp.group(1).lower()
+            pending = [(reg, addr, distance) for reg, addr, distance in pending
+                       if reg != base_register]
+            pending.append((base_register, current_address, 0))
+    return instruction_lines, hits
+
+
 def summarize_global_slot_hits(hits: list[tuple[str, str]]) -> tuple[int, int, int]:
     """Count global-slot reads, writes, and unclassified accesses."""
     reads = writes = other = 0
@@ -737,6 +811,44 @@ def print_global_slot_reference_scan(image: Path, objdump: str, page: str,
         print("  WARNING: no disassembly instruction lines recognized; scan is inconclusive")
     return [address for address, _ in hits[:limit]]
 
+def print_selector_reference_xrefs(image: Path, objdump: str) -> None:
+    """Scan selector-reference slots in one objdump pass and disassemble their first callers."""
+    offsets = ["0x4c8", "0x4d0", "0x4d8"]
+    process = subprocess.Popen(
+        [objdump, "--macho", "--disassemble", str(image)],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    )
+    assert process.stdout is not None
+    instruction_lines, hits = find_global_slot_references_many(
+        (raw.decode("utf-8", errors="replace").rstrip("\\r\\n")
+         for raw in process.stdout), "d607000", offsets
+    )
+    return_code = process.wait()
+    if return_code:
+        raise RuntimeError(f"llvm-objdump selector-reference scan exited {return_code}")
+    selected_addresses: list[str] = []
+    print("\\n[ChatGPT.framework selector-reference xrefs]")
+    print(f"  scanned_instruction_lines={instruction_lines}")
+    for offset in offsets:
+        rows = hits[offset]
+        reads, writes, other = summarize_global_slot_hits(rows)
+        print(f"  slot=0xd607000+{offset}; matches={len(rows)}; "
+              f"reads={reads}; writes={writes}; other={other}")
+        for address, instruction in rows[:24]:
+            print(f"    {address}: {instruction}")
+            if address not in selected_addresses:
+                selected_addresses.append(address)
+        if len(rows) > 24:
+            print(f"    ... {len(rows) - 24} additional matches omitted")
+    if selected_addresses:
+        print_disassembly_summary(
+            image, selected_addresses[:48], objdump,
+            "ChatGPT.framework selector-reference caller functions",
+        )
+    if instruction_lines == 0:
+        print("  WARNING: no disassembly instruction lines recognized; scan is inconclusive")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ipa", required=True, type=Path)
@@ -863,6 +975,8 @@ def main() -> int:
                 }, sort_keys=True))
             except (RuntimeError, struct.error) as error:
                 print("  " + json.dumps({"address": hex(selector_ref), "error": str(error)}, sort_keys=True))
+        print_selector_reference_xrefs(extracted["core"], objdump)
+
         # Expand full containing functions for Valdi globals; short summaries
         # were insufficient to establish whether these paths initialize slots.
         print_disassembly_summary(
