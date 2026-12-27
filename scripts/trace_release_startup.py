@@ -430,7 +430,7 @@ def inspect_vm_cstring(image: Path, address: int, limit: int = 256) -> dict:
             if vmaddr <= address < vmaddr + min(vmsize, filesize):
                 offset = fileoff + address - vmaddr
                 chunk = raw[offset:min(offset + limit, fileoff + filesize)]
-                end = chunk.find(b"\\0")
+                end = chunk.find(b"\0")
                 if end < 0:
                     return {"mapped": True, "file_offset": hex(offset),
                             "terminated": False, "bytes": chunk.hex(),
@@ -447,6 +447,17 @@ def inspect_vm_cstring(image: Path, address: int, limit: int = 256) -> dict:
 def _signed(value: int, bits: int) -> int:
     sign = 1 << (bits - 1)
     return (value ^ sign) - sign
+
+
+def chained_rebase_target(pointer: int, pointer_format: int, image_base: int) -> int | None:
+    """Resolve a non-authenticated chained rebase to a VM address."""
+    if pointer_format == 6:  # DYLD_CHAINED_PTR_64_OFFSET
+        return image_base + (pointer & ((1 << 36) - 1))
+    if pointer_format == 2:  # DYLD_CHAINED_PTR_64
+        target = pointer & ((1 << 36) - 1)
+        high8 = (pointer >> 36) & 0xFF
+        return target | (high8 << 56)
+    return None
 
 
 def inspect_chained_fixup(image: Path, address: int) -> dict:
@@ -589,7 +600,13 @@ def inspect_chained_fixup(image: Path, address: int) -> dict:
                 "pointer_format": pointer_format, "pointer_format_name": formats[pointer_format],
                 "page_index": page_index, "page_offset": hex(page_offset)}
     if not decoded["bind"]:
-        return {**decoded, "reason": "target is a rebase, not an import bind"}
+        image_base = min(seg["vmaddr"] for seg in segments)
+        target_address = chained_rebase_target(
+            int(decoded["pointer_raw"], 16), pointer_format, image_base,
+        )
+        return {**decoded, "reason": "target is a rebase, not an import bind",
+                "image_base": hex(image_base),
+                "rebase_target_vm_address": hex(target_address) if target_address is not None else None}
 
     ordinal = decoded["import_ordinal"]
     if ordinal >= imports_count:
@@ -827,8 +844,12 @@ def main() -> int:
         for selector_ref in (0xd6074c8, 0xd6074d0, 0xd6074d8):
             try:
                 location = inspect_vm_address(extracted["core"], selector_ref)
+                fixup = inspect_chained_fixup(extracted["core"], selector_ref)
                 pointer = int(location["raw_u64"], 16) if location.get("raw_u64") else None
-                selector = inspect_vm_cstring(extracted["core"], pointer) if pointer is not None else {"mapped": False}
+                target = fixup.get("rebase_target_vm_address")
+                target_address = int(target, 16) if target else pointer
+                selector = (inspect_vm_cstring(extracted["core"], target_address)
+                            if target_address is not None else {"mapped": False})
                 print("  " + json.dumps({
                     "address": hex(selector_ref),
                     "mapped": location.get("mapped"),
@@ -836,7 +857,8 @@ def main() -> int:
                     "section": location.get("section"),
                     "file_offset": location.get("file_offset"),
                     "raw_u64": location.get("raw_u64"),
-                    "selector_vm_address": hex(pointer) if pointer is not None else None,
+                    "chained_fixup": fixup,
+                    "selector_vm_address": hex(target_address) if target_address is not None else None,
                     "selector": selector,
                 }, sort_keys=True))
             except (RuntimeError, struct.error) as error:
