@@ -13,11 +13,11 @@ def make_fixture(imports_format: int = 1) -> bytes:
     dylib += dylib_name + b"\\0" * (dylib_size - 24 - len(dylib_name))
     symbols = b"_AppIntentPerform\\0"
     if imports_format == 1:
-        record = struct.pack("<I", (1 << 9) | 1)
+        record = struct.pack("<I", 1)
     elif imports_format == 2:
         record = struct.pack("<Ii", (1 << 9) | 1, -7)
     else:
-        record = struct.pack("<Qq", (1 << 32) | (1 << 16) | 1, 11)
+        record = struct.pack("<Qq", (1 << 16) | 1, 11)
     header = struct.pack("<7I", 0, 28, 28, 28 + len(record), 1,
                          imports_format, 0)
     payload = header + record + symbols
