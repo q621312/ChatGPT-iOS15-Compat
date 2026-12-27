@@ -11,7 +11,7 @@ import argparse
 import json
 import struct
 import zlib
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 
 DYLIB_COMMANDS = {0x0C, 0x80000018, 0x8000001F, 0x80000023, 0x20}
@@ -155,14 +155,14 @@ def main() -> int:
     for requested in args.show_library:
         selected = [item for item in result.get("imports", [])
                     if item["library"].rsplit("/", 1)[-1] == requested]
-        print(f"\\n[imports from {requested}] count={len(selected)}")
+        print(f"\n[imports from {requested}] count={len(selected)}")
         for item in selected[:max(0, args.symbol_limit)]:
             weak = " weak" if item["weak_import"] else ""
             print(f"  {item['symbol']}{weak} addend={item['addend']}")
         if len(selected) > args.symbol_limit:
             print(f"  ... {len(selected) - args.symbol_limit} more symbols omitted")
     if args.json_path:
-        args.json_path.write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+        args.json_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return 0 if result["supported"] else 3
 
 
