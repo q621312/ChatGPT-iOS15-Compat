@@ -110,6 +110,8 @@ def main() -> int:
     parser.add_argument("--max-bytes", type=int, default=8192)
     parser.add_argument("--containing-function", action="store_true",
                         help="resolve an instruction address to its containing LC_FUNCTION_STARTS function")
+    parser.add_argument("--fallback-window", type=int, default=0,
+                        help="when no function boundary is available, disassemble this many bytes from the requested address; this is a raw window, not a function")
     args = parser.parse_args()
 
     try:
@@ -125,28 +127,38 @@ def main() -> int:
                 elif args.containing_function:
                     function_index = index - 1
                     if function_index < 0:
-                        print(f"## 0x{address:x}: no containing LC_FUNCTION_STARTS function")
-                        continue
-                    function_address = starts[function_index]
+                        function_address = None
+                    else:
+                        function_address = starts[function_index]
                 else:
                     print(f"## 0x{address:x}: not an exact LC_FUNCTION_STARTS entry")
                     continue
-                end = (starts[function_index + 1]
-                       if function_index + 1 < len(starts)
-                       else function_address + 4)
-                if not function_address <= address < end:
-                    print(f"## 0x{address:x}: no containing LC_FUNCTION_STARTS function")
-                    continue
-                size = end - function_address
-                if size > args.max_bytes:
-                    print(
-                        f"## 0x{address:x}: containing function 0x{function_address:x} "
-                        f"size {size} exceeds --max-bytes={args.max_bytes}"
-                    )
-                    continue
-                sliced = Path(temp) / f"function-{function_address:x}.macho"
-                make_slice(raw, segments, function_address, size, sliced)
-                print(f"## 0x{address:x} (function=0x{function_address:x}, size={size})")
+                valid_function = function_address is not None
+                if valid_function:
+                    end = (starts[function_index + 1]
+                           if function_index + 1 < len(starts)
+                           else function_address + 4)
+                    valid_function = function_address <= address < end
+                if valid_function:
+                    size = end - function_address
+                    if size > args.max_bytes:
+                        valid_function = False
+                if not valid_function:
+                    if not args.fallback_window:
+                        print(f"## 0x{address:x}: no containing LC_FUNCTION_STARTS function")
+                        continue
+                    size = min(args.fallback_window, args.max_bytes)
+                    slice_address = address
+                    header_kind = "window"
+                else:
+                    slice_address = function_address
+                    header_kind = "function"
+                sliced = Path(temp) / f"{header_kind}-{slice_address:x}.macho"
+                make_slice(raw, segments, slice_address, size, sliced)
+                if header_kind == "function":
+                    print(f"## 0x{address:x} (function=0x{function_address:x}, size={size})")
+                else:
+                    print(f"## 0x{address:x} (window=0x{slice_address:x}, size={size})")
                 print(run([args.objdump, "--macho", "--disassemble", str(sliced)], 30).strip())
     except (RuntimeError, ValueError, struct.error) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
