@@ -112,3 +112,46 @@ class ChainedBindSiteTests(unittest.TestCase):
         self.assertEqual(site["vm_address"], "0x100000000")
         self.assertEqual(site["segment"], "__DATA")
         self.assertEqual(result["invalid_import_ordinal_count"], 0)
+
+
+class BindXrefScannerTests(unittest.TestCase):
+    def test_maps_load_reference_to_exact_slot_across_pages(self):
+        from scripts.audit_bind_xrefs import scan_slot_references
+        target_a = {
+            "symbol": "_observation_access", "library": "/usr/lib/swift/libswiftObservation.dylib",
+            "segment": "__DATA_CONST",
+        }
+        target_b = {
+            "symbol": "_finance_store", "library": "/System/Library/Frameworks/FinanceKit.framework/FinanceKit",
+            "segment": "__DATA_CONST",
+        }
+        slots = {
+            (0x100000000, 0x2D8): [target_a],
+            (0x200000000, 0x580): [target_b],
+        }
+        lines = [
+            "  1000: adrp x8, 1 ; 0x100000000",
+            "  1004: ldr x9, [x8, #0x2d8]",
+            "  1008: adrp x10, 2 ; 0x200000000",
+            "  100c: ldr x11, [x10, #0x580]",
+        ]
+        result = scan_slot_references(lines, slots)
+        self.assertEqual(result["reference_count"], 2)
+        self.assertEqual(result["referenced_slot_count"], 2)
+        self.assertEqual({hit["symbol"] for hit in result["hits"]},
+                         {"_observation_access", "_finance_store"})
+
+    def test_register_clobber_invalidates_page_reference(self):
+        from scripts.audit_bind_xrefs import scan_slot_references
+        target = {
+            "symbol": "_observation_access", "library": "/usr/lib/swift/libswiftObservation.dylib",
+            "segment": "__DATA_CONST",
+        }
+        slots = {(0x100000000, 0x2D8): [target]}
+        lines = [
+            "  1000: adrp x8, 1 ; 0x100000000",
+            "  1004: mov x8, x0",
+            "  1008: ldr x9, [x8, #0x2d8]",
+        ]
+        result = scan_slot_references(lines, slots)
+        self.assertEqual(result["reference_count"], 0)
