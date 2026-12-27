@@ -18,6 +18,7 @@ import struct
 import sys
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -394,6 +395,196 @@ def inspect_vm_address(image: Path, address: int) -> dict:
     return {"mapped": True, **result}
 
 
+def _signed(value: int, bits: int) -> int:
+    sign = 1 << (bits - 1)
+    return (value ^ sign) - sign
+
+
+def inspect_chained_fixup(image: Path, address: int) -> dict:
+    """Decode the chained fixup covering one VM address in a thin arm64 Mach-O."""
+    raw = image.read_bytes()
+    magic, cpu_type, _, _, ncmds, _, _, _ = struct.unpack_from("<IiiIIIII", raw, 0)
+    if magic != 0xFEEDFACF or cpu_type != 0x0100000C:
+        raise RuntimeError("chained-fixup inspection supports thin little-endian arm64 Mach-O only")
+
+    segments: list[dict] = []
+    dylibs: list[str] = []
+    fixups = None
+    cursor = 32
+    for _ in range(ncmds):
+        command, command_size = struct.unpack_from("<II", raw, cursor)
+        if command_size < 8 or cursor + command_size > len(raw):
+            raise RuntimeError("malformed Mach-O load command")
+        if command == 0x19 and command_size >= 72:
+            name = raw[cursor + 8:cursor + 24].split(b"\0", 1)[0].decode("ascii", "replace")
+            vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", raw, cursor + 24)
+            segments.append({"name": name, "vmaddr": vmaddr, "vmsize": vmsize,
+                             "fileoff": fileoff, "filesize": filesize})
+        elif command in {0x0C, 0x80000018, 0x8000001F, 0x80000023, 0x20}:
+            name_offset = struct.unpack_from("<I", raw, cursor + 8)[0]
+            name_start = cursor + name_offset
+            name_end = raw.find(b"\0", name_start, cursor + command_size)
+            if name_end >= 0:
+                dylibs.append(raw[name_start:name_end].decode("utf-8", "replace"))
+        elif command == 0x80000034:
+            dataoff, datasize = struct.unpack_from("<II", raw, cursor + 8)
+            fixups = (dataoff, datasize)
+        cursor += command_size
+
+    segment_index = next((i for i, seg in enumerate(segments)
+                          if seg["vmaddr"] <= address < seg["vmaddr"] + seg["vmsize"]), None)
+    if segment_index is None:
+        return {"found": False, "reason": "address is not in a segment"}
+    if fixups is None:
+        return {"found": False, "reason": "LC_DYLD_CHAINED_FIXUPS is absent"}
+    dataoff, datasize = fixups
+    end = dataoff + datasize
+    if end > len(raw) or datasize < 28:
+        raise RuntimeError("chained-fixups payload is truncated")
+    version, starts_offset, imports_offset, symbols_offset, imports_count, imports_format, symbols_format = struct.unpack_from(
+        "<7I", raw, dataoff
+    )
+    if version != 0:
+        return {"found": False, "reason": f"unsupported chained-fixups version {version}"}
+    starts_base = dataoff + starts_offset
+    seg_count = struct.unpack_from("<I", raw, starts_base)[0]
+    if segment_index >= seg_count or starts_base + 4 + seg_count * 4 > end:
+        return {"found": False, "reason": "target segment has no valid chained-starts entry"}
+    info_offset = struct.unpack_from("<I", raw, starts_base + 4 + segment_index * 4)[0]
+    if info_offset == 0:
+        return {"found": False, "reason": "target segment has no chained starts"}
+    info = starts_base + info_offset
+    size, page_size, pointer_format = struct.unpack_from("<IHH", raw, info)
+    if size < 22 or info + size > end or page_size == 0:
+        raise RuntimeError("chained-starts-in-segment structure is malformed")
+    page_count = struct.unpack_from("<H", raw, info + 20)[0]
+    page_array = info + 22
+    if page_array + page_count * 2 > info + size:
+        raise RuntimeError("chained page-start array is truncated")
+    segment = segments[segment_index]
+    page_index = (address - segment["vmaddr"]) // page_size
+    page_offset = (address - segment["vmaddr"]) % page_size
+    if page_index >= page_count:
+        return {"found": False, "reason": "target page is outside chained-starts page array"}
+    start_value = struct.unpack_from("<H", raw, page_array + page_index * 2)[0]
+    if start_value == 0xFFFF:
+        return {"found": False, "reason": "target page has no chained pointers"}
+    starts = []
+    if start_value & 0x8000:
+        overflow_index = start_value & 0x7FFF
+        overflow_base = page_array + page_count * 2
+        while True:
+            pos = overflow_base + overflow_index * 2
+            if pos + 2 > info + size:
+                raise RuntimeError("multi-start overflow list is truncated")
+            entry = struct.unpack_from("<H", raw, pos)[0]
+            starts.append(entry & 0x7FFF)
+            overflow_index += 1
+            if entry & 0x8000:
+                break
+    else:
+        starts.append(start_value)
+
+    formats = {1: "DYLD_CHAINED_PTR_ARM64E", 2: "DYLD_CHAINED_PTR_64",
+               6: "DYLD_CHAINED_PTR_64_OFFSET", 9: "DYLD_CHAINED_PTR_ARM64E_USERLAND",
+               12: "DYLD_CHAINED_PTR_ARM64E_USERLAND24"}
+    if pointer_format not in formats:
+        return {"found": False, "reason": f"unsupported pointer format {pointer_format}",
+                "pointer_format": pointer_format}
+
+    target_file_offset = segment["fileoff"] + address - segment["vmaddr"]
+    decoded = None
+    for start in starts:
+        chain_offset = start
+        for _ in range(page_size // 4 + 1):
+            file_offset = segment["fileoff"] + page_index * page_size + chain_offset
+            if file_offset + 8 > len(raw):
+                raise RuntimeError("chained pointer extends beyond file")
+            pointer = struct.unpack_from("<Q", raw, file_offset)[0]
+            if file_offset == target_file_offset:
+                if pointer_format in {2, 6}:
+                    bind = bool(pointer >> 63)
+                    auth = False
+                    ordinal = pointer & 0xFFFFFF
+                    next_count = (pointer >> 51) & 0xFFF
+                    pointer_addend = _signed((pointer >> 24) & 0xFF, 8)
+                else:
+                    auth = bool((pointer >> 63) & 1)
+                    bind = bool((pointer >> 62) & 1)
+                    ordinal_bits = 24 if pointer_format == 12 else 16
+                    ordinal = pointer & ((1 << ordinal_bits) - 1)
+                    next_count = (pointer >> 51) & 0x7FF
+                    pointer_addend = 0 if auth else _signed((pointer >> 32) & 0x7FFFF, 19)
+                decoded = {"found": True, "pointer_format": pointer_format,
+                           "pointer_format_name": formats[pointer_format],
+                           "bind": bind, "authenticated": auth,
+                           "import_ordinal": ordinal if bind else None,
+                           "pointer_raw": hex(pointer), "next": next_count,
+                           "pointer_addend": pointer_addend,
+                           "page_index": page_index, "page_offset": hex(page_offset)}
+                break
+            if next_count == 0:
+                break
+            chain_offset += next_count * 4
+        if decoded:
+            break
+    if decoded is None:
+        return {"found": False, "reason": "target address was not reached by any chain start",
+                "pointer_format": pointer_format, "pointer_format_name": formats[pointer_format],
+                "page_index": page_index, "page_offset": hex(page_offset)}
+    if not decoded["bind"]:
+        return {**decoded, "reason": "target is a rebase, not an import bind"}
+
+    ordinal = decoded["import_ordinal"]
+    if ordinal >= imports_count:
+        return {**decoded, "reason": f"import ordinal {ordinal} exceeds imports_count {imports_count}",
+                "imports_count": imports_count}
+    imports_base = dataoff + imports_offset
+    if imports_format == 1:
+        value = struct.unpack_from("<I", raw, imports_base + ordinal * 4)[0]
+        library_ordinal = _signed(value & 0xFF, 8)
+        weak_import = bool((value >> 8) & 1)
+        name_offset = value >> 9
+        import_addend = 0
+    elif imports_format == 2:
+        value, import_addend = struct.unpack_from("<Ii", raw, imports_base + ordinal * 8)
+        library_ordinal = _signed(value & 0xFF, 8)
+        weak_import = bool((value >> 8) & 1)
+        name_offset = value >> 9
+    elif imports_format == 3:
+        value, import_addend = struct.unpack_from("<Qq", raw, imports_base + ordinal * 16)
+        library_ordinal = _signed(value & 0xFFFF, 16)
+        weak_import = bool((value >> 16) & 1)
+        name_offset = value >> 32
+    else:
+        return {**decoded, "reason": f"unsupported chained import format {imports_format}"}
+
+    symbols = raw[dataoff + symbols_offset:end]
+    if symbols_format == 1:
+        symbols = zlib.decompress(symbols)
+    elif symbols_format != 0:
+        return {**decoded, "reason": f"unsupported symbols format {symbols_format}"}
+    name_end = symbols.find(b"\0", name_offset)
+    if name_offset >= len(symbols) or name_end < 0:
+        raise RuntimeError("chained import symbol name offset is invalid")
+    symbol = symbols[name_offset:name_end].decode("utf-8", "replace")
+    if library_ordinal == 0:
+        library = "SELF"
+    elif library_ordinal == -1:
+        library = "MAIN_EXECUTABLE"
+    elif library_ordinal == -2:
+        library = "FLAT_LOOKUP"
+    elif library_ordinal == -3:
+        library = "WEAK_LOOKUP"
+    elif 1 <= library_ordinal <= len(dylibs):
+        library = dylibs[library_ordinal - 1]
+    else:
+        library = f"UNKNOWN_ORDINAL_{library_ordinal}"
+    return {**decoded, "imports_count": imports_count, "imports_format": imports_format,
+            "library_ordinal": library_ordinal, "library": library,
+            "weak_import": weak_import, "symbol": symbol, "import_addend": import_addend}
+
+
 def select_bind_info_lines(lines, segment: str, segment_offset: str,
                            vm_address: str) -> tuple[list[str], list[str]]:
     """Return bind-table lines that identify the target segment offset or VM address."""
@@ -543,6 +734,12 @@ def main() -> int:
         print("\n[ChatGPT.framework ODC global-slot storage]")
         print("  " + json.dumps(slot_location, sort_keys=True))
         print_bind_info_for_slot(extracted["core"], objdump, slot_location)
+        try:
+            chained = inspect_chained_fixup(extracted["core"], 0xd3ba470)
+            print("\\n[dyld chained fixup] ODC GOT slot")
+            print("  " + json.dumps(chained, sort_keys=True))
+        except (RuntimeError, struct.error, zlib.error) as error:
+            print(f"\\n[dyld chained fixup] decode failed: {error}")
 
         # Expand full containing functions for Valdi globals; short summaries
         # were insufficient to establish whether these paths initialize slots.
