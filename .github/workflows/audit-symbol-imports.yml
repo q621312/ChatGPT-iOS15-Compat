@@ -8,6 +8,8 @@ on:
       - "scripts/audit_chained_imports.py"
       - "scripts/audit_bind_xrefs.py"
       - "scripts/audit_direct_callers.py"
+      - "scripts/join_xref_callers.py"
+      - "tests/**"
   workflow_dispatch:
 
 permissions:
