@@ -430,5 +430,38 @@ class ChainedRebaseTests(unittest.TestCase):
         self.assertIsNone(chained_rebase_target(0x1234, 9, 0x100000000))
 
 
+
+class MultiGlobalSlotReferenceTests(unittest.TestCase):
+    def test_multiple_selector_slots_are_scanned_in_one_stream(self) -> None:
+        from scripts.trace_release_startup import find_global_slot_references_many
+
+        lines = [
+            "  1000: adrp x8, 14857 ; 0xd607000",
+            "  1004: ldr x1, [x8, #0x4c8]",
+            "  1008: adrp x9, 14857 ; 0xd607000",
+            "  100c: ldr x1, [x9, #0x4d0]",
+            "  1010: adrp x10, 14857 ; 0xd607000",
+            "  1014: ldr x1, [x10, #0x4d8]",
+        ]
+        count, hits = find_global_slot_references_many(
+            lines, "d607000", ["0x4c8", "0x4d0", "0x4d8"]
+        )
+        self.assertEqual(count, 6)
+        self.assertEqual(hits["0x4c8"], [("0x1004", "ldr x1, [x8, #0x4c8]")])
+        self.assertEqual(hits["0x4d0"], [("0x100c", "ldr x1, [x9, #0x4d0]")])
+        self.assertEqual(hits["0x4d8"], [("0x1014", "ldr x1, [x10, #0x4d8]")])
+
+    def test_multiple_slot_scan_rejects_register_clobber(self) -> None:
+        from scripts.trace_release_startup import find_global_slot_references_many
+
+        lines = [
+            "  2000: adrp x8, 14857 ; 0xd607000",
+            "  2004: mov x8, x0",
+            "  2008: ldr x1, [x8, #0x4c8]",
+        ]
+        _, hits = find_global_slot_references_many(lines, "d607000", ["0x4c8"])
+        self.assertEqual(hits["0x4c8"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
