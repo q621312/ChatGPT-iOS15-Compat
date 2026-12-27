@@ -932,12 +932,14 @@ def main() -> int:
         except (RuntimeError, struct.error, zlib.error) as error:
             print(f"\\n[dyld chained fixup] decode failed: {error}")
 
-        # Run #45: the ODC helpers are dyld stubs. Resolve the GOT slots
-        # used by those stubs (0x428 and the adjacent 0x528..0x550 family)
-        # instead of treating the stub instructions as the implementation.
-        print("\\n[dyld chained fixups] ODC helper-stub GOT slots")
-        for slot_address in (0xd3ba428, 0xd3ba528, 0xd3ba530, 0xd3ba538,
-                             0xd3ba540, 0xd3ba548, 0xd3ba550, 0xd3ba558):
+        # Run #45/#49: these helper addresses are dyld stubs. Resolve the
+        # GOT slots used by each stub instead of treating stub instructions
+        # as implementations. 0x430 is the slot loaded by 0x9bf3288.
+        print("\\n[dyld chained fixups] Objective-C and adjacent helper-stub GOT slots")
+        for slot_address in (0xd3ba428, 0xd3ba430, 0xd3ba438, 0xd3ba440,
+                             0xd3ba448, 0xd3ba450, 0xd3ba458, 0xd3ba460,
+                             0xd3ba528, 0xd3ba530, 0xd3ba538, 0xd3ba540,
+                             0xd3ba548, 0xd3ba550, 0xd3ba558):
             try:
                 location = inspect_vm_address(extracted["core"], slot_address)
                 chained = inspect_chained_fixup(extracted["core"], slot_address)
