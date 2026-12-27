@@ -63,3 +63,52 @@ class ChainedImportTests(unittest.TestCase):
         self.assertEqual(_library_ordinal(0xFF, 8), -1)
         self.assertEqual(_library_ordinal(0xFF96, 16), 65430)
         self.assertEqual(_library_ordinal(0xFFFD, 16), -3)
+
+
+def make_bind_fixture() -> bytes:
+    dylib_name = b"/usr/lib/libSystem.B.dylib\0"
+    dylib_size = (24 + len(dylib_name) + 7) & ~7
+    dylib = struct.pack("<IIIIII", 0x0C, dylib_size, 24, 0, 0, 0)
+    dylib += dylib_name + b"\0" * (dylib_size - 24 - len(dylib_name))
+    segment_name = b"__DATA" + b"\0" * 10
+    segment = struct.pack(
+        "<II16sQQQQiiII", 0x19, 72, segment_name,
+        0x100000000, 0x1000, 0x1000, 0x1000, 3, 3, 0, 0
+    )
+    starts_in_segment = struct.pack("<IHHQIHH", 24, 0x1000, 6, 0, 0, 1, 0)
+    starts = struct.pack("<II", 1, 8) + starts_in_segment
+    imports = struct.pack("<I", 1)
+    symbols = b"_test_symbol\0"
+    payload = (
+        struct.pack("<7I", 0, 28, 60, 64, 1, 1, 0)
+        + starts + imports + symbols
+    )
+    fixups = struct.pack("<IIII", 0x80000034, 16, 0x2000, len(payload))
+    commands = segment + dylib + fixups
+    header = struct.pack(
+        "<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 3,
+        len(commands), 0, 0
+    )
+    raw = bytearray(header + commands)
+    raw.extend(b"\0" * (0x1000 - len(raw)))
+    raw.extend(struct.pack("<Q", 1 << 63))
+    raw.extend(b"\0" * (0x2000 - len(raw)))
+    raw.extend(payload)
+    return bytes(raw)
+
+
+class ChainedBindSiteTests(unittest.TestCase):
+    def test_bind_site_maps_to_import_symbol_and_vm_location(self):
+        from scripts.audit_chained_imports import decode_chained_bind_sites
+        raw = make_bind_fixture()
+        imports = parse_chained_imports(raw)["imports"]
+        result = decode_chained_bind_sites(raw, imports)
+        self.assertTrue(result["supported"])
+        self.assertEqual(result["walked_pointer_count"], 1)
+        self.assertEqual(result["bind_site_count"], 1)
+        site = result["bind_sites"][0]
+        self.assertEqual(site["symbol"], "_test_symbol")
+        self.assertEqual(site["library"], "/usr/lib/libSystem.B.dylib")
+        self.assertEqual(site["vm_address"], "0x100000000")
+        self.assertEqual(site["segment"], "__DATA")
+        self.assertEqual(result["invalid_import_ordinal_count"], 0)
