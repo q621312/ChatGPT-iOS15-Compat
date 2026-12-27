@@ -385,7 +385,6 @@ def inspect_vm_address(image: Path, address: int) -> dict:
                     "raw_u64": hex(struct.unpack_from("<Q", sample, 0)[0]) if len(sample) >= 8 else None,
                     "has_chained_fixups": chained_fixups,
                 }
-                break
         cursor += command_size
     if result is None:
         return {"vm_address": hex(address), "mapped": False, "has_chained_fixups": chained_fixups}
