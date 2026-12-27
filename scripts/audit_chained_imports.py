@@ -18,9 +18,12 @@ DYLIB_COMMANDS = {0x0C, 0x80000018, 0x8000001F, 0x80000023, 0x20}
 LC_DYLD_CHAINED_FIXUPS = 0x80000034
 
 
-def _signed(value: int, bits: int) -> int:
-    sign = 1 << (bits - 1)
-    return (value ^ sign) - sign
+def _library_ordinal(value: int, bits: int) -> int:
+    """Decode dyld's three reserved negative ordinals; keep other values unsigned."""
+    mask = (1 << bits) - 1
+    value &= mask
+    special = {mask: -1, mask - 1: -2, mask - 2: -3}
+    return special.get(value, value)
 
 
 def parse_chained_imports(raw: bytes) -> dict:
@@ -89,7 +92,7 @@ def parse_chained_imports(raw: bytes) -> dict:
         pos = imports_start + ordinal * record_size
         if imports_format == 1:
             value = struct.unpack_from("<I", raw, pos)[0]
-            library_ordinal = _signed(value & 0xFF, 8)
+            library_ordinal = _library_ordinal(value & 0xFF, 8)
             weak = bool((value >> 8) & 1)
             name_offset = value >> 9
             addend = 0
@@ -100,7 +103,7 @@ def parse_chained_imports(raw: bytes) -> dict:
             name_offset = value >> 9
         else:
             value, addend = struct.unpack_from("<Qq", raw, pos)
-            library_ordinal = _signed(value & 0xFFFF, 16)
+            library_ordinal = _library_ordinal(value & 0xFFFF, 16)
             weak = bool((value >> 16) & 1)
             name_offset = value >> 32
         if name_offset >= len(symbols):
