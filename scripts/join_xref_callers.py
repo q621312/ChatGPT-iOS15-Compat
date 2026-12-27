@@ -65,6 +65,13 @@ def main() -> int:
     result = join_xrefs_and_callers(xrefs, callers)
     args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({key: value for key, value in result.items() if key != "functions"}, indent=2))
+    print("Per-function API/caller correlation:")
+    for row in result["functions"]:
+        print(
+            f"  {row['library'] or '<unknown>'}: {row['function_address']} "
+            f"refs={row['reference_count']} callers={row['caller_count']} "
+            f"symbols={','.join(row['symbols'])}"
+        )
     return 0
 
 
