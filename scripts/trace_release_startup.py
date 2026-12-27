@@ -117,7 +117,7 @@ def print_disassembly_summary(image: Path, addresses: list[str],
     current = None
     summaries: dict[str, list[str]] = {}
     for line in output.splitlines():
-        header = re.match(r"## (0x[0-9a-fA-F]+)(?: \(size=(\d+)\))?", line)
+        header = re.match(r"## (0x[0-9a-fA-F]+)(?: \(function=(0x[0-9a-fA-F]+), size=(\d+)\))?(?: \(size=(\d+)\))?", line)
         if header:
             current = header.group(1)
             summaries[current] = []
