@@ -61,11 +61,12 @@ jobs:
             --library MarketplaceKit --library ActivityKit \
             --json "$RUNNER_TEMP/framework-xrefs.json"
           echo "===== Xref attribution coverage ====="
-          python - <<'PY'
+          RUNNER_TEMP="$RUNNER_TEMP" python - <<'PY'
           import json
+          import os
           from pathlib import Path
           for name in ("main", "framework"):
-              data = json.loads(Path(f"$RUNNER_TEMP/{name}-xrefs.json").read_text())
+              data = json.loads((Path(os.environ["RUNNER_TEMP"]) / f"{name}-xrefs.json").read_text())
               rows = data["hits"]
               assigned = sum(bool(row.get("function")) for row in rows)
               print(f"{name}: {len(rows)} code references; "
