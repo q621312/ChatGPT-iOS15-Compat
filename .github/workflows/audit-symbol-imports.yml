@@ -138,6 +138,38 @@ jobs:
           for row in data["targets"]:
               print(f"  {row['target']}: callers={','.join(row['callers']) or '<none>'}")
           PY
+          echo "===== iOS 15 AppIntents second-hop callers ====="
+          RUNNER_TEMP="$RUNNER_TEMP" python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          joined = json.loads((root / "main-xref-callers.json").read_text())
+          addresses = sorted({
+              address
+              for row in joined["functions"]
+              if "AppIntents.framework" in (row.get("library") or "")
+              for address in row.get("callers", [])
+          })
+          (root / "main-hop2-targets.json").write_text(
+              json.dumps({"targets": addresses}, indent=2) + "\\n"
+          )
+          print(f"Second-hop target functions: {len(addresses)}")
+          print("\\n".join(addresses))
+          PY
+          python scripts/audit_direct_callers.py "$RUNNER_TEMP/main-executable" --target-addresses-json "$RUNNER_TEMP/main-hop2-targets.json" --json "$RUNNER_TEMP/main-hop2-callers.json"
+          RUNNER_TEMP="$RUNNER_TEMP" python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          data = json.loads((root / "main-hop2-callers.json").read_text())
+          print(f"Second-hop functions: {data['target_function_count']}; "
+                f"with direct callers: {sum(row['caller_count'] > 0 for row in data['targets'])}; "
+                f"caller edges: {sum(row['caller_count'] for row in data['targets'])}")
+          for row in data["targets"]:
+              print(f"  {row['target']}: callers={','.join(row['callers']) or '<none>'}")
+          PY
       - name: Upload address-level audit evidence
         uses: actions/upload-artifact@v4
         with:
@@ -151,6 +183,8 @@ jobs:
             ${{ runner.temp }}/framework-xref-callers.json
             ${{ runner.temp }}/framework-hop2-targets.json
             ${{ runner.temp }}/framework-hop2-callers.json
+            ${{ runner.temp }}/main-hop2-targets.json
+            ${{ runner.temp }}/main-hop2-callers.json
           if-no-files-found: error
           retention-days: 14
       - name: Remove downloaded IPA
