@@ -70,3 +70,7 @@ The tests run in the repository's standard static-check workflow. A successful s
 ### Verified real-IPA target graph (Run 21)
 
 The pinned Release IPA was processed successfully by the target-specific graph workflow. The full per-binary iOS 15.0 and iOS 16.2 result, including the exact affected images and direct dependency counts, is recorded in [RELEASE_LOADER_GRAPH_RUN21.md](../analysis/reports/RELEASE_LOADER_GRAPH_RUN21.md). Workflow evidence: [Run 52125718745](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52125718745). This confirms the static inventory against the actual pinned IPA; it is not a launch test and does not establish that patching these dependencies alone is sufficient.
+
+### Verified symbol-level imports (Run 22)
+
+The main executable and ChatGPT.framework chained-fixup import tables were parsed from the pinned Release IPA. Per-library strong/weak import-record counts and representative symbol families are documented in [RELEASE_SYMBOL_IMPORTS_RUN22.md](../analysis/reports/RELEASE_SYMBOL_IMPORTS_RUN22.md). The focused analysis workflow succeeded: [Run 52127465150](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52127465150); parser tests passed: [Run 52127465113](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52127465113). These are import-table facts, not call-site or runtime startup proofs.
