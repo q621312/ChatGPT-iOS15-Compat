@@ -7,6 +7,7 @@ on:
       - ".github/workflows/audit-symbol-imports.yml"
       - "scripts/audit_chained_imports.py"
       - "scripts/audit_bind_xrefs.py"
+      - "scripts/audit_direct_callers.py"
   workflow_dispatch:
 
 permissions:
@@ -60,6 +61,27 @@ jobs:
             --library libswiftObservation.dylib --library FinanceKit \
             --library MarketplaceKit --library ActivityKit \
             --json "$RUNNER_TEMP/framework-xrefs.json"
+          echo "===== Main executable direct callers of xref-bearing functions ====="
+          python scripts/audit_direct_callers.py "$RUNNER_TEMP/main-executable" \
+            --targets-json "$RUNNER_TEMP/main-xrefs.json" \
+            --json "$RUNNER_TEMP/main-callers.json"
+          echo "===== ChatGPT.framework direct callers of xref-bearing functions ====="
+          python scripts/audit_direct_callers.py "$RUNNER_TEMP/chatgpt-framework" \
+            --targets-json "$RUNNER_TEMP/framework-xrefs.json" \
+            --json "$RUNNER_TEMP/framework-callers.json"
+          echo "===== Direct caller coverage summary ====="
+          RUNNER_TEMP="$RUNNER_TEMP" python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          for name in ("main", "framework"):
+              data = json.loads((Path(os.environ["RUNNER_TEMP"]) / f"{name}-callers.json").read_text())
+              rows = data["targets"]
+              referenced = sum(row["caller_count"] > 0 for row in rows)
+              print(f"{name}: {data['target_function_count']} xref-bearing functions; "
+                    f"{referenced} have at least one direct BL caller; "
+                    f"{sum(row['caller_count'] for row in rows)} caller edges")
+          PY
           echo "===== Xref attribution coverage ====="
           RUNNER_TEMP="$RUNNER_TEMP" python - <<'PY'
           import json
