@@ -54,15 +54,12 @@ def index_direct_callers(lines, function_starts, targets):
             continue
         branch_count += 1
         destination = int(branch.group(1), 16)
-        branch_count += 1
-        destination = int(branch.group(1), 16)
         if destination in callers:
             callers[destination].add(current_function)
     return {
         "instruction_count": instruction_count,
         "direct_bl_count": branch_count,
         "bl_mnemonic_count": bl_mnemonic_count,
-        "unattributed_bl_count": bl_mnemonic_count - branch_count,
         "unattributed_bl_count": bl_mnemonic_count - branch_count,
         "sample_instructions": sample_instructions,
         "targets": [
