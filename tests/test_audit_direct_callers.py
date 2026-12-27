@@ -35,3 +35,15 @@ def test_accepts_objdump_raw_bytes_and_tab_separated_assembly():
     assert result["instruction_count"] == 2
     assert result["direct_bl_count"] == 1
     assert result["targets"][0]["callers"] == ["0x100001000"]
+
+
+
+def test_accepts_space_separated_raw_instruction_bytes():
+    lines = [
+        "100001000: 94000040  bl 0x100001100",
+        "100001100: d65f03c0  ret",
+    ]
+    result = index_direct_callers(lines, [0x100001000, 0x100001100], [0x100001100])
+    assert result["instruction_count"] == 2
+    assert result["direct_bl_count"] == 1
+    assert result["targets"][0]["callers"] == ["0x100001000"]
