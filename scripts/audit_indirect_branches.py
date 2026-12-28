@@ -56,6 +56,34 @@ def classify_indirect_site(register, preceding_instructions):
         )
         if load:
             mnemonic, second_dest, base, offset = load.groups()
+            paired = second_dest.lower() if second_dest else None
+            loaded_registers = {register}
+            if paired:
+                loaded_registers.add(paired)
+            stores = []
+            load_index = preceding_instructions.index(row)
+            store_re = re.compile(
+                r"^(str|stp|stur)\\s+(x[0-9]+)(?:\\s*,\\s*(x[0-9]+))?\\s*,\\s*"
+                r"\\[\\s*(x[0-9]+)(?:\\s*,\\s*#?([^\\]]+))?\\s*\\]",
+                re.IGNORECASE,
+            )
+            for candidate in preceding_instructions[load_index + 1:]:
+                store = store_re.match(candidate["assembly"])
+                if not store:
+                    continue
+                store_mnemonic, source1, source2, dest_base, dest_offset = store.groups()
+                sources = [source1.lower()]
+                if source2:
+                    sources.append(source2.lower())
+                matched = [source for source in sources if source in loaded_registers]
+                if matched:
+                    stores.append({
+                        "instruction": candidate["address"],
+                        "mnemonic": store_mnemonic.lower(),
+                        "stored_registers": matched,
+                        "destination_base_register": dest_base.lower(),
+                        "destination_offset": (dest_offset or "0").strip(),
+                    })
             return {
                 "classification": "object_field_load",
                 "symbol": None,
@@ -63,7 +91,8 @@ def classify_indirect_site(register, preceding_instructions):
                 "load_mnemonic": mnemonic.lower(),
                 "base_register": base.lower(),
                 "field_offset": (offset or "0").strip(),
-                "paired_destination": second_dest.lower() if second_dest else None,
+                "paired_destination": paired,
+                "same_window_stores": stores,
             }
 
         # Stop at a possible redefinition; never attribute an older load
