@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from audit_initializer_targets import parse_sections
+from scripts.audit_initializer_targets import parse_sections
 
 
 def make_macho(section_name="__mod_init_func", section_type=9):
