@@ -92,6 +92,7 @@ def parse_dylib_load_commands(raw: bytes) -> list[dict]:
 def summarize_load_commands(records: list[dict]) -> dict:
     counts = Counter()
     commands = {}
+    install_names = {}
     for item in records:
         name = item["library"]
         if name not in TARGETS:
@@ -99,12 +100,14 @@ def summarize_load_commands(records: list[dict]) -> dict:
         strength = item["load_strength"]
         counts[(name, strength)] += 1
         commands.setdefault(name, []).append(item["command"])
+        install_names.setdefault(name, []).append(item["install_name"])
     return {
         name: {
             "strong_dylib_load_commands": counts[(name, "strong")],
             "weak_dylib_load_commands": counts[(name, "weak")],
             "deferred_dylib_load_commands": counts[(name, "deferred")],
             "load_command_types": sorted(commands.get(name, [])),
+            "install_names": sorted(install_names.get(name, [])),
         }
         for name in TARGETS
         if name in commands
