@@ -19,7 +19,7 @@ except ImportError:
     from audit_bind_xrefs import parse_function_starts
     from audit_direct_callers import ADDRESS_RE, RAW_WORDS_RE, extract_target_addresses
 
-INDIRECT_RE = re.compile(r"^(blr|br)\\s+(x[0-9]+|xzr)(?:\\s|$)", re.IGNORECASE)
+INDIRECT_RE = re.compile(r"^(blr|br)\s+(x[0-9]+|xzr)(?:\s|$)", re.IGNORECASE)
 
 
 def scan_indirect_branches(lines, function_starts, targets):
@@ -41,7 +41,7 @@ def scan_indirect_branches(lines, function_starts, targets):
         while index + 1 < len(starts) and starts[index + 1] <= address:
             index += 1
         current_function = starts[index] if index >= 0 else None
-        assembly = match.group(2).replace("\\t", " ").strip()
+        assembly = match.group(2).replace("\t", " ").strip()
         assembly = RAW_WORDS_RE.sub("", assembly).strip()
         branch = INDIRECT_RE.match(assembly)
         if not branch:
@@ -95,7 +95,7 @@ def main():
     )
     assert process.stdout is not None
     result = scan_indirect_branches(
-        (line.decode("utf-8", "replace").rstrip("\\r\\n") for line in process.stdout),
+        (line.decode("utf-8", "replace").rstrip("\r\n") for line in process.stdout),
         parse_function_starts(raw), targets
     )
     code = process.wait()
@@ -103,7 +103,7 @@ def main():
         raise SystemExit(f"llvm-objdump exited with status {code}")
     print(json.dumps(result, indent=2))
     if args.json:
-        args.json.write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+        args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return 0
 
 
