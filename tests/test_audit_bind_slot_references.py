@@ -41,3 +41,17 @@ def test_builds_metadata_for_all_symbol_bind_sites():
     slots = build_slot_metadata(report)
     assert sorted(slots) == [0x1000, 0x1008]
     assert slots[0x1008][0]["symbol"] == "$sObservable"
+
+
+def test_traces_loaded_bind_slot_to_indirect_branch():
+    slots = {0x30001000: [{"framework": "ActivityKit", "symbol": "$sActivity", "weak_import": False}]}
+    lines = [
+        "30000000: adrp x8, 0x30001000",
+        "30000004: ldr x9, [x8]",
+        "30000008: blr x9",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 1
+    assert result["indirect_call_count"] == 1
+    assert result["indirect_calls"][0]["branch_kind"] == "blr"
+    assert result["indirect_calls"][0]["bind_slot_vm_address"] == "0x30001000"
