@@ -55,3 +55,15 @@ def test_traces_loaded_bind_slot_to_indirect_branch():
     assert result["indirect_call_count"] == 1
     assert result["indirect_calls"][0]["branch_kind"] == "blr"
     assert result["indirect_calls"][0]["bind_slot_vm_address"] == "0x30001000"
+
+
+def test_split_assembly_preserves_tab_separated_mnemonic_and_operands():
+    from scripts.audit_bind_slot_references import split_assembly
+    assert split_assembly("adrp\tx8,\t0x30001000") == "adrp x8, 0x30001000"
+    slots = {0x30001000: [{"framework": "Observation", "symbol": "$sObservable", "weak_import": False}]}
+    lines = [
+        "30000000:\tadrp\tx8,\t0x30001000",
+        "30000004:\tldr\tx9,\t[x8]",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 1
