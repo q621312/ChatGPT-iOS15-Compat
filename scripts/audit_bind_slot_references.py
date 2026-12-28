@@ -91,6 +91,7 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
     registers: dict[str, int] = {}
     loaded_bindings: dict[str, int] = {}
     indirect_calls = []
+    direct_calls = []
     current_function = None
     instruction_count = 0
     mnemonic_counts: dict[str, int] = {}
