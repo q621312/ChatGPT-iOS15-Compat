@@ -36,7 +36,7 @@ def classify_indirect_site(register, preceding_instructions):
         assembly = row["assembly"]
         if "literal pool symbol address:" not in assembly:
             continue
-        if not re.search(r"\\bldr\\s+" + re.escape(register) + r"\\s*,", assembly):
+        if not re.search(r"\bldr\s+" + re.escape(register) + r"\s*,", assembly):
             continue
         symbol = assembly.split("literal pool symbol address:", 1)[1].strip()
         if symbol:
