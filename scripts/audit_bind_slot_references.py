@@ -57,7 +57,7 @@ def parse_function_starts(raw: bytes) -> list[int]:
         if command_size < 8 or cursor + command_size > command_end:
             raise ValueError("malformed Mach-O load command")
         if command == 0x19:  # LC_SEGMENT_64
-            segname = raw[cursor + 8:cursor + 24].split(b"\\0", 1)[0]
+            segname = raw[cursor + 8:cursor + 24].split(b"\0", 1)[0]
             if segname == b"__TEXT":
                 text_vmaddr = struct.unpack_from("<Q", raw, cursor + 24)[0]
         elif command == 0x26:  # LC_FUNCTION_STARTS
