@@ -102,3 +102,29 @@ def test_exports_complete_sorted_symbol_inventory_and_strength_overlap():
         "swift_mangled": 1,
         "c_or_other": 1,
     }
+
+
+def test_exports_symbol_to_exact_bind_site_addresses_and_file_offsets():
+    imports = [
+        {"library": "FinanceKit", "weak_import": False, "symbol": "$sFinanceStore"},
+        {"library": "FinanceKit", "weak_import": False, "symbol": "$sFinanceStore"},
+        {"library": "FinanceKit", "weak_import": True, "symbol": "$sOptional"},
+    ]
+    sites = [
+        {"library": "FinanceKit", "weak_import": False, "symbol": "$sFinanceStore",
+         "vm_address": "0x10001000", "file_offset": "0x1000", "segment": "__DATA"},
+        {"library": "FinanceKit", "weak_import": False, "symbol": "$sFinanceStore",
+         "vm_address": "0x10001008", "file_offset": "0x1008", "segment": "__DATA"},
+        {"library": "FinanceKit", "weak_import": True, "symbol": "$sOptional",
+         "vm_address": "0x10001010", "file_offset": "0x1010", "segment": "__DATA"},
+    ]
+    finance = summarize_records(imports, sites)["FinanceKit"]
+    strong = finance["symbol_bind_sites"]["$sFinanceStore"]
+    assert strong["weak_import"] is False
+    assert strong["bind_site_count"] == 2
+    assert strong["vm_addresses"] == ["0x10001000", "0x10001008"]
+    assert strong["file_offsets"] == ["0x1000", "0x1008"]
+    assert strong["segments"] == ["__DATA", "__DATA"]
+    weak = finance["symbol_bind_sites"]["$sOptional"]
+    assert weak["weak_import"] is True
+    assert weak["bind_site_count"] == 1
