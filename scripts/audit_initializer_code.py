@@ -146,7 +146,7 @@ def find_global_pointer_slot(site: dict) -> int | None:
                 return int(adrp.group(2), 16) + displacement
             assembly = prior_text.split("\t")[-1].strip()
             if assembly == prior_text:
-                assembly = re.sub(r"^(?:[0-9a-fA-F]{2}\\s+){4}", "", prior_text).strip()
+                assembly = re.sub(r"^(?:[0-9a-fA-F]{2}\s+){4}", "", prior_text).strip()
             instruction_match = re.match(r"([a-zA-Z0-9.]+)\s+(.*)", assembly)
             if instruction_match:
                 mnemonic, operands = instruction_match.groups()
