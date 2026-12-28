@@ -86,7 +86,7 @@ def parse_function_starts(raw: bytes) -> list[int]:
     return starts
 
 
-def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], function_starts=None) -> dict:
+def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], function_starts=None, direct_call_functions=None) -> dict:
     hits = []
     registers: dict[str, int] = {}
     loaded_bindings: dict[str, int] = {}
@@ -198,13 +198,14 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
                 target_function = hex(function_starts[target_index]) if target_index >= 0 else None
             else:
                 target_function = None
-            direct_calls.append({
-                "instruction_address": hex(address),
-                "instruction": assembly,
-                "caller_function": current_function,
-                "target_address": hex(target_address),
-                "target_function": target_function,
-            })
+            if direct_call_functions is None or current_function in direct_call_functions or target_function in direct_call_functions:
+                direct_calls.append({
+                    "instruction_address": hex(address),
+                    "instruction": assembly,
+                    "caller_function": current_function,
+                    "target_address": hex(target_address),
+                    "target_function": target_function,
+                })
             # A direct function call has the same AAPCS64 caller-saved
             # clobbers; stale register values must not create false BLR hits.
             for reg in [*(f"x{i}" for i in range(19)), "x30"]:
