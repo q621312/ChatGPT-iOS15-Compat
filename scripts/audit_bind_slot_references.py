@@ -64,9 +64,7 @@ def parse_function_starts(raw: bytes) -> list[int]:
             dataoff, datasize = struct.unpack_from("<II", raw, cursor + 8)
             function_data = raw[dataoff:dataoff + datasize]
         cursor += command_size
-    if text_vmaddr is None or function_data is None:
-        return []
-    starts, offset, address = [], 0, text_vmaddr
+    if text_vmaddr is None or function_data is None:\n        return []\n    if dataoff + datasize > len(raw):\n        raise ValueError("LC_FUNCTION_STARTS data extends beyond Mach-O image")\n    starts, offset, address = [], 0, text_vmaddr
     while offset < len(function_data):
         value = 0
         shift = 0
