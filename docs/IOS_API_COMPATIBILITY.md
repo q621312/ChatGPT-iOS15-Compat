@@ -141,3 +141,8 @@ Run [52256284139](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/5
 ### Initializer indirect-call classification (2026-12-28)
 
 The first-hop expansion disassembled 16/16 local direct callees (1 core, 15 platform; 513 instructions total). The core initializer's lone BLR resolves through chained fixups to `___chkstk_darwin` in `/usr/lib/libSystem.B.dylib`, consistent with stack probing. The 26 platform initializer BLRs show several C++ virtual-dispatch and reference-counted destruction patterns; class identities remain partly unresolved. See [indirect-call classification report](../analysis/reports/RELEASE_INITIALIZER_INDIRECT_CALL_CLASSIFICATION_RUN52257211880.md). This narrows initializer risk but does not remove strong missing-framework load dependencies or replace device validation.
+
+
+### Indirect-call global-slot fixup validation (2026-12-28)
+
+The conservative last-register-definition resolver passed synthetic tests and the full IPA audit in [Run 52258178886](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52258178886). It resolves the core initializer's `BLR x16` at `0x9ad0ac0` through slot `0xd3ba6d8` to `___chkstk_darwin` in `/usr/lib/libSystem.B.dylib`; it rejects a false global-slot match in platform function `0x6c084`. See [global-slot fixup report](../analysis/reports/RELEASE_INDIRECT_GLOBAL_SLOT_FIXUP_RUN52258178886.md).
