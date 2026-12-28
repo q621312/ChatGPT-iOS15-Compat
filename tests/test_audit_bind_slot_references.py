@@ -149,17 +149,17 @@ def test_maps_direct_bl_call_to_target_function_and_caller():
 
     result = parse_instruction_references(
         [
-            "1000: bl 0x2008",
-            "2000: nop",
+            "100000: bl 0x200008",
+            "200000: nop",
         ],
         {},
-        [0x1000, 0x2000],
+        [0x100000, 0x200000],
     )
     assert result["direct_call_count"] == 1
     assert result["direct_calls"][0] == {
-        "instruction_address": "0x1000",
-        "instruction": "bl 0x2008",
-        "caller_function": "0x1000",
-        "target_address": "0x2008",
-        "target_function": "0x2000",
+        "instruction_address": "0x100000",
+        "instruction": "bl 0x200008",
+        "caller_function": "0x100000",
+        "target_address": "0x200008",
+        "target_function": "0x200000",
     }
