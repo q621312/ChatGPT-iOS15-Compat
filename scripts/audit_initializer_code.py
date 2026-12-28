@@ -15,7 +15,10 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from audit_initializer_targets import TARGETS, write_json_report
+try:
+    from .audit_initializer_targets import TARGETS, write_json_report
+except ImportError:  # direct script execution
+    from audit_initializer_targets import TARGETS, write_json_report
 
 ROOT = Path(__file__).resolve().parents[1]
 DISASSEMBLER = ROOT / "scripts" / "disassemble_macho_functions.py"
