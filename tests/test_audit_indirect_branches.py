@@ -97,6 +97,32 @@ def test_classifies_pair_load_through_non_clobbering_store():
     assert site["paired_destination"] == "x20"
 
 
+def test_tracks_object_field_store_beyond_eight_instruction_context():
+    lines = [
+        "b000: ldp x8, x20, [x22, #0x60]",
+        "b004: mov x0, x1",
+        "b008: mov x2, x3",
+        "b00c: mov x4, x5",
+        "b010: mov x6, x7",
+        "b014: mov x9, x10",
+        "b018: mov x11, x12",
+        "b01c: mov x13, x14",
+        "b020: mov x15, x16",
+        "b024: stp x8, x20, [x22, #0x198]",
+        "b028: blr x8",
+    ]
+    result = scan_indirect_branches(lines, [0xb000], [0xb000])
+    site = result["targets"][0]["sites"][0]
+    assert site["classification"] == "object_field_load"
+    assert site["function_scope_stores"] == [{
+        "instruction": "0xb024",
+        "mnemonic": "stp",
+        "stored_registers": ["x8", "x20"],
+        "destination_base_register": "x22",
+        "destination_offset": "0x198",
+    }]
+
+
 def test_tracks_loaded_function_pointer_when_copied_to_another_object_field():
     lines = [
         "a000: ldp x8, x20, [x22, #0x60]",
@@ -106,7 +132,7 @@ def test_tracks_loaded_function_pointer_when_copied_to_another_object_field():
     result = scan_indirect_branches(lines, [0xa000], [0xa000])
     site = result["targets"][0]["sites"][0]
     assert site["classification"] == "object_field_load"
-    assert site["same_window_stores"] == [{
+    assert site["function_scope_stores"] == [{
         "instruction": "0xa004",
         "mnemonic": "stp",
         "stored_registers": ["x8", "x20"],
