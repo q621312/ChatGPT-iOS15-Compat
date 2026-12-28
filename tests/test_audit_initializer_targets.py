@@ -1,7 +1,11 @@
+import json
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 
-from scripts.audit_initializer_targets import parse_sections
+
+from scripts.audit_initializer_targets import parse_sections, write_json_report
 
 
 def make_macho(section_name="__mod_init_func", section_type=9):
@@ -20,6 +24,17 @@ def make_macho(section_name="__mod_init_func", section_type=9):
 
 
 class InitializerSectionTests(unittest.TestCase):
+    def test_json_report_is_parseable_and_ends_with_real_newline(self):
+        report = {"images": [{"image": "main"}]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            write_json_report(report, path)
+            content = path.read_text(encoding="utf-8")
+            self.assertTrue(content.endswith("\n"))
+            self.assertFalse(content.endswith("\\n"))
+            self.assertEqual(json.loads(content), report)
+
+
     def test_extracts_initializer_section_and_image_base(self):
         sections, base = parse_sections(make_macho())
         self.assertEqual(base, 0x1000)
