@@ -131,3 +131,8 @@ Run [52253009633](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/5
 ### Initializer function call-edge disassembly (2026-12-28)
 
 Run [52255095421](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52255095421) successfully disassembled all 33/33 resolved initializer functions: ChatGPT.framework has 14 direct BL calls and 1 indirect branch; OpenAIXPlat.framework has 81 direct BL calls and 26 indirect branches. Total: 95 direct call sites and 27 indirect branch sites. These are call edges, not API attribution or runtime reachability proof. A subsequent pass adds Mach-O symbol/section mapping; see [call-edge report](../analysis/reports/RELEASE_INITIALIZER_CALL_EDGES_RUN52255095421.md).
+
+
+### Initializer direct-call symbol resolution (2026-12-28)
+
+Run [52256284139](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52256284139) mapped direct branch targets through Mach-O section, symbol, and indirect-symbol tables. Corrected counts: 103 BL instructions (95 unique per-function direct-target edges), 27 BLR instructions, 0 BR instructions across 33 initializer functions. The mapped imported stub targets are runtime/libc/pthread/unwind/C++ symbols; none of the mapped direct imports names AppIntents, ActivityKit, FinanceKit, MarketplaceKit, or libswiftObservation. This is negative evidence only for direct initializer imports; it does not clear strong dylib load commands or indirect calls. One Objective-C stub and 26 local platform targets remain for follow-up. See [symbol-resolution report](../analysis/reports/RELEASE_INITIALIZER_SYMBOL_RESOLUTION_RUN52256284139.md).
