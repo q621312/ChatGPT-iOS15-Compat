@@ -115,7 +115,8 @@ def find_raw_references(binary: bytes, targets: list[int]):
     return {
         "target_count": len(set(targets)),
         "raw_reference_count": len(rows),
-        "scan_semantics": "aligned_raw_little_endian_absolute_values",\n        "macho_file_mapping_supported": macho_ranges["supported"],\n        "macho_file_mapping_reason": macho_ranges["reason"],
+        "scan_semantics": "aligned_raw_little_endian_absolute_values",
+        "macho_file_mapping_supported": macho_ranges["supported"],\n        "macho_file_mapping_reason": macho_ranges["reason"],
         "limitations": [
             "does_not_decode_chained_fixups",
             "does_not_decode_pointer_authentication",
