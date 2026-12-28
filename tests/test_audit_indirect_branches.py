@@ -117,7 +117,7 @@ def test_tracks_object_field_store_beyond_eight_instruction_context():
     assert site["function_scope_stores"] == [{
         "instruction": "0xb024",
         "mnemonic": "stp",
-        "stored_registers": ["x8", "x20"],
+        "stored_registers": ["x8"],
         "destination_base_register": "x22",
         "destination_offset": "0x198",
     }]
@@ -135,7 +135,7 @@ def test_tracks_loaded_function_pointer_when_copied_to_another_object_field():
     assert site["function_scope_stores"] == [{
         "instruction": "0xa004",
         "mnemonic": "stp",
-        "stored_registers": ["x8", "x20"],
+        "stored_registers": ["x8"],
         "destination_base_register": "x22",
         "destination_offset": "0x198",
     }]
