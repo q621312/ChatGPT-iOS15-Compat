@@ -14,7 +14,10 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-try:\n    from .trace_release_startup import inspect_chained_fixup\nexcept ImportError:  # direct script execution\n    from trace_release_startup import inspect_chained_fixup
+try:
+    from .trace_release_startup import inspect_chained_fixup
+except ImportError:  # direct script execution
+    from trace_release_startup import inspect_chained_fixup
 
 TARGETS = {
     "main": "Payload/ChatGPT.app/ChatGPT",
