@@ -89,3 +89,23 @@ The raw-address scan's sole 32-bit candidate for the selected framework hop-2 ta
 The scanner has since gained section-based candidate labels and regression tests: unwind metadata, executable text (requires disassembly validation), non-executable sections (unproven pointer), and unmapped candidates. The labels describe file location only; they do not establish pointer semantics. The code and tests are committed; the full-IPA rerun and CI result for this classification enhancement are pending.
 
 This finding does not change the established strong-link risk matrix. For iOS 16.2, the confirmed strong missing dependencies remain FinanceKit, MarketplaceKit, and libswiftObservation; for iOS 15, AppIntents and ActivityKit are additional strong-link risks. The next compatibility milestone is not another raw-byte scan: it is a reproducible load-time experiment or a minimal native compatibility prototype that can isolate one missing strong dependency without weakening unrelated functionality.
+
+
+## Verified strong vs weak dylib load semantics (2026-12-28, Run CC892639)
+
+A focused workflow parsed the pinned IPA's actual Mach-O load commands separately from chained per-symbol weak-import flags. This distinction matters: a weak symbol import does not make the containing dylib load weak.
+
+The verified result is that every targeted missing-system dependency uses \`LC_LOAD_DYLIB\` (strong) in each primary image where it appears. There are zero \`LC_LOAD_WEAK_DYLIB\` or \`LC_LAZY_LOAD_DYLIB\` commands for these dependencies. The run parsed all three images with zero unsupported chained pointer formats and zero invalid import ordinals.
+
+- Main executable: strong dylib loads for AppIntents, ActivityKit, and libswiftObservation. AppIntents has 312 strong and 45 weak import records (315/45 bind sites); ActivityKit 3/0 (3/0); Observation 8/0 (9/0).
+- ChatGPT.framework: strong dylib loads for all five targets. AppIntents 7/0 (7/0); ActivityKit 67/1 (95/1); FinanceKit 14/9 (14/9); MarketplaceKit 8/0 (8/0); Observation 9/0 (207/0).
+- OpenAIXPlat.framework: strong dylib load for libswiftObservation; 8 strong and 0 weak import records/bind sites.
+
+This confirms a direct dyld loader risk rather than only a possible feature-call risk: on iOS 16.2 the main executable itself has a strong load dependency on libswiftObservation; on iOS 15 it additionally has strong load dependencies on AppIntents and ActivityKit. ChatGPT.framework adds strong load dependencies on FinanceKit and MarketplaceKit for iOS 16.2 and on all five targets for iOS 15. Exact framework load timing still requires startup tracing.
+
+Evidence:
+- [Focused real-IPA workflow Run 52248701712](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52248701712)
+- Artifact ID \`18030113077\`, SHA-256 \`2106f0eae05184da02a7d74f90a58d4f6008a3c77c6e80027138bf7164744141\`
+- Detailed measured tables and limitations: [RELEASE_DYLIB_LOAD_STRENGTH_RUN_CC892639.md](../analysis/reports/RELEASE_DYLIB_LOAD_STRENGTH_RUN_CC892639.md)
+
+This is still static loader evidence, not an iOS 15/16 device launch test or a compatibility patch. Do not change only the dylib load command and assume safety: every affected bind site and code path must be made availability-safe or supplied with a valid compatible implementation.
