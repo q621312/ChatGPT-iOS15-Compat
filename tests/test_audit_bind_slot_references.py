@@ -93,3 +93,25 @@ def test_does_not_carry_loaded_bind_pointer_across_indirect_call_return():
     result = parse_instruction_references(lines, slots)
     assert result["reference_count"] == 1
     assert result["indirect_call_count"] == 0
+
+
+def test_adrp_uses_llvm_resolved_absolute_page_annotation():
+    slots = {0x60001018: [{"framework": "Observation", "symbol": "$sObservable", "weak_import": False}]}
+    lines = [
+        "60000000: adrp x8, 24577 ; 0x60001000",
+        "60000004: add x8, x8, #0x18",
+        "60000008: ldr x9, [x8]",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 1
+    assert result["hits"][0]["bind_slot_vm_address"] == "0x60001018"
+
+
+def test_adrp_accepts_negative_page_delta_with_resolved_annotation():
+    slots = {0x70000000: [{"framework": "MarketplaceKit", "symbol": "$sDistributor", "weak_import": False}]}
+    lines = [
+        "70000000: adrp x8, -256 ; 0x70000000",
+        "70000004: ldr x9, [x8]",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 1
