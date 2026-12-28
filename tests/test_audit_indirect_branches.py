@@ -40,3 +40,16 @@ def test_handles_raw_bytes_and_function_boundaries():
     result = scan_indirect_branches(lines, [0x1000, 0x2000], [0x1000])
     assert result["targets"][0]["blr_count"] == 1
     assert result["targets"][0]["br_count"] == 0
+
+def test_counts_pointer_authenticated_indirect_branches():
+    lines = [
+        "3000: blraa x16, x17",
+        "3004: braaz x16",
+    ]
+    result = scan_indirect_branches(lines, [0x3000], [0x3000])
+    row = result["targets"][0]
+    assert result["blr_count"] == 1
+    assert result["br_count"] == 1
+    assert result["indirect_branch_count"] == 2
+    assert row["mnemonic_counts"]["blraa"] == 1
+    assert row["mnemonic_counts"]["braaz"] == 1
