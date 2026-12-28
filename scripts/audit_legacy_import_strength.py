@@ -152,6 +152,27 @@ def summarize_records(import_records: list[dict], bind_sites: list[dict]) -> dic
             "unique_weak_symbols": len(weak_symbols),
             "sample_strong_symbols": strong_symbols[:12],
             "sample_weak_symbols": weak_symbols[:12],
+            # Full deterministic inventory is needed before designing weak-import
+            # rewrites or compatibility shims; samples alone are insufficient.
+            "strong_symbols": strong_symbols,
+            "weak_symbols": weak_symbols,
+            "symbols_present_as_both_strong_and_weak": sorted(
+                set(strong_symbols).intersection(weak_symbols)
+            ),
+            "symbol_families": {
+                "objc_runtime_or_selector": sum(
+                    1 for symbol in set(strong_symbols)
+                    if symbol.startswith(("_OBJC_", "_objc_"))
+                ),
+                "swift_mangled": sum(
+                    1 for symbol in set(strong_symbols)
+                    if symbol.startswith(("$s", "_$s", "$S", "_$S"))
+                ),
+                "c_or_other": sum(
+                    1 for symbol in set(strong_symbols)
+                    if not symbol.startswith(("_OBJC_", "_objc_", "$s", "_$s", "$S", "_$S"))
+                ),
+            },
             "interpretation": (
                 "strong imports require resolution; weak imports may resolve absent, "
                 "but every call path still needs availability-safe handling"
