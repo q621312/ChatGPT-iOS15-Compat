@@ -21,15 +21,15 @@ class InitializerDisassemblyTests(unittest.TestCase):
         self.assertEqual(row["blr_count"], 1)
         self.assertEqual(row["br_count"], 1)
         self.assertEqual(row["direct_call_targets"], ["0x2000"])
-        self.assertEqual(row["indirect_branch_sites"], [
-            {"instruction_address": "0x0000000000001004", "mnemonic": "blr", "operand": "x8"},
-            {"instruction_address": "0x0000000000001008", "mnemonic": "br", "operand": "x9", "context_before": [
-                {"address": "0x0000000000001000", "text": "00 00 00 94 bl 0x2000"},
-                {"address": "0x0000000000001004", "text": "00 00 3f d6 blr x8"},
-            ], "context_after": [
-                {"address": "0x000000000000100c", "text": "c0 03 5f d6 ret"}
-            ]},
+        sites = row["indirect_branch_sites"]
+        self.assertEqual([(x["instruction_address"], x["mnemonic"], x["operand"]) for x in sites], [
+            ("0x0000000000001004", "blr", "x8"),
+            ("0x0000000000001008", "br", "x9"),
         ])
+        self.assertEqual(sites[0]["context_before"][-1]["address"], "0x0000000000001000")
+        self.assertEqual(sites[0]["context_after"][0]["address"], "0x0000000000001008")
+        self.assertEqual(sites[1]["context_before"][-1]["address"], "0x0000000000001004")
+        self.assertEqual(sites[1]["context_after"][0]["address"], "0x000000000000100c")
 
     def test_accepts_short_arm64_vm_addresses(self):
         output = """## 0x14000 (function=0x14000, size=8)\n14000: 00 00 00 94 bl 0x49af0\n14004: c0 03 5f d6 ret\n"""
