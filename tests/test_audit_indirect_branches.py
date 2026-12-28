@@ -97,6 +97,24 @@ def test_classifies_pair_load_through_non_clobbering_store():
     assert site["paired_destination"] == "x20"
 
 
+def test_tracks_loaded_function_pointer_when_copied_to_another_object_field():
+    lines = [
+        "a000: ldp x8, x20, [x22, #0x60]",
+        "a004: stp x8, x20, [x22, #0x198]",
+        "a008: blr x8",
+    ]
+    result = scan_indirect_branches(lines, [0xa000], [0xa000])
+    site = result["targets"][0]["sites"][0]
+    assert site["classification"] == "object_field_load"
+    assert site["same_window_stores"] == [{
+        "instruction": "0xa004",
+        "mnemonic": "stp",
+        "stored_registers": ["x8", "x20"],
+        "destination_base_register": "x22",
+        "destination_offset": "0x198",
+    }]
+
+
 def test_does_not_trace_past_register_redefinition():
     lines = [
         "9000: ldr x8, [x22, #0x60]",
