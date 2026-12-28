@@ -136,3 +136,8 @@ Run [52255095421](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/5
 ### Initializer direct-call symbol resolution (2026-12-28)
 
 Run [52256284139](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52256284139) mapped direct branch targets through Mach-O section, symbol, and indirect-symbol tables. Corrected counts: 103 BL instructions (95 unique per-function direct-target edges), 27 BLR instructions, 0 BR instructions across 33 initializer functions. The mapped imported stub targets are runtime/libc/pthread/unwind/C++ symbols; none of the mapped direct imports names AppIntents, ActivityKit, FinanceKit, MarketplaceKit, or libswiftObservation. This is negative evidence only for direct initializer imports; it does not clear strong dylib load commands or indirect calls. One Objective-C stub and 26 local platform targets remain for follow-up. See [symbol-resolution report](../analysis/reports/RELEASE_INITIALIZER_SYMBOL_RESOLUTION_RUN52256284139.md).
+
+
+### Initializer indirect-call classification (2026-12-28)
+
+The first-hop expansion disassembled 16/16 local direct callees (1 core, 15 platform; 513 instructions total). The core initializer's lone BLR resolves through chained fixups to `___chkstk_darwin` in `/usr/lib/libSystem.B.dylib`, consistent with stack probing. The 26 platform initializer BLRs show several C++ virtual-dispatch and reference-counted destruction patterns; class identities remain partly unresolved. See [indirect-call classification report](../analysis/reports/RELEASE_INITIALIZER_INDIRECT_CALL_CLASSIFICATION_RUN52257211880.md). This narrows initializer risk but does not remove strong missing-framework load dependencies or replace device validation.
