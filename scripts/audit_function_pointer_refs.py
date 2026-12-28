@@ -71,6 +71,7 @@ def map_file_offset(file_offset: int, ranges: list[dict]):
 
 
 def find_raw_references(binary: bytes, targets: list[int]):
+    macho_ranges = parse_macho_file_ranges(binary)
     rows = []
     seen = set()
     wide_spans = []
@@ -109,6 +110,7 @@ def find_raw_references(binary: bytes, targets: list[int]):
                     "file_offset": hex(offset),
                     "alignment": width,
                     "raw_bytes": needle.hex(),
+                    "file_mappings": map_file_offset(offset, macho_ranges["ranges"]) if macho_ranges["supported"] else [],
                 })
     rows.sort(key=lambda row: (int(row["target_address"], 16),
                                int(row["file_offset"], 16), row["pointer_width"]))
@@ -122,7 +124,7 @@ def find_raw_references(binary: bytes, targets: list[int]):
             "does_not_decode_chained_fixups",
             "does_not_decode_pointer_authentication",
             "does_not_decode_relative_or_compressed_pointers",
-            "does_not_map_file_offsets_to_vm_addresses",
+            "maps_file_offsets_only_for_supported_thin_little_endian_macho64",
             "a_hit_is_only_a_raw_byte_candidate_not_a_proven_reference",
         ],
         "references": rows,
