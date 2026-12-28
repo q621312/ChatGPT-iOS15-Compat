@@ -46,7 +46,7 @@ def parse_sections(data: bytes) -> tuple[list[dict], int]:
         if command_size < 8 or cursor + command_size > len(data):
             raise ValueError("malformed load command")
         if command == LC_SEGMENT_64 and command_size >= 72:
-            segname = data[cursor + 8:cursor + 24].split(b"\\0", 1)[0].decode("ascii", "replace")
+            segname = data[cursor + 8:cursor + 24].split(b"\0", 1)[0].decode("ascii", "replace")
             vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", data, cursor + 24)
             if vmsize:
                 image_base = vmaddr if image_base is None else min(image_base, vmaddr)
@@ -55,8 +55,8 @@ def parse_sections(data: bytes) -> tuple[list[dict], int]:
             for _ in range(nsects):
                 if sec_cursor + 80 > cursor + command_size:
                     raise ValueError("truncated section table")
-                sectname = data[sec_cursor:sec_cursor + 16].split(b"\\0", 1)[0].decode("ascii", "replace")
-                sec_segname = data[sec_cursor + 16:sec_cursor + 32].split(b"\\0", 1)[0].decode("ascii", "replace")
+                sectname = data[sec_cursor:sec_cursor + 16].split(b"\0", 1)[0].decode("ascii", "replace")
+                sec_segname = data[sec_cursor + 16:sec_cursor + 32].split(b"\0", 1)[0].decode("ascii", "replace")
                 addr, size, offset = struct.unpack_from("<QQI", data, sec_cursor + 32)
                 flags = struct.unpack_from("<I", data, sec_cursor + 64)[0]
                 sections.append({
