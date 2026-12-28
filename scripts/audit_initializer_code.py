@@ -270,11 +270,24 @@ def main() -> int:
                 image = Path(temp) / label
                 image.write_bytes(archive.read(member))
                 records = audit_image(label, image, targets_by_image.get(label, []), args.objdump)
+                local_targets = sorted({
+                    edge["address"]
+                    for record in records
+                    for edge in record.get("direct_call_edges", [])
+                    if edge.get("section") == "__TEXT,__text"
+                }, key=lambda value: int(value, 0))
+                local_records = (
+                    audit_image(label + "_local_callees", image, local_targets, args.objdump)
+                    if local_targets else []
+                )
                 report["images"].append({
                     "image": label,
                     "requested_target_count": len(targets_by_image.get(label, [])),
                     "function_or_window_count": sum(r["resolution"] != "unresolved" for r in records),
                     "initializer_targets": records,
+                    "local_callee_target_count": len(local_targets),
+                    "local_callee_function_count": sum(r["resolution"] != "unresolved" for r in local_records),
+                    "local_callees": local_records,
                 })
 
     for item in report["images"]:
@@ -282,7 +295,10 @@ def main() -> int:
         total = item["requested_target_count"]
         direct = sum(len(row["direct_call_targets"]) for row in item["initializer_targets"])
         indirect = sum(row["blr_count"] + row["br_count"] for row in item["initializer_targets"])
-        print(f'[{item["image"]}] targets={total} disassembled={resolved} direct_calls={direct} indirect_branches={indirect}')
+        local_count = item.get("local_callee_target_count", 0)
+        local_bl = sum(row["bl_count"] for row in item.get("local_callees", []))
+        local_indirect = sum(row["blr_count"] + row["br_count"] for row in item.get("local_callees", []))
+        print(f'[{item["image"]}] targets={total} disassembled={resolved} direct_edges={direct} indirect_branches={indirect} local_callees={local_count} local_BL={local_bl} local_indirect={local_indirect}')
     write_json_report(report, args.json)
     return 0
 
