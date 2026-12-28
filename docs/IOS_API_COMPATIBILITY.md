@@ -121,3 +121,8 @@ The full startup trace counted 7 static initializer entries and 5 non-lazy Objec
 A targeted disassembly of ChatGPT.framework's `ODCConversionService +load` at `0x9aeb640` showed an indirect call through GOT slot `0xd3ba470`. The chained fixup resolves that slot to `_objc_release` from `/usr/lib/libobjc.A.dylib`, clearing this particular call as a false lead for missing-framework API use. The full findings and limitations are in [RELEASE_STARTUP_INITIALIZERS_RUN52250240264.md](../analysis/reports/RELEASE_STARTUP_INITIALIZERS_RUN52250240264.md).
 
 The same successful run found 12 affected iOS binaries for the iOS 15 target and 9 for iOS 16.2, including app extensions. Extension executables are separate launch entry points and should be included in full-package compatibility, without assuming all are loaded during the main app launch.
+
+
+### Static initializer target resolution (2026-12-28)
+
+Run [52253009633](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52253009633) resolved all 33 compact `__init_offsets` entries into executable `__TEXT,__text`: 7 in `ChatGPT.framework`, 26 in `OpenAIXPlat.framework`, and none in the main executable. This establishes target mapping, not runtime execution or missing-API reachability. The JSON export's literal-`\\n` defect was corrected in the initializer audit writer and covered by a strict JSON parse regression test; a fresh workflow run is required to validate the corrected artifact. See [initializer target resolution report](../analysis/reports/RELEASE_INITIALIZER_TARGET_RESOLUTION_RUN52253009633.md).
