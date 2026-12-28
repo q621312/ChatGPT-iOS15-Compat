@@ -53,3 +53,19 @@ def test_counts_pointer_authenticated_indirect_branches():
     assert result["indirect_branch_count"] == 2
     assert row["mnemonic_counts"]["blraa"] == 1
     assert row["mnemonic_counts"]["braaz"] == 1
+
+
+def test_preserves_register_definition_window_before_indirect_call():
+    lines = [
+        "4000: adrp x16, 0x9000",
+        "4004: ldr x16, [x16, #0x120]",
+        "4008: blr x16",
+        "5000: blr x9",
+    ]
+    result = scan_indirect_branches(lines, [0x4000, 0x5000], [0x4000, 0x5000])
+    first, second = result["targets"]
+    assert first["sites"][0]["preceding_instructions"] == [
+        {"address": "0x4000", "assembly": "adrp x16, 0x9000"},
+        {"address": "0x4004", "assembly": "ldr x16, [x16, #0x120]"},
+    ]
+    assert second["sites"][0]["preceding_instructions"] == []
