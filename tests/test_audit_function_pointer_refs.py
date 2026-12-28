@@ -1,4 +1,4 @@
-from scripts.audit_function_pointer_refs import find_raw_references, parse_macho_file_ranges, map_file_offset
+from scripts.audit_function_pointer_refs import find_raw_references, parse_macho_file_ranges, map_file_offset, classify_raw_candidate
 
 
 def test_finds_aligned_64_and_32_bit_raw_references():
@@ -62,3 +62,18 @@ def test_non_macho_input_reports_mapping_unsupported():
     parsed = parse_macho_file_ranges(b"not a macho")
     assert parsed["supported"] is False
     assert parsed["reason"] == "not_thin_little_endian_macho64"
+
+
+def test_classifies_unwind_info_as_metadata_not_pointer_evidence():
+    mappings = [{"kind": "section", "name": "__TEXT,__unwind_info"}]
+    assert classify_raw_candidate(mappings) == "unwind_metadata_candidate_not_function_pointer_evidence"
+
+
+def test_classifies_text_raw_match_as_needing_instruction_validation():
+    mappings = [{"kind": "section", "name": "__TEXT,__text"}]
+    assert classify_raw_candidate(mappings) == "executable_section_raw_match_requires_instruction_validation"
+
+
+def test_classifies_data_section_as_unproven_pointer():
+    mappings = [{"kind": "section", "name": "__DATA_CONST,__const"}]
+    assert classify_raw_candidate(mappings) == "non_executable_section_raw_match_unproven_pointer"
