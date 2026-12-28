@@ -15,7 +15,7 @@ def parse_macho_file_ranges(binary: bytes):
     """Return file-backed segment/section ranges for a thin 64-bit Mach-O."""
     import struct
 
-    if len(binary) < 32 or binary[:4] != b"\\xcf\\xfa\\xed\\xfe":
+    if len(binary) < 32 or binary[:4] != b"\xcf\xfa\xed\xfe":
         return {"supported": False, "reason": "not_thin_little_endian_macho64", "ranges": []}
     ncmds = struct.unpack_from("<I", binary, 16)[0]
     offset = 32
@@ -27,7 +27,7 @@ def parse_macho_file_ranges(binary: bytes):
         if cmdsize < 8 or offset + cmdsize > len(binary):
             return {"supported": False, "reason": "invalid_load_command_size", "ranges": []}
         if cmd == 0x19 and cmdsize >= 72:  # LC_SEGMENT_64
-            segname = binary[offset + 8:offset + 24].split(b"\\0", 1)[0].decode("utf-8", "replace")
+            segname = binary[offset + 8:offset + 24].split(b"\0", 1)[0].decode("utf-8", "replace")
             vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", binary, offset + 24)
             nsects = struct.unpack_from("<I", binary, offset + 64)[0]
             ranges.append({
@@ -40,8 +40,8 @@ def parse_macho_file_ranges(binary: bytes):
                 pos = section_offset + index * 80
                 if pos + 80 > offset + cmdsize:
                     break
-                sectname = binary[pos:pos + 16].split(b"\\0", 1)[0].decode("utf-8", "replace")
-                secseg = binary[pos + 16:pos + 32].split(b"\\0", 1)[0].decode("utf-8", "replace")
+                sectname = binary[pos:pos + 16].split(b"\0", 1)[0].decode("utf-8", "replace")
+                secseg = binary[pos + 16:pos + 32].split(b"\0", 1)[0].decode("utf-8", "replace")
                 addr, size = struct.unpack_from("<QQ", binary, pos + 32)
                 file_offset = struct.unpack_from("<I", binary, pos + 48)[0]
                 # S_ZEROFILL and its variants have no bytes in the file.
