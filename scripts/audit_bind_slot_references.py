@@ -235,7 +235,7 @@ def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
     if not slots:
         return {"instruction_count": 0, "mnemonic_counts": {}, "adrp_samples": [], "reference_count": 0,
                 "referenced_slot_count": 0, "unreferenced_bind_slot_count": 0,
-                "hits": [], "indirect_call_count": 0, "indirect_calls": []}
+                "hits": [], "indirect_call_count": 0, "indirect_calls": [], "direct_call_count": 0, "direct_calls": []}
     command = [objdump, "--macho", "--disassemble", "--no-show-raw-insn",
                "--print-imm-hex", "--section=__text", str(image)]
     process = subprocess.Popen(command, text=True, stdout=subprocess.PIPE,
