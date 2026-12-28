@@ -178,6 +178,11 @@ def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
     returncode = process.wait()
     if returncode:
         raise RuntimeError(f"llvm-objdump failed ({returncode})")
+    # All target images are arm64 and contain substantial code. A zero-ADRP
+    # result at this scale almost certainly means the disassembly parser broke;
+    # fail closed rather than publishing a misleading all-unreferenced report.
+    if result["instruction_count"] > 1000 and not result["mnemonic_counts"].get("adrp"):
+        raise RuntimeError("parsed disassembly contains no ADRP instructions; refusing a false zero-reference report")
     return result
 
 
