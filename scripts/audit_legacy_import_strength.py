@@ -131,6 +131,28 @@ def summarize_records(import_records: list[dict], bind_sites: list[dict]) -> dic
         if name in TARGETS:
             bind_counts[(name, bool(item["weak_import"]))] += 1
 
+    # Preserve exact symbol -> chained bind-site mapping so later code-level
+    # audits can inspect concrete VM addresses and file offsets, not just totals.
+    sites_by_library_and_symbol = {}
+    for site in bind_sites:
+        library = basename(site["library"])
+        if library not in TARGETS or not site.get("symbol"):
+            continue
+        key = (library, site["symbol"], bool(site["weak_import"]))
+        entry = sites_by_library_and_symbol.setdefault(key, {
+            "bind_site_count": 0,
+            "vm_addresses": [],
+            "file_offsets": [],
+            "segments": [],
+        })
+        entry["bind_site_count"] += 1
+        if site.get("vm_address") is not None:
+            entry["vm_addresses"].append(site["vm_address"])
+        if site.get("file_offset") is not None:
+            entry["file_offsets"].append(site["file_offset"])
+        if site.get("segment") is not None:
+            entry["segments"].append(site["segment"])
+
     result = {}
     for name, os_flags in TARGETS.items():
         strong_imports = import_counts[(name, False)]
@@ -159,6 +181,17 @@ def summarize_records(import_records: list[dict], bind_sites: list[dict]) -> dic
             "symbols_present_as_both_strong_and_weak": sorted(
                 set(strong_symbols).intersection(weak_symbols)
             ),
+            "symbol_bind_sites": {
+                symbol: {
+                    "weak_import": weak,
+                    **sites_by_library_and_symbol.get((name, symbol, weak), {
+                        "bind_site_count": 0, "vm_addresses": [],
+                        "file_offsets": [], "segments": [],
+                    }),
+                }
+                for weak, symbol_list in ((False, strong_symbols), (True, weak_symbols))
+                for symbol in symbol_list
+            },
             "symbol_families": {
                 "objc_runtime_or_selector": sum(
                     1 for symbol in set(strong_symbols)
