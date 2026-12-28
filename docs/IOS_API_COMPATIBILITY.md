@@ -146,3 +146,30 @@ The first-hop expansion disassembled 16/16 local direct callees (1 core, 15 plat
 ### Indirect-call global-slot fixup validation (2026-12-28)
 
 The conservative last-register-definition resolver passed synthetic tests and the full IPA audit in [Run 52258178886](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52258178886). It resolves the core initializer's `BLR x16` at `0x9ad0ac0` through slot `0xd3ba6d8` to `___chkstk_darwin` in `/usr/lib/libSystem.B.dylib`; it rejects a false global-slot match in platform function `0x6c084`. See [global-slot fixup report](../analysis/reports/RELEASE_INDIRECT_GLOBAL_SLOT_FIXUP_RUN52258178886.md).
+
+
+## Complete strong-symbol inventory for legacy blockers (Run 5, 2026-12-28)
+
+The import-strength audit now exports the complete sorted strong/weak symbol-name inventory for each targeted missing framework, not only a 12-symbol sample. It also reports symbols present at both strengths and a conservative name-family count. The focused real-IPA audit passed: [workflow Run 52259006328](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52259006328). Artifact ID `18035745910`, SHA-256 `e14360211585ab4b04be6f79736135414734e62652e8f677ef8160bd6c1db04c`.
+
+### Complete import inventory summary
+
+| Image | Missing framework | Strong imports | Weak imports | Strong bind sites | Weak bind sites |
+|---|---:|---:|---:|---:|---:|
+| Main executable | AppIntents | 312 | 45 | 315 | 45 |
+| Main executable | ActivityKit | 3 | 0 | 3 | 0 |
+| Main executable | libswiftObservation | 8 | 0 | 9 | 0 |
+| ChatGPT.framework | AppIntents | 7 | 0 | 7 | 0 |
+| ChatGPT.framework | ActivityKit | 67 | 1 | 95 | 1 |
+| ChatGPT.framework | FinanceKit | 14 | 9 | 14 | 9 |
+| ChatGPT.framework | MarketplaceKit | 8 | 0 | 8 | 0 |
+| ChatGPT.framework | libswiftObservation | 9 | 0 | 207 | 0 |
+| OpenAIXPlat.framework | libswiftObservation | 8 | 0 | 8 | 0 |
+
+Across these target imports, the audit found **zero symbol names imported both strongly and weakly** in the same image/library pair. The conservative name-family classifier marked all targeted strong imports as Swift-mangled names (312 AppIntents, 3 ActivityKit, 8 Observation in the main executable; 7 AppIntents, 67 ActivityKit, 14 FinanceKit, 8 MarketplaceKit, 9 Observation in ChatGPT.framework; 8 Observation in OpenAIXPlat). It found no Objective-C-runtime/selector or C/other names in this target set. This is a name-prefix classification, not a demangler or ABI proof.
+
+### Engineering implication
+
+This materially narrows the compatibility approach: these blockers are not a small set of plain C functions or Objective-C classes that can be replaced with trivial symbol stubs. They include Swift generic metadata, protocol descriptors/conformance records, async entry points, and value/type metadata. A valid compatibility layer would need to preserve the exact Swift ABI and type layout, or the affected code must be removed/rewritten as a coherent feature boundary. Weakening only the dylib load command remains unsafe.
+
+The full inventory is retained in the workflow artifact so subsequent work can group symbols by Swift type/protocol and map them to call sites. This is still static evidence; no patched IPA or iOS 15/16 device launch has been demonstrated.
