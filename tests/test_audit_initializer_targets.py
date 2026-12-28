@@ -5,13 +5,13 @@ from scripts.audit_initializer_targets import parse_sections
 
 
 def make_macho(section_name="__mod_init_func", section_type=9):
-    name = section_name.encode().ljust(16, b"\\0")
-    segname = b"__DATA".ljust(16, b"\\0")
+    name = section_name.encode().ljust(16, b"\0")
+    segname = b"__DATA".ljust(16, b"\0")
     section = name + segname + struct.pack("<QQI", 0x1000, 8, 0x200)
     section += struct.pack("<I", 0) + struct.pack("<I", section_type)
     section += bytes(12)
-    segment = b"\\x19\\x00\\x00\\x00" + struct.pack("<I", 72 + 80)
-    segment += b"__DATA".ljust(16, b"\\0")
+    segment = b"\x19\x00\x00\x00" + struct.pack("<I", 72 + 80)
+    segment += b"__DATA".ljust(16, b"\0")
     segment += struct.pack("<QQQQ", 0x1000, 0x1000, 0x200, 8)
     segment += struct.pack("<IIII", 7, 3, 1, 0)
     segment += section
