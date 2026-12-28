@@ -21,8 +21,8 @@ except ImportError:
     from audit_direct_callers import ADDRESS_RE, RAW_WORDS_RE, extract_target_addresses
 
 INDIRECT_RE = re.compile(
-    r"^(blr|br|blraa|blrab|blraaz|blrabz|braa|brab|braaz|brabz)\\s+"
-    r"(x[0-9]+|xzr)(?:,|\\s|$)",
+    r"^(blr|br|blraa|blrab|blraaz|blrabz|braa|brab|braaz|brabz)\s+"
+    r"(x[0-9]+|xzr)(?:,|\s|$)",
     re.IGNORECASE,
 )
 CALL_MNEMONICS = {"blr", "blraa", "blrab", "blraaz", "blrabz"}
@@ -56,7 +56,7 @@ def scan_indirect_branches(lines, function_starts, targets):
             recent.clear()
         current_function = next_function
 
-        assembly = match.group(2).replace("\\t", " ").strip()
+        assembly = match.group(2).replace("\t", " ").strip()
         assembly = RAW_WORDS_RE.sub("", assembly).strip()
         branch = INDIRECT_RE.match(assembly)
         if branch:
@@ -118,7 +118,7 @@ def main():
     )
     assert process.stdout is not None
     result = scan_indirect_branches(
-        (line.decode("utf-8", "replace").rstrip("\\r\\n") for line in process.stdout),
+        (line.decode("utf-8", "replace").rstrip("\r\n") for line in process.stdout),
         parse_function_starts(raw),
         targets,
     )
@@ -127,7 +127,7 @@ def main():
         raise SystemExit(f"llvm-objdump exited with status {code}")
     print(json.dumps(result, indent=2))
     if args.json:
-        args.json.write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+        args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return 0
 
 
