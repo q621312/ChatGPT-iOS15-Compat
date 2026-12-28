@@ -12,7 +12,9 @@ on:
       - "scripts/compat_loader_graph.py"
       - "scripts/inspect_macho.py"
       - "scripts/audit_chained_imports.py"
-      - "scripts/audit_legacy_import_strength.py"\n      - "scripts/audit_initializer_targets.py"\n      - "tests/test_audit_initializer_targets.py"
+      - "scripts/audit_legacy_import_strength.py"
+      - "scripts/audit_initializer_targets.py"
+      - "tests/test_audit_initializer_targets.py"
   workflow_dispatch:
 
 permissions:
@@ -38,7 +40,8 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa"
-          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" | sha256sum --check -
+          printf '%s  %s
+' "$EXPECTED_SHA256" "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" | sha256sum --check -
       - name: Validate analysis scripts
         run: |
           python -m compileall -q scripts
@@ -64,7 +67,11 @@ jobs:
             fi
             unset status
           done
-      - name: Resolve initializer slots and chained targets\n        run: |\n          set -euo pipefail\n          python scripts/audit_initializer_targets.py --ipa "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/startup-initializers.json"\n      - name: Audit legacy iOS strong and weak imports
+      - name: Resolve initializer slots and chained targets
+        run: |
+          set -euo pipefail
+          python scripts/audit_initializer_targets.py --ipa "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/startup-initializers.json"
+      - name: Audit legacy iOS strong and weak imports
         run: |
           set -euo pipefail
           python scripts/audit_legacy_import_strength.py "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/legacy-import-strength.json"
@@ -73,7 +80,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-v1-legacy-import-strength
-          path: |\n            ${{ runner.temp }}/legacy-import-strength.json\n            ${{ runner.temp }}/startup-initializers.json
+          path: |
+            ${{ runner.temp }}/legacy-import-strength.json
+            ${{ runner.temp }}/startup-initializers.json
           retention-days: 14
       - name: Remove downloaded IPA
         if: always()
