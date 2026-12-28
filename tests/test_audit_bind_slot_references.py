@@ -141,3 +141,25 @@ def test_decodes_lc_function_starts_uleb_deltas():
     command = struct.pack("<IIII", 0x26, 16, dataoff, 3)
     raw = header + segment + command + bytes([0x10, 0x20, 0])
     assert parse_function_starts(raw) == [0x100000010, 0x100000030]
+
+
+
+def test_maps_direct_bl_call_to_target_function_and_caller():
+    from scripts.audit_bind_slot_references import parse_instruction_references
+
+    result = parse_instruction_references(
+        [
+            "1000: bl 0x2008",
+            "2000: nop",
+        ],
+        {},
+        [0x1000, 0x2000],
+    )
+    assert result["direct_call_count"] == 1
+    assert result["direct_calls"][0] == {
+        "instruction_address": "0x1000",
+        "instruction": "bl 0x2008",
+        "caller_function": "0x1000",
+        "target_address": "0x2008",
+        "target_function": "0x2000",
+    }
