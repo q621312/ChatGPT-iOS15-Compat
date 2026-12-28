@@ -46,6 +46,8 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
     indirect_calls = []
     current_function = None
     instruction_count = 0
+    mnemonic_counts: dict[str, int] = {}
+    adrp_samples: list[str] = []
     for raw_line in lines:
         label = LABEL_RE.match(raw_line.strip())
         if label:
@@ -61,6 +63,10 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
         if not assembly:
             continue
         instruction_count += 1
+        mnemonic = assembly.split(None, 1)[0].lower()
+        mnemonic_counts[mnemonic] = mnemonic_counts.get(mnemonic, 0) + 1
+        if mnemonic == "adrp" and len(adrp_samples) < 20:
+            adrp_samples.append(assembly)
 
         adrp = ADRP_RE.match(assembly)
         if adrp:
@@ -133,6 +139,8 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
     referenced = {int(hit["bind_slot_vm_address"], 16) for hit in hits}
     return {
         "instruction_count": instruction_count,
+        "mnemonic_counts": mnemonic_counts,
+        "adrp_samples": adrp_samples,
         "reference_count": len(hits),
         "referenced_slot_count": len(referenced),
         "unreferenced_bind_slot_count": len(set(slot_metadata) - referenced),
@@ -158,19 +166,18 @@ def build_slot_metadata(image_report: dict) -> dict[int, list[dict]]:
 
 def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
     if not slots:
-        return {"instruction_count": 0, "reference_count": 0,
+        return {"instruction_count": 0, "mnemonic_counts": {}, "adrp_samples": [], "reference_count": 0,
                 "referenced_slot_count": 0, "unreferenced_bind_slot_count": 0,
                 "hits": [], "indirect_call_count": 0, "indirect_calls": []}
     command = [objdump, "--macho", "--disassemble", "--no-show-raw-insn",
                "--print-imm-hex", "--section=__text", str(image)]
     process = subprocess.Popen(command, text=True, stdout=subprocess.PIPE,
-                               stderr=subprocess.PIPE, errors="replace")
+                               stderr=subprocess.DEVNULL, errors="replace")
     assert process.stdout is not None
     result = parse_instruction_references(process.stdout, slots)
-    stderr = process.stderr.read() if process.stderr else ""
     returncode = process.wait()
     if returncode:
-        raise RuntimeError(f"llvm-objdump failed ({returncode}): {stderr[-4000:]}")
+        raise RuntimeError(f"llvm-objdump failed ({returncode})")
     return result
 
 
