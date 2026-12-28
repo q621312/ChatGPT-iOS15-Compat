@@ -170,6 +170,39 @@ jobs:
           for row in data["targets"]:
               print(f"  {row['target']}: callers={','.join(row['callers']) or '<none>'}")
           PY
+          echo "===== iOS 15 AppIntents third-hop callers ====="
+          RUNNER_TEMP="$RUNNER_TEMP" python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          hop2 = json.loads((root / "main-hop2-callers.json").read_text())
+          addresses = sorted({
+              address
+              for row in hop2["targets"]
+              for address in row.get("callers", [])
+          })
+          (root / "main-hop3-targets.json").write_text(
+              json.dumps({"targets": addresses}, indent=2) + "\\n"
+          )
+          print(f"Third-hop target functions: {len(addresses)}")
+          print("\\n".join(addresses))
+          PY
+          python scripts/audit_direct_callers.py "$RUNNER_TEMP/main-executable" --target-addresses-json "$RUNNER_TEMP/main-hop3-targets.json" --json "$RUNNER_TEMP/main-hop3-callers.json"
+          RUNNER_TEMP="$RUNNER_TEMP" python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          data = json.loads((root / "main-hop3-callers.json").read_text())
+          rows = data["targets"]
+          print(f"Third-hop functions: {data['target_function_count']}; "
+                f"with direct callers: {sum(row['caller_count'] > 0 for row in rows)}; "
+                f"caller edges: {sum(row['caller_count'] for row in rows)}")
+          for row in rows:
+              if row["caller_count"]:
+                  print(f"  {row['target']}: callers={','.join(row['callers'])}")
+          PY
       - name: Upload address-level audit evidence
         uses: actions/upload-artifact@v4
         with:
@@ -185,6 +218,8 @@ jobs:
             ${{ runner.temp }}/framework-hop2-callers.json
             ${{ runner.temp }}/main-hop2-targets.json
             ${{ runner.temp }}/main-hop2-callers.json
+            ${{ runner.temp }}/main-hop3-targets.json
+            ${{ runner.temp }}/main-hop3-callers.json
           if-no-files-found: error
           retention-days: 14
       - name: Remove downloaded IPA
