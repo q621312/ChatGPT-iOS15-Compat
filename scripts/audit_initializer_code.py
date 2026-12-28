@@ -26,6 +26,7 @@ import struct
 
 LC_SEGMENT_64 = 0x19
 LC_SYMTAB = 0x2
+LC_DYSYMTAB = 0xB
 N_STAB = 0xE0
 N_TYPE = 0x0E
 N_SECT = 0x0E
