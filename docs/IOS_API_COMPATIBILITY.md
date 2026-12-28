@@ -80,3 +80,12 @@ The same report now includes a second pass that walks chained pointer pages and 
 ### Verified bind-slot code cross-references (Run 23)
 
 The actual Release IPA was disassembled and scanned for short ADRP-to-LDR/STR references to selected chained bind slots in ChatGPT.framework. The scan covered 40,811,847 instruction lines and found 76 references touching 33 unique slots across ActivityKit, FinanceKit, MarketplaceKit, and libswiftObservation. The main executable import audit separately found 357 AppIntents import records, 3 ActivityKit records, and 8 Observation records. These are static references, not proof of startup reachability or function-level execution. Full counts, representative symbols, instruction addresses, and limitations are documented in [RELEASE_BIND_XREFS_RUN23.md](../analysis/reports/RELEASE_BIND_XREFS_RUN23.md). Workflow evidence: [Run 52127947991](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52127947991).
+
+
+## Run 86 — raw-address candidate section classification (2026-12-28)
+
+The raw-address scan's sole 32-bit candidate for the selected framework hop-2 targets was mapped against the actual thin arm64 Mach-O file ranges in [Run 86](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52238400177). The candidate bytes at file offset `0xc6a0a9c`, representing target `0x8ef07a4`, map to segment `__TEXT` and section `__TEXT,__unwind_info`. This is unwind metadata, not a confirmed function-pointer slot or ordinary code reference. The earlier pointer hypothesis is therefore not supported by this hit.
+
+The scanner has since gained section-based candidate labels and regression tests: unwind metadata, executable text (requires disassembly validation), non-executable sections (unproven pointer), and unmapped candidates. The labels describe file location only; they do not establish pointer semantics. The code and tests are committed; the full-IPA rerun and CI result for this classification enhancement are pending.
+
+This finding does not change the established strong-link risk matrix. For iOS 16.2, the confirmed strong missing dependencies remain FinanceKit, MarketplaceKit, and libswiftObservation; for iOS 15, AppIntents and ActivityKit are additional strong-link risks. The next compatibility milestone is not another raw-byte scan: it is a reproducible load-time experiment or a minimal native compatibility prototype that can isolate one missing strong dependency without weakening unrelated functionality.
