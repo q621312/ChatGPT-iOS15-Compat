@@ -31,23 +31,54 @@ ALL_MNEMONICS = CALL_MNEMONICS | JUMP_MNEMONICS
 
 
 def classify_indirect_site(register, preceding_instructions):
-    """Classify only directly evidenced literal-pool helper targets."""
+    """Classify literal-pool helpers and direct object-field function loads."""
     for row in reversed(preceding_instructions):
         assembly = row["assembly"]
-        if "literal pool symbol address:" not in assembly:
-            continue
-        if not re.search(r"\bldr\s+" + re.escape(register) + r"\s*,", assembly):
-            continue
-        symbol = assembly.split("literal pool symbol address:", 1)[1].strip()
-        if symbol:
-            classification = (
-                "compiler_stack_check"
-                if symbol == "___chkstk_darwin"
-                else "literal_pool_symbol"
-            )
-            return {"classification": classification, "symbol": symbol}
-    return {"classification": "unresolved_indirect_target", "symbol": None}
+        if "literal pool symbol address:" in assembly and re.search(
+            r"\bldr\s+" + re.escape(register) + r"\s*,", assembly
+        ):
+            symbol = assembly.split("literal pool symbol address:", 1)[1].strip()
+            if symbol:
+                classification = (
+                    "compiler_stack_check"
+                    if symbol == "___chkstk_darwin"
+                    else "literal_pool_symbol"
+                )
+                return {"classification": classification, "symbol": symbol}
 
+        load = re.match(
+            r"^(ldr|ldp)\s+"
+            + re.escape(register)
+            + r"(?:\s*,\s*(x[0-9]+))?\s*,\s*"
+            r"\[\s*(x[0-9]+)(?:\s*,\s*#?([^\]]+))?\s*\]",
+            assembly,
+            re.IGNORECASE,
+        )
+        if load:
+            mnemonic, second_dest, base, offset = load.groups()
+            return {
+                "classification": "object_field_load",
+                "symbol": None,
+                "load_instruction": row["address"],
+                "load_mnemonic": mnemonic.lower(),
+                "base_register": base.lower(),
+                "field_offset": (offset or "0").strip(),
+                "paired_destination": second_dest.lower() if second_dest else None,
+            }
+
+        # Stop at a possible redefinition; never attribute an older load
+        # through an intervening write to the branch register.
+        writes = re.match(
+            r"^(?:mov|movz|movn|movk|adr|adrp|add|sub|mul|lsl|lsr|asr|"
+            r"csel|csinc|csinv|csneg|ldr|ldrb|ldrh|ldrsw|ldur|ldp|"
+            r"ldaxr|ldar|ldxr|fmov)\s+([^,]+)",
+            assembly,
+            re.IGNORECASE,
+        )
+        if writes and writes.group(1).strip().lower() == register:
+            break
+
+    return {"classification": "unresolved_indirect_target", "symbol": None}
 
 def scan_indirect_branches(lines, function_starts, targets):
     targets = set(targets)
