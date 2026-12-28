@@ -42,8 +42,8 @@ class InitializerDisassemblyTests(unittest.TestCase):
         nlist = struct.pack("<IBBHQ", 1, 0x0F, 1, 0, 0x1200)
         strings = b"\0_foo\0"
         raw = bytes(header) + segment + section + symtab_cmd + nlist + strings
-        sections, symbols = parse_macho_symbols(raw)
-        resolved = resolve_call_target("0x1204", sections, symbols)
+        sections, symbols, names, indirect_symbols = parse_macho_symbols(raw)
+        resolved = resolve_call_target("0x1204", sections, symbols, names, indirect_symbols)
         self.assertEqual(resolved["section"], "__TEXT,__text")
         self.assertEqual(resolved["nearest_symbol"], "_foo")
         self.assertEqual(resolved["offset_from_nearest_symbol"], 4)
@@ -62,7 +62,7 @@ class InitializerDisassemblyTests(unittest.TestCase):
         stroff=symoff+16
         indoff=stroff+15
         symtab=struct.pack("<IIIIII",0x2,24,symoff,1,stroff,15)
-        dysym=struct.pack("<20I",0xB,80,*([0]*12),indoff,1,0,0,0)
+        dysym=struct.pack("<20I",0xB,80,*([0]*12),indoff,1,0,0,0,0)
         nlist=struct.pack("<IBBHQ",1,0x01,0,0,0)
         strings=b"\0_objc_release\0"
         indirect=struct.pack("<I",0)
