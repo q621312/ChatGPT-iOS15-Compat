@@ -173,3 +173,16 @@ Across these target imports, the audit found **zero symbol names imported both s
 This materially narrows the compatibility approach: these blockers are not a small set of plain C functions or Objective-C classes that can be replaced with trivial symbol stubs. They include Swift generic metadata, protocol descriptors/conformance records, async entry points, and value/type metadata. A valid compatibility layer would need to preserve the exact Swift ABI and type layout, or the affected code must be removed/rewritten as a coherent feature boundary. Weakening only the dylib load command remains unsafe.
 
 The full inventory is retained in the workflow artifact so subsequent work can group symbols by Swift type/protocol and map them to call sites. This is still static evidence; no patched IPA or iOS 15/16 device launch has been demonstrated.
+
+
+### Swift symbol demangling pass
+
+The full inventory from artifact `18035745910` was independently demangled with Apple's Swift symbol demangler. This confirms the dependency families at the API/type level:
+
+- **AppIntents (main executable):** the strong import set is dominated by `AppIntent`, `IntentParameter`, `IntentResult`, `EntityQuery`, `AppShortcutsProvider`, `AppShortcutPhrase`, `IntentFile`, and related generic/protocol metadata. The core framework's seven strong imports are narrower: `AppDependencyManager`, `IndexedEntity`, `LiveActivityIntent`, and `CSSearchableIndex.deleteAppEntities`.
+- **ActivityKit (ChatGPT.framework):** the 67 strong imports cover `Activity`, state/content/push-token update sequences and iterators, `ActivityAttributes`, `ActivityContent`, authorization information, and activity update/end operations. The main executable's three imports are specifically `ActivityAuthorizationInfo` initialization, metadata, and `areActivitiesEnabled`.
+- **FinanceKit:** the 14 strong imports are concentrated in `FinanceStore` data availability, authorization status/request, shared store, and the `AuthorizationStatus`/data-type metadata and cases.
+- **MarketplaceKit:** all eight strong imports are `AppDistributor` enum cases, current distributor lookup, and type metadata.
+- **Observation:** the strong import sets across all three images share the same eight/nine-symbol family: `ObservationRegistrar` initialization, access/willSet/didSet/withMutation, metadata, and the `Observable` protocol descriptor; the core framework also imports `withObservationTracking`.
+
+This makes the next patching priority clearer: the iOS 16.2 target has three different compatibility surfaces, not one generic “missing framework” problem. Observation is used by all three primary images and has 224 strong bind sites in the core framework alone; FinanceKit and MarketplaceKit have smaller, feature-specific API sets; AppIntents and ActivityKit add further iOS 15-only risk. A shim must still reproduce Swift ABI metadata/conformances correctly, and a feature-removal strategy must trace the callers before deciding which paths can be disabled.
