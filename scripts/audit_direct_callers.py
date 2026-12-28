@@ -101,7 +101,6 @@ def main():
     args = parser.parse_args()
 
     raw = args.macho.read_bytes()
-    targets_data = json.loads(args.targets_json.read_text(encoding="utf-8"))
     targets_data = json.loads(
         (args.targets_json or args.target_addresses_json).read_text(encoding="utf-8")
     )
