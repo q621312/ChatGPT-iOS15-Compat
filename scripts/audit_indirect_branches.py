@@ -10,6 +10,7 @@ import argparse
 import json
 import re
 import subprocess
+from collections import deque
 from pathlib import Path
 
 try:
@@ -27,6 +28,7 @@ def scan_indirect_branches(lines, function_starts, targets):
     starts = sorted(function_starts)
     index = -1
     current_function = None
+    recent = deque(maxlen=8)
     instruction_count = 0
     indirect_counts = {"blr": 0, "br": 0}
     selected = {target: [] for target in targets}
@@ -55,7 +57,9 @@ def scan_indirect_branches(lines, function_starts, targets):
                 "instruction": hex(address),
                 "mnemonic": mnemonic,
                 "register": register.lower(),
+                "preceding_instructions": list(recent),
             })
+        recent.append({"address": hex(address), "assembly": assembly})
 
     rows = []
     for target in sorted(targets):
