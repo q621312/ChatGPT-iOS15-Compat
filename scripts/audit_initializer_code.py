@@ -129,7 +129,8 @@ LDR_SLOT_RE = re.compile(r"\bldr\s+(x\d+),\s*\[\s*(x\d+)(?:,\s*#(0x[0-9a-fA-F]+|
 
 def _instruction_assembly(text: str) -> str:
     if "\t" in text:
-        return text.split("\t")[-1].strip()
+        columns = text.split("\t")
+        return " ".join(columns[-2:]).strip()
     return re.sub(r"^(?:[0-9a-fA-F]{2}\s+){4}", "", text).strip()
 
 
