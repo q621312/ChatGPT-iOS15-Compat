@@ -47,14 +47,14 @@ def parse_macho_symbols(raw: bytes) -> tuple[list[dict], list[dict]]:
         if cmdsize < 8 or offset + cmdsize > len(raw):
             raise ValueError("malformed load command")
         if cmd == LC_SEGMENT_64:
-            segname = raw[offset + 8:offset + 24].split(b"\\0", 1)[0].decode("ascii", "replace")
+            segname = raw[offset + 8:offset + 24].split(b"\0", 1)[0].decode("ascii", "replace")
             nsects = struct.unpack_from("<I", raw, offset + 64)[0]
             initprot = struct.unpack_from("<i", raw, offset + 60)[0]
             section_offset = offset + 72
             for _section in range(nsects):
                 fields = struct.unpack_from("<16s16sQQIIIIIIII", raw, section_offset)
-                sectname = fields[0].split(b"\\0", 1)[0].decode("ascii", "replace")
-                section_segname = fields[1].split(b"\\0", 1)[0].decode("ascii", "replace")
+                sectname = fields[0].split(b"\0", 1)[0].decode("ascii", "replace")
+                section_segname = fields[1].split(b"\0", 1)[0].decode("ascii", "replace")
                 sections.append({
                     "segment": section_segname or segname,
                     "section": sectname,
@@ -76,7 +76,7 @@ def parse_macho_symbols(raw: bytes) -> tuple[list[dict], list[dict]]:
             strx, n_type, n_sect, n_desc, value = struct.unpack_from("<IBBHQ", raw, symoff + index * 16)
             if n_type & N_STAB or (n_type & N_TYPE) != N_SECT or not value or strx >= len(strings):
                 continue
-            end = strings.find(b"\\0", strx)
+            end = strings.find(b"\0", strx)
             if end < 0:
                 end = len(strings)
             name = strings[strx:end].decode("utf-8", "replace")
@@ -146,7 +146,7 @@ def parse_disassembly_output(output: str, requested: list[str]) -> list[dict]:
             continue
         current["instruction_count"] += 1
         assembly = match.group(2)
-        columns = assembly.split("\\t")
+        columns = assembly.split("\t")
         if len(columns) >= 2:
             assembly = " ".join(columns[-2:])
         call = CALL_RE.search(assembly)
