@@ -132,6 +132,11 @@ def audit_image(label: str, path: Path) -> dict:
             "initializers": results}
 
 
+def write_json_report(report: dict, path: Path) -> None:
+    """Write strict JSON with a real trailing newline."""
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ipa", required=True, type=Path)
@@ -153,7 +158,7 @@ def main() -> int:
         for row in image["initializers"]:
             print("  " + json.dumps({k: v for k, v in row.items() if k != "fixup"}, sort_keys=True))
     if args.json:
-        args.json.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+        write_json_report(report, args.json)
     return 0
 
 
