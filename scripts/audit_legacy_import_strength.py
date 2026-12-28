@@ -120,7 +120,13 @@ def main() -> int:
     print(json.dumps(report, indent=2))
     if args.json:
         args.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    return 0 if all(image.get("supported") for image in report["images"].values()) else 2
+    valid = all(
+        image.get("supported")
+        and image.get("invalid_import_ordinal_count", 0) == 0
+        and not image.get("unsupported_pointer_formats")
+        for image in report["images"].values()
+    )
+    return 0 if valid else 2
 
 
 if __name__ == "__main__":
