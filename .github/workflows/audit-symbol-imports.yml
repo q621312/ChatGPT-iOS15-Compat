@@ -1,5 +1,5 @@
 name: Audit missing-framework symbol imports
-# Also validates raw pointer candidate-to-Mach-O-segment mapping.
+# Also validates raw pointer candidate-to-Mach-O-segment mapping (current parser revision).
 
 on:
   push:
