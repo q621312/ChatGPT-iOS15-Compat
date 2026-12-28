@@ -132,7 +132,7 @@ def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
     command = [objdump, "--macho", "--disassemble", "--no-show-raw-insn",
                "--print-imm-hex", "--section=__text", str(image)]
     process = subprocess.Popen(command, text=True, stdout=subprocess.PIPE,
-                               stderr=subprocess.PIPE)
+                               stderr=subprocess.PIPE, errors="replace")
     assert process.stdout is not None
     result = parse_instruction_references(process.stdout, slots)
     stderr = process.stderr.read() if process.stderr else ""
