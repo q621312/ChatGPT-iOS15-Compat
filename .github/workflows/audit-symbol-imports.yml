@@ -183,10 +183,10 @@ jobs:
               for address in row.get("callers", [])
           })
           (root / "main-hop3-targets.json").write_text(
-              json.dumps({"targets": addresses}, indent=2) + "\\n"
+              json.dumps({"targets": addresses}, indent=2) + "\n"
           )
           print(f"Third-hop target functions: {len(addresses)}")
-          print("\\n".join(addresses))
+          print("\n".join(addresses))
           PY
           python scripts/audit_direct_callers.py "$RUNNER_TEMP/main-executable" --target-addresses-json "$RUNNER_TEMP/main-hop3-targets.json" --json "$RUNNER_TEMP/main-hop3-callers.json"
           RUNNER_TEMP="$RUNNER_TEMP" python - <<'PY'
