@@ -39,14 +39,18 @@ def test_distinguishes_strong_and_weak_import_records_and_bind_sites():
 
 def test_load_command_strength_is_separate_from_symbol_weak_import():
     commands = [
-        {"library": "FinanceKit", "command": "LC_LOAD_DYLIB", "load_strength": "strong"},
-        {"library": "FinanceKit", "command": "LC_LOAD_WEAK_DYLIB", "load_strength": "weak"},
-        {"library": "ActivityKit", "command": "LC_LAZY_LOAD_DYLIB", "load_strength": "deferred"},
+        {"library": "FinanceKit", "command": "LC_LOAD_DYLIB", "load_strength": "strong", "install_name": "/System/Library/Frameworks/FinanceKit.framework/FinanceKit"},
+        {"library": "FinanceKit", "command": "LC_LOAD_WEAK_DYLIB", "load_strength": "weak", "install_name": "@rpath/FinanceKit.framework/FinanceKit"},
+        {"library": "ActivityKit", "command": "LC_LAZY_LOAD_DYLIB", "load_strength": "deferred", "install_name": "/System/Library/Frameworks/ActivityKit.framework/ActivityKit"},
     ]
     result = summarize_load_commands(commands)
     assert result["FinanceKit"]["strong_dylib_load_commands"] == 1
     assert result["FinanceKit"]["weak_dylib_load_commands"] == 1
     assert result["ActivityKit"]["deferred_dylib_load_commands"] == 1
+    assert result["FinanceKit"]["install_names"] == [
+        "/System/Library/Frameworks/FinanceKit.framework/FinanceKit",
+        "@rpath/FinanceKit.framework/FinanceKit",
+    ]
 
 
 def test_parses_real_macho_dylib_load_command_types():
