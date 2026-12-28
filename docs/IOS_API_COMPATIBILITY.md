@@ -186,3 +186,36 @@ The full inventory from artifact `18035745910` was independently demangled with 
 - **Observation:** the strong import sets across all three images share the same eight/nine-symbol family: `ObservationRegistrar` initialization, access/willSet/didSet/withMutation, metadata, and the `Observable` protocol descriptor; the core framework also imports `withObservationTracking`.
 
 This makes the next patching priority clearer: the iOS 16.2 target has three different compatibility surfaces, not one generic “missing framework” problem. Observation is used by all three primary images and has 224 strong bind sites in the core framework alone; FinanceKit and MarketplaceKit have smaller, feature-specific API sets; AppIntents and ActivityKit add further iOS 15-only risk. A shim must still reproduce Swift ABI metadata/conformances correctly, and a feature-removal strategy must trace the callers before deciding which paths can be disabled.
+
+
+## Symbol-to-bind-slot map (Run 7, 2026-12-28)
+
+The audit now exports every targeted import symbol with its chained bind-site VM address, file offset, segment, and strong/weak flag. This gives the next disassembly stage concrete pointer slots to trace back to code references. It is **not yet a direct call-site map**: these addresses identify dyld bind slots, not the machine instructions that consume them.
+
+- Focused real-IPA audit: [Run 52260001999](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52260001999), passed.
+- Static repository checks: [Run 52260002068](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52260002068), passed.
+- Artifact ID: `18034133736`; SHA-256: `5774b3474b1025d3fa7aed8e15e9049ad67f1535be65356d60b55096fd261a14`.
+
+### Mapped strong bind slots by image
+
+| Image | Framework | Unique strong symbols | Strong bind slots |
+|---|---|---:|---:|
+| Main executable | AppIntents | 312 | 315 |
+| Main executable | ActivityKit | 3 | 3 |
+| Main executable | libswiftObservation | 8 | 9 |
+| ChatGPT.framework | AppIntents | 7 | 7 |
+| ChatGPT.framework | ActivityKit | 67 | 95 |
+| ChatGPT.framework | FinanceKit | 14 | 14 |
+| ChatGPT.framework | MarketplaceKit | 8 | 8 |
+| ChatGPT.framework | libswiftObservation | 9 | 207 |
+| OpenAIXPlat.framework | libswiftObservation | 8 | 8 |
+
+All imported symbols in these image/framework pairs map to at least one bind slot in this run; no target symbol was left without a mapped slot. Some symbols have multiple slots: the most significant case is ChatGPT.framework's `Observation.Observable` protocol descriptor, with **199 bind slots**. ActivityKit's protocol/type metadata also repeats across multiple locations (up to five slots per symbol in the largest groups).
+
+### Immediate engineering priorities
+
+1. **Observation first:** map references to the 199 `Observable` bind slots in ChatGPT.framework and the eight registrar API slots. This should establish whether they are concentrated in a small number of generic metadata/type sections or spread through runtime code.
+2. **FinanceKit and MarketplaceKit next:** their imports are few (14 and 8 strong slots in ChatGPT.framework respectively), making caller-level isolation a tractable first candidate. The presence of Swift enum case constructors and metadata still means a no-op symbol shim is not automatically safe.
+3. **AppIntents and ActivityKit:** main executable AppIntents has 315 strong bind slots; core ActivityKit has 95. They likely need separate feature-boundary analysis rather than a blanket loader rewrite.
+
+The next audit stage must identify every ADRP/LDR or equivalent reference to these pointer slots, then walk the consuming functions and callers. Until that is done, no symbol should be marked safe to weak-import, stub, or remove.
