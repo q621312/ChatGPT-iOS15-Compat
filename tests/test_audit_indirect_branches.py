@@ -17,7 +17,7 @@ def test_indexes_blr_and_br_inside_selected_functions():
         {"instruction": "0x1000", "mnemonic": "blr", "register": "x8"},
         {"instruction": "0x1004", "mnemonic": "br", "register": "x9"},
     ]
-    assert result["targets"][1]["indirect_branch_count"] == 0
+    assert result["targets"][0]["sites"][1]["preceding_instructions"] == [\n        {"address": "0x1000", "assembly": "blr x8"}\n    ]\n    assert result["targets"][1]["indirect_branch_count"] == 0
 
 
 def test_handles_raw_bytes_and_unattributed_function():
