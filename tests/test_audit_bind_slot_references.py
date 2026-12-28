@@ -115,3 +115,29 @@ def test_adrp_accepts_negative_page_delta_with_resolved_annotation():
     ]
     result = parse_instruction_references(lines, slots)
     assert result["reference_count"] == 1
+
+
+
+def test_assigns_nearest_lc_function_start_to_bind_reference():
+    slots = {0x80001000: [{"framework": "ActivityKit", "symbol": "$sActivity", "weak_import": False}]}
+    lines = [
+        "80000000: adrp x8, 0x80001000",
+        "80000004: ldr x9, [x8]",
+    ]
+    result = parse_instruction_references(lines, slots, [0x7ffff000, 0x80000000])
+    assert result["hits"][0]["function"] == "0x80000000"
+
+
+def test_decodes_lc_function_starts_uleb_deltas():
+    import struct
+    from scripts.audit_bind_slot_references import parse_function_starts
+
+    # Header + __TEXT segment command + LC_FUNCTION_STARTS command.
+    header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 2, 72 + 16, 0, 0)
+    segment = struct.pack("<II16sQQQQiiII", 0x19, 72, b"__TEXT", 0x100000000,
+                          0x1000, 0, 0x1000, 7, 5, 0, 0)
+    # LC_FUNCTION_STARTS data begins immediately after load commands.
+    dataoff = 32 + 72 + 16
+    command = struct.pack("<IIII", 0x26, 16, dataoff, 3)
+    raw = header + segment + command + bytes([0x10, 0x20, 0])
+    assert parse_function_starts(raw) == [0x100000010, 0x100000030]
