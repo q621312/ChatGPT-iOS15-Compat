@@ -41,6 +41,8 @@ def parse_int(value: str | None) -> int:
 def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) -> dict:
     hits = []
     registers: dict[str, int] = {}
+    loaded_bindings: dict[str, int] = {}
+    indirect_calls = []
     current_function = None
     instruction_count = 0
     for raw_line in lines:
@@ -48,6 +50,7 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
         if label:
             current_function = label.group(2)
             registers.clear()
+            loaded_bindings.clear()
             continue
         match = INSN_RE.match(raw_line)
         if not match:
@@ -61,6 +64,7 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
         adrp = ADRP_RE.match(assembly)
         if adrp:
             registers[adrp.group(1)] = parse_int(adrp.group(2)) & ~0xFFF
+            loaded_bindings.pop(adrp.group(1), None)
             continue
         add = ADD_RE.match(assembly)
         if add:
@@ -69,6 +73,7 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
                 registers[dest] = registers[source] + parse_int(immediate)
             else:
                 registers.pop(dest, None)
+            loaded_bindings.pop(dest, None)
             continue
         ldr = LDR_RE.match(assembly)
         if ldr:
@@ -76,6 +81,7 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
             if base in registers:
                 slot = registers[base] + parse_int(displacement)
                 if slot in slot_metadata:
+                    loaded_bindings[dest] = slot
                     for meta in slot_metadata[slot]:
                         hits.append({
                             "instruction_address": hex(address),
@@ -84,6 +90,8 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
                             "bind_slot_vm_address": hex(slot),
                             **meta,
                         })
+            else:
+                loaded_bindings.pop(dest, None)
             registers.pop(dest, None)
             continue
         mov = MOV_RE.match(assembly)
@@ -93,12 +101,32 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
                 registers[dest] = registers[source]
             else:
                 registers.pop(dest, None)
+            if source in loaded_bindings:
+                loaded_bindings[dest] = loaded_bindings[source]
+            else:
+                loaded_bindings.pop(dest, None)
+            continue
+        branch = INDIRECT_BRANCH_RE.match(assembly)
+        if branch:
+            kind, register = branch.groups()
+            if register in loaded_bindings:
+                slot = loaded_bindings[register]
+                for meta in slot_metadata.get(slot, []):
+                    indirect_calls.append({
+                        "branch_kind": kind.lower(),
+                        "instruction_address": hex(address),
+                        "instruction": assembly,
+                        "function": current_function,
+                        "bind_slot_vm_address": hex(slot),
+                        **meta,
+                    })
             continue
 
         # Any other instruction with an X-register destination kills its value.
         first = re.match(r"^[a-z0-9.]+\s+(x\d+)\b", assembly)
         if first:
             registers.pop(first.group(1), None)
+            loaded_bindings.pop(first.group(1), None)
 
     referenced = {int(hit["bind_slot_vm_address"], 16) for hit in hits}
     return {
@@ -107,6 +135,8 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
         "referenced_slot_count": len(referenced),
         "unreferenced_bind_slot_count": len(set(slot_metadata) - referenced),
         "hits": hits,
+        "indirect_call_count": len(indirect_calls),
+        "indirect_calls": indirect_calls,
     }
 
 
