@@ -46,7 +46,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-v1-legacy-import-strength
-          path: \${{ runner.temp }}/legacy-import-strength.json
+          path: ${{ runner.temp }}/legacy-import-strength.json
           retention-days: 14
       - name: Remove downloaded IPA
         if: always()
