@@ -32,26 +32,22 @@ def basename(library: str) -> str:
     return library.rsplit("/", 1)[-1]
 
 
-def summarize_image(raw: bytes) -> dict:
-    imports_result = parse_chained_imports(raw)
-    if not imports_result.get("supported"):
-        return {"supported": False, "reason": imports_result.get("reason"), "targets": {}}
-    bind_result = decode_chained_bind_sites(raw, imports_result["imports"])
+def summarize_records(import_records: list[dict], bind_sites: list[dict]) -> dict:
     import_counts = Counter()
     symbols = {}
-    for item in imports_result["imports"]:
+    for item in import_records:
         name = basename(item["library"])
         if name not in TARGETS:
             continue
-        import_counts[(name, bool(item["weak_import"]))] += 1
-        symbols.setdefault((name, bool(item["weak_import"])), []).append(item["symbol"])
+        weak = bool(item["weak_import"])
+        import_counts[(name, weak)] += 1
+        symbols.setdefault((name, weak), []).append(item["symbol"])
 
     bind_counts = Counter()
-    for item in bind_result.get("bind_sites", []):
+    for item in bind_sites:
         name = basename(item["library"])
-        if name not in TARGETS:
-            continue
-        bind_counts[(name, bool(item["weak_import"]))] += 1
+        if name in TARGETS:
+            bind_counts[(name, bool(item["weak_import"]))] += 1
 
     result = {}
     for name, os_flags in TARGETS.items():
@@ -79,15 +75,22 @@ def summarize_image(raw: bytes) -> dict:
                 "but every call path still needs availability-safe handling"
             ),
         }
+    return result
+
+
+def summarize_image(raw: bytes) -> dict:
+    imports_result = parse_chained_imports(raw)
+    if not imports_result.get("supported"):
+        return {"supported": False, "reason": imports_result.get("reason"), "targets": {}}
+    bind_result = decode_chained_bind_sites(raw, imports_result["imports"])
     return {
         "supported": True,
         "imports_format": imports_result.get("imports_format"),
         "bind_site_count": bind_result.get("bind_site_count"),
         "unsupported_pointer_formats": bind_result.get("unsupported_pointer_formats", []),
         "invalid_import_ordinal_count": bind_result.get("invalid_import_ordinal_count", 0),
-        "targets": result,
+        "targets": summarize_records(imports_result["imports"], bind_result.get("bind_sites", [])),
     }
-
 
 def audit_ipa(path: Path) -> dict:
     report = {
