@@ -4,10 +4,10 @@ from scripts.audit_bind_slot_references import build_slot_metadata, parse_instru
 def test_resolves_adrp_add_ldr_to_exact_bind_slot():
     slots = {0x10012018: [{"framework": "FinanceKit", "symbol": "$sFinanceStore", "weak_import": False}]}
     lines = [
-        "0000000100001000 <_caller>:\\n",
-        "100001000: adrp x8, 0x10012000\\n",
-        "100001004: add x8, x8, #0x18\\n",
-        "100001008: ldr x9, [x8]\\n",
+        "0000000100001000 <_caller>:",
+        "100001000: adrp x8, 0x10012000",
+        "100001004: add x8, x8, #0x18",
+        "100001008: ldr x9, [x8]",
     ]
     result = parse_instruction_references(lines, slots)
     assert result["reference_count"] == 1
@@ -20,14 +20,14 @@ def test_resolves_adrp_add_ldr_to_exact_bind_slot():
 def test_ldr_displacement_and_register_clobber_are_handled():
     slots = {0x20004028: [{"framework": "Observation", "symbol": "$sObservable", "weak_import": False}]}
     good = [
-        "20000000: adrp x10, 0x20004000\\n",
-        "20000004: ldr x11, [x10, #0x28]\\n",
+        "20000000: adrp x10, 0x20004000",
+        "20000004: ldr x11, [x10, #0x28]",
     ]
     assert parse_instruction_references(good, slots)["reference_count"] == 1
     clobbered = [
-        "20000000: adrp x10, 0x20004000\\n",
-        "20000004: mov x10, x12\\n",
-        "20000008: ldr x11, [x10, #0x28]\\n",
+        "20000000: adrp x10, 0x20004000",
+        "20000004: mov x10, x12",
+        "20000008: ldr x11, [x10, #0x28]",
     ]
     result = parse_instruction_references(clobbered, slots)
     assert result["reference_count"] == 0
