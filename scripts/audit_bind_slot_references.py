@@ -189,7 +189,21 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
                     registers.pop(reg, None)
                     loaded_bindings.pop(reg, None)
             continue
-        if DIRECT_CALL_RE.match(assembly):
+        direct = DIRECT_CALL_RE.match(assembly)
+        if direct:
+            target_address = parse_int(direct.group(1))
+            if function_starts:
+                target_index = bisect.bisect_right(function_starts, target_address) - 1
+                target_function = hex(function_starts[target_index]) if target_index >= 0 else None
+            else:
+                target_function = None
+            direct_calls.append({
+                "instruction_address": hex(address),
+                "instruction": assembly,
+                "caller_function": current_function,
+                "target_address": hex(target_address),
+                "target_function": target_function,
+            })
             # A direct function call has the same AAPCS64 caller-saved
             # clobbers; stale register values must not create false BLR hits.
             for reg in [*(f"x{i}" for i in range(19)), "x30"]:
