@@ -8,6 +8,7 @@ on:
       - "scripts/audit_chained_imports.py"
       - "scripts/audit_bind_xrefs.py"
       - "scripts/audit_direct_callers.py"
+      - "scripts/audit_indirect_branches.py"
       - "scripts/join_xref_callers.py"
       - "tests/**"
   workflow_dispatch:
@@ -203,6 +204,10 @@ jobs:
               if row["caller_count"]:
                   print(f"  {row['target']}: callers={','.join(row['callers'])}")
           PY
+          echo "===== Indirect branch inventory for iOS 16 framework hop-2 targets ====="
+          python scripts/audit_indirect_branches.py "$RUNNER_TEMP/chatgpt-framework" --targets-json "$RUNNER_TEMP/framework-hop2-targets.json" --json "$RUNNER_TEMP/framework-hop2-indirect.json"
+          echo "===== Indirect branch inventory for iOS 15 AppIntents hop-3 targets ====="
+          python scripts/audit_indirect_branches.py "$RUNNER_TEMP/main-executable" --targets-json "$RUNNER_TEMP/main-hop3-targets.json" --json "$RUNNER_TEMP/main-hop3-indirect.json"
       - name: Upload address-level audit evidence
         uses: actions/upload-artifact@v4
         with:
@@ -220,6 +225,8 @@ jobs:
             ${{ runner.temp }}/main-hop2-callers.json
             ${{ runner.temp }}/main-hop3-targets.json
             ${{ runner.temp }}/main-hop3-callers.json
+            ${{ runner.temp }}/framework-hop2-indirect.json
+            ${{ runner.temp }}/main-hop3-indirect.json
           if-no-files-found: error
           retention-days: 14
       - name: Remove downloaded IPA
