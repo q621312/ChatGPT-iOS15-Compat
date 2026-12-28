@@ -113,3 +113,11 @@ This is still static loader evidence, not an iOS 15/16 device launch test or a c
 ### Exact install-name cross-check
 
 A follow-up audit preserved exact install names. AppIntents, ActivityKit, FinanceKit, and MarketplaceKit resolve through absolute `/System/Library/Frameworks/...` install names; libswiftObservation resolves through `/usr/lib/swift/libswiftObservation.dylib`. These are OS paths, not `@rpath` references to an app-embedded copy. Evidence: [Run 52248966437](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52248966437), artifact `18030782438`. Exact paths are listed in the detailed [dylib-load report](../analysis/reports/RELEASE_DYLIB_LOAD_STRENGTH_RUN_CC892639.md).
+
+## Startup initializer and Objective-C load audit (Run 52250240264)
+
+The full startup trace counted 7 static initializer entries and 5 non-lazy Objective-C class slots in ChatGPT.framework, and 26 initializer entries and 18 non-lazy class slots in OpenAIXPlat. The main executable had no recognized static initializer section. The two frameworks contain 23 resolved non-lazy Objective-C `+load` methods in total. These counts establish early startup surfaces, not proof that every initializer fails on older iOS.
+
+A targeted disassembly of ChatGPT.framework's `ODCConversionService +load` at `0x9aeb640` showed an indirect call through GOT slot `0xd3ba470`. The chained fixup resolves that slot to `_objc_release` from `/usr/lib/libobjc.A.dylib`, clearing this particular call as a false lead for missing-framework API use. The full findings and limitations are in [RELEASE_STARTUP_INITIALIZERS_RUN52250240264.md](../analysis/reports/RELEASE_STARTUP_INITIALIZERS_RUN52250240264.md).
+
+The same successful run found 12 affected iOS binaries for the iOS 15 target and 9 for iOS 16.2, including app extensions. Extension executables are separate launch entry points and should be included in full-package compatibility, without assuming all are loaded during the main app launch.
