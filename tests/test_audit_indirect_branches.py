@@ -25,6 +25,6 @@ def test_handles_raw_bytes_and_unattributed_function():
         "1000: d63f0000  blr x0",
         "2000: d61f0000  br x0",
     ]
-    result = scan_indirect_branches(lines, [0x1000], [0x1000])
+    result = scan_indirect_branches(lines, [0x1000, 0x2000], [0x1000])
     assert result["targets"][0]["blr_count"] == 1
     assert result["targets"][0]["br_count"] == 0
