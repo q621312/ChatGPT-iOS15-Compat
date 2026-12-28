@@ -1,4 +1,16 @@
-from scripts.audit_legacy_import_strength import summarize_records
+import struct
+
+from scripts.audit_legacy_import_strength import (
+    parse_dylib_load_commands,
+    summarize_load_commands,
+    summarize_records,
+)
+
+
+def _dylib_command(command: int, name: str) -> bytes:
+    encoded = name.encode() + b"\0"
+    size = (24 + len(encoded) + 7) & ~7
+    return struct.pack("<IIIIII", command, size, 24, 0, 0, 0) + encoded + bytes(size - 24 - len(encoded))
 
 
 def test_distinguishes_strong_and_weak_import_records_and_bind_sites():
@@ -23,6 +35,33 @@ def test_distinguishes_strong_and_weak_import_records_and_bind_sites():
     assert finance["weak_bind_sites"] == 1
     assert finance["sample_strong_symbols"] == ["_financeStrong"]
     assert finance["sample_weak_symbols"] == ["_financeWeak"]
+
+
+def test_load_command_strength_is_separate_from_symbol_weak_import():
+    commands = [
+        {"library": "FinanceKit", "command": "LC_LOAD_DYLIB", "load_strength": "strong"},
+        {"library": "FinanceKit", "command": "LC_LOAD_WEAK_DYLIB", "load_strength": "weak"},
+        {"library": "ActivityKit", "command": "LC_LAZY_LOAD_DYLIB", "load_strength": "deferred"},
+    ]
+    result = summarize_load_commands(commands)
+    assert result["FinanceKit"]["strong_dylib_load_commands"] == 1
+    assert result["FinanceKit"]["weak_dylib_load_commands"] == 1
+    assert result["ActivityKit"]["deferred_dylib_load_commands"] == 1
+
+
+def test_parses_real_macho_dylib_load_command_types():
+    commands = b"".join([
+        _dylib_command(0x0C, "/System/Library/Frameworks/FinanceKit.framework/FinanceKit"),
+        _dylib_command(0x80000018, "/System/Library/Frameworks/ActivityKit.framework/ActivityKit"),
+        _dylib_command(0x20, "/System/Library/Frameworks/AppIntents.framework/AppIntents"),
+    ])
+    header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 3, len(commands), 0, 0)
+    parsed = parse_dylib_load_commands(header + commands)
+    assert [(x["library"], x["load_strength"]) for x in parsed] == [
+        ("FinanceKit", "strong"),
+        ("ActivityKit", "weak"),
+        ("AppIntents", "deferred"),
+    ]
 
 
 def test_ios15_has_additional_missing_frameworks():
