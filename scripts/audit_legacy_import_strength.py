@@ -12,7 +12,10 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
-try:\n    from .audit_chained_imports import parse_chained_imports, decode_chained_bind_sites\nexcept ImportError:  # direct script execution from the scripts directory\n    from audit_chained_imports import parse_chained_imports, decode_chained_bind_sites
+try:
+    from .audit_chained_imports import parse_chained_imports, decode_chained_bind_sites
+except ImportError:  # direct script execution from the scripts directory
+    from audit_chained_imports import parse_chained_imports, decode_chained_bind_sites
 
 TARGETS = {
     "AppIntents": {"ios15": True, "ios16_2": False},
