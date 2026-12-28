@@ -48,8 +48,10 @@ def parse_sections(data: bytes) -> tuple[list[dict], int]:
         if command == LC_SEGMENT_64 and command_size >= 72:
             segname = data[cursor + 8:cursor + 24].split(b"\0", 1)[0].decode("ascii", "replace")
             vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", data, cursor + 24)
-            if vmsize:
-                image_base = vmaddr if image_base is None else min(image_base, vmaddr)
+            if vmsize and segname == "__TEXT":
+                image_base = vmaddr
+            elif vmsize and image_base is None:
+                image_base = vmaddr
             nsects = struct.unpack_from("<I", data, cursor + 64)[0]
             sec_cursor = cursor + 72
             for _ in range(nsects):
