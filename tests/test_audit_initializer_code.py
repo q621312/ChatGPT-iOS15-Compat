@@ -93,6 +93,20 @@ class InitializerDisassemblyTests(unittest.TestCase):
         }
         self.assertEqual(find_global_pointer_slot(site), 0xD3BA6D8)
 
+
+    def test_does_not_match_stale_adrp_after_register_is_reloaded(self):
+        from scripts.audit_initializer_code import find_global_pointer_slot
+        site = {
+            "operand": "x8",
+            "context_before": [
+                {"address": "0x1000", "text": "08 00 00 90 adrp x8, 0 ; 0xd72000"},
+                {"address": "0x1004", "text": "08 01 40 f9 ldr x8, [x8]"},
+                {"address": "0x1008", "text": "e8 07 40 f9 ldr x8, [sp, #0x8]"},
+                {"address": "0x100c", "text": "08 01 40 f9 ldr x8, [x8]"},
+            ],
+        }
+        self.assertIsNone(find_global_pointer_slot(site))
+
     def test_marks_missing_disassembly_as_unresolved(self):
         rows = parse_disassembly_output("## 0x2000: no containing function", ["0x2000"])
         self.assertEqual(rows[0]["resolution"], "unresolved")
