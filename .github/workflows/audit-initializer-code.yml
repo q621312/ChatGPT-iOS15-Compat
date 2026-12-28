@@ -1,0 +1,56 @@
+name: Audit static initializer call edges
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/audit-initializer-code.yml"
+      - "scripts/audit_initializer_code.py"
+      - "scripts/audit_initializer_targets.py"
+      - "scripts/disassemble_macho_functions.py"
+      - "tests/test_audit_initializer_code.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm unzip
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download and verify pinned Release IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.0.0/ChatGPT_1.2026.342.ipa
+          EXPECTED_SHA256: cee7a761ba17d570b27a7551db10a3e1e37803cd7c06a84c573bdd47d871b286
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" | sha256sum --check -
+      - name: Validate analysis scripts
+        run: python -m compileall -q scripts tests
+      - name: Resolve initializer targets
+        run: |
+          python scripts/audit_initializer_targets.py --ipa "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/startup-initializers.json"
+      - name: Disassemble initializer targets and summarize calls
+        run: |
+          set -euo pipefail
+          OBJDUMP="$(command -v llvm-objdump)"
+          python scripts/audit_initializer_code.py --ipa "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --initializer-json "$RUNNER_TEMP/startup-initializers.json" --objdump "$OBJDUMP" --json "$RUNNER_TEMP/initializer-code.json"
+      - name: Upload initializer evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-v1-initializer-code
+          path: ${{ runner.temp }}/*.json
+          retention-days: 14
+      - name: Remove downloaded IPA
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa"
