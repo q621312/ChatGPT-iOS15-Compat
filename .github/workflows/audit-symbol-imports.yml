@@ -13,6 +13,7 @@ on:
       - "scripts/join_xref_indirect.py"
       - "scripts/extract_function_context.py"
       - "scripts/audit_callback_pair_flow.py"
+      - "scripts/audit_function_pointer_refs.py"
       - "tests/**"
   workflow_dispatch:
 
@@ -221,6 +222,9 @@ jobs:
           python -m json.tool "$RUNNER_TEMP/main-hop3-function-context.json" > /dev/null
           python scripts/audit_callback_pair_flow.py "$RUNNER_TEMP/framework-hop2-function-context.json" --json "$RUNNER_TEMP/framework-callback-pair-flow.json"
           python -m json.tool "$RUNNER_TEMP/framework-callback-pair-flow.json" > /dev/null
+          echo "===== Raw pointer-sized references to framework second-hop functions ====="
+          python scripts/audit_function_pointer_refs.py "$RUNNER_TEMP/chatgpt-framework" --targets-json "$RUNNER_TEMP/framework-hop2-targets.json" --json "$RUNNER_TEMP/framework-function-pointer-refs.json"
+          python -m json.tool "$RUNNER_TEMP/framework-function-pointer-refs.json" > /dev/null
       - name: Upload address-level audit evidence
         uses: actions/upload-artifact@v4
         with:
@@ -245,6 +249,7 @@ jobs:
             ${{ runner.temp }}/framework-hop2-function-context.json
             ${{ runner.temp }}/main-hop3-function-context.json
             ${{ runner.temp }}/framework-callback-pair-flow.json
+            ${{ runner.temp }}/framework-function-pointer-refs.json
           if-no-files-found: error
           retention-days: 14
       - name: Remove downloaded IPA
