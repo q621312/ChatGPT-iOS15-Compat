@@ -10,6 +10,7 @@ on:
       - "scripts/audit_direct_callers.py"
       - "scripts/audit_indirect_branches.py"
       - "scripts/join_xref_callers.py"
+      - "scripts/join_xref_indirect.py"
       - "tests/**"
   workflow_dispatch:
 
@@ -208,6 +209,9 @@ jobs:
           python scripts/audit_indirect_branches.py "$RUNNER_TEMP/chatgpt-framework" --targets-json "$RUNNER_TEMP/framework-hop2-targets.json" --json "$RUNNER_TEMP/framework-hop2-indirect.json"
           echo "===== Indirect branch inventory for iOS 15 AppIntents hop-3 targets ====="
           python scripts/audit_indirect_branches.py "$RUNNER_TEMP/main-executable" --targets-json "$RUNNER_TEMP/main-hop3-targets.json" --json "$RUNNER_TEMP/main-hop3-indirect.json"
+          echo "===== Bind-xref and indirect-site function correlation ====="
+          python scripts/join_xref_indirect.py --xrefs "$RUNNER_TEMP/main-xrefs.json" --indirect "$RUNNER_TEMP/main-hop3-indirect.json" --json "$RUNNER_TEMP/main-xref-indirect.json"
+          python scripts/join_xref_indirect.py --xrefs "$RUNNER_TEMP/framework-xrefs.json" --indirect "$RUNNER_TEMP/framework-hop2-indirect.json" --json "$RUNNER_TEMP/framework-xref-indirect.json"
       - name: Upload address-level audit evidence
         uses: actions/upload-artifact@v4
         with:
@@ -227,6 +231,8 @@ jobs:
             ${{ runner.temp }}/main-hop3-callers.json
             ${{ runner.temp }}/framework-hop2-indirect.json
             ${{ runner.temp }}/main-hop3-indirect.json
+            ${{ runner.temp }}/main-xref-indirect.json
+            ${{ runner.temp }}/framework-xref-indirect.json
           if-no-files-found: error
           retention-days: 14
       - name: Remove downloaded IPA
