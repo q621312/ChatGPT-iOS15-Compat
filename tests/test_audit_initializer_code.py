@@ -34,13 +34,13 @@ class InitializerDisassemblyTests(unittest.TestCase):
         import struct
         struct.pack_into("<Ii", header, 0, 0xFEEDFACF, 0x0100000C)
         struct.pack_into("<I", header, 16, 2)
-        segment = struct.pack("<II16sQQQQiiII", 0x19, 152, b"__TEXT\\0" + b"\\0"*9,
+        segment = struct.pack("<II16sQQQQiiII", 0x19, 152, b"__TEXT\0" + b"\0"*9,
                               0x1000, 0x1000, 0, 0x1000, 7, 5, 1, 0)
-        section = struct.pack("<16s16sQQIIIIIIII", b"__text\\0"+b"\\0"*9,
-                              b"__TEXT\\0"+b"\\0"*9, 0x1000, 0x1000, 0, 2, 0, 0, 0, 0, 0, 0)
+        section = struct.pack("<16s16sQQIIIIIIII", b"__text\0"+b"\0"*9,
+                              b"__TEXT\0"+b"\0"*9, 0x1000, 0x1000, 0, 2, 0, 0, 0, 0, 0, 0)
         symtab_cmd = struct.pack("<IIIIII", 0x2, 24, 32+152, 1, 32+152+16, 6)
         nlist = struct.pack("<IBBHQ", 1, 0x0F, 1, 0, 0x1200)
-        strings = b"\\0_foo\\0"
+        strings = b"\0_foo\0"
         raw = bytes(header) + segment + section + symtab_cmd + nlist + strings
         sections, symbols = parse_macho_symbols(raw)
         resolved = resolve_call_target("0x1204", sections, symbols)
