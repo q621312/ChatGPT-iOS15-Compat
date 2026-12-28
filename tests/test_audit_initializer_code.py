@@ -48,6 +48,30 @@ class InitializerDisassemblyTests(unittest.TestCase):
         self.assertEqual(resolved["nearest_symbol"], "_foo")
         self.assertEqual(resolved["offset_from_nearest_symbol"], 4)
 
+
+    def test_resolves_stub_to_indirect_import_symbol(self):
+        import struct
+        header=bytearray(32)
+        struct.pack_into("<Ii",header,0,0xFEEDFACF,0x0100000C)
+        struct.pack_into("<I",header,16,3)
+        segment=struct.pack("<II16sQQQQiiII",0x19,152,b"__TEXT\0"+b"\0"*9,
+            0x1000,0x1000,0,0x1000,7,5,1,0)
+        section=struct.pack("<16s16sQQIIIIIIII",b"__stubs\0"+b"\0"*8,
+            b"__TEXT\0"+b"\0"*9,0x1000,12,0,2,0,0,0x8,0,12,0)
+        symoff=32+152+24+80+80
+        stroff=symoff+16
+        indoff=stroff+14
+        symtab=struct.pack("<IIIIII",0x2,24,symoff,1,stroff,14)
+        dysym=struct.pack("<20I",0xB,80,*([0]*10),indoff,1,0,0,0,0)
+        nlist=struct.pack("<IBBHQ",1,0x01,0,0,0)
+        strings=b"\0_objc_release\0"
+        indirect=struct.pack("<I",0)
+        raw=bytes(header)+segment+section+symtab+dysym+nlist+strings+indirect
+        sections,symbols,names,indirect_symbols=parse_macho_symbols(raw)
+        resolved=resolve_call_target("0x1004",sections,symbols,names,indirect_symbols)
+        self.assertEqual(resolved["section"],"__TEXT,__stubs")
+        self.assertEqual(resolved["stub_import_symbol"],"_objc_release")
+
     def test_marks_missing_disassembly_as_unresolved(self):
         rows = parse_disassembly_output("## 0x2000: no containing function", ["0x2000"])
         self.assertEqual(rows[0]["resolution"], "unresolved")
