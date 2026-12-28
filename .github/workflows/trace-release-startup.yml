@@ -58,11 +58,7 @@ jobs:
           unzip -p "$IPA" Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPT > "$RUNNER_TEMP/chatgpt-framework"
           for target in main-executable chatgpt-framework; do
             echo "===== $target chained dyld imports ====="
-            python scripts/audit_chained_imports.py "$RUNNER_TEMP/$target" \\
-              --show-library AppIntents --show-library ActivityKit \\
-              --show-library FinanceKit --show-library MarketplaceKit \\
-              --show-library libswiftObservation.dylib --symbol-limit 120 \\
-              || status=$?
+            python scripts/audit_chained_imports.py "$RUNNER_TEMP/$target" --show-library AppIntents --show-library ActivityKit --show-library FinanceKit --show-library MarketplaceKit --show-library libswiftObservation.dylib --symbol-limit 120 || status=$?
             if [ "${status:-0}" -ne 0 ] && [ "${status:-0}" -ne 3 ]; then
               exit "${status}"
             fi
@@ -71,8 +67,7 @@ jobs:
       - name: Audit legacy iOS strong and weak imports
         run: |
           set -euo pipefail
-          python scripts/audit_legacy_import_strength.py "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" \\
-            --json "$RUNNER_TEMP/legacy-import-strength.json"
+          python scripts/audit_legacy_import_strength.py "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/legacy-import-strength.json"
           cat "$RUNNER_TEMP/legacy-import-strength.json"
       - name: Upload legacy import strength evidence
         uses: actions/upload-artifact@v4
