@@ -21,6 +21,10 @@ class InitializerDisassemblyTests(unittest.TestCase):
         self.assertEqual(row["blr_count"], 1)
         self.assertEqual(row["br_count"], 1)
         self.assertEqual(row["direct_call_targets"], ["0x2000"])
+        self.assertEqual(row["indirect_branch_sites"], [
+            {"instruction_address": "0x0000000000001004", "mnemonic": "blr", "operand": "x8"},
+            {"instruction_address": "0x0000000000001008", "mnemonic": "br", "operand": "x9"},
+        ])
 
     def test_accepts_short_arm64_vm_addresses(self):
         output = """## 0x14000 (function=0x14000, size=8)\n14000: 00 00 00 94 bl 0x49af0\n14004: c0 03 5f d6 ret\n"""
