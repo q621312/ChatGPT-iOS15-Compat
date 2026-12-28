@@ -27,6 +27,7 @@ ADD_RE = re.compile(r"^add\s+(x\d+),\s*(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s+
 LDR_RE = re.compile(r"^ldr\s+(x\d+),\s*\[\s*(x\d+)(?:\s*,\s*#?(0x[0-9a-fA-F]+|[0-9]+))?\s*\](?:\s+<[^>]+>)?$", re.I)
 MOV_RE = re.compile(r"^mov\s+(x\d+),\s*(x\d+)$", re.I)
 INDIRECT_BRANCH_RE = re.compile(r"^(blr|br)\s+(x\d+)$", re.I)
+DIRECT_CALL_RE = re.compile(r"^bl\s+", re.I)
 
 
 def split_assembly(line: str) -> str:
@@ -128,6 +129,19 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
                         "bind_slot_vm_address": hex(slot),
                         **meta,
                     })
+            # BLR returns to this function and, like BL, may clobber x0-x18
+            # and x30. Do not carry stale bind pointers across the call.
+            if kind.lower() == "blr":
+                for reg in [*(f"x{i}" for i in range(19)), "x30"]:
+                    registers.pop(reg, None)
+                    loaded_bindings.pop(reg, None)
+            continue
+        if DIRECT_CALL_RE.match(assembly):
+            # A direct function call has the same AAPCS64 caller-saved
+            # clobbers; stale register values must not create false BLR hits.
+            for reg in [*(f"x{i}" for i in range(19)), "x30"]:
+                registers.pop(reg, None)
+                loaded_bindings.pop(reg, None)
             continue
 
         # Any other instruction with an X-register destination kills its value.
