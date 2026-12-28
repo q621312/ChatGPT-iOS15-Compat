@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Correlate Swift-style function/context pointer pairs across selected functions."""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+PAIR_RE = re.compile(
+    r"^(stp|ldp)\s+(x[0-9]+)\s*,\s*(x[0-9]+)\s*,\s*"
+    r"\[\s*(x[0-9]+)(?:\s*,\s*#?([^\]]+))?\s*\]$",
+    re.IGNORECASE,
+)
+BLR_RE = re.compile(r"^blr\s+(x[0-9]+)\s*$", re.IGNORECASE)
+
+
+def analyze_callback_pairs(data):
+    observations = []
+    for function in data.get("functions", []):
+        instructions = function.get("instructions", [])
+        for index, row in enumerate(instructions):
+            match = PAIR_RE.match(row.get("assembly", "").strip())
+            if not match:
+                continue
+            mnemonic, first, second, base, offset = match.groups()
+            first, second, base = first.lower(), second.lower(), base.lower()
+            next_calls = []
+            for candidate in instructions[index + 1:index + 3]:
+                branch = BLR_RE.match(candidate.get("assembly", "").strip())
+                if branch and branch.group(1).lower() == first:
+                    next_calls.append(candidate.get("address"))
+                    break
+            observations.append({
+                "function_address": function.get("function_address"),
+                "instruction": row.get("address"),
+                "operation": "store" if mnemonic.lower() == "stp" else "load",
+                "register_pair": [first, second],
+                "base_register": base,
+                "field_offset": (offset or "0").strip().lower(),
+                "followed_by_indirect_call": bool(next_calls),
+                "indirect_call_instruction": next_calls[0] if next_calls else None,
+            })
+
+    groups = {}
+    for row in observations:
+        key = (
+            row["base_register"], row["field_offset"],
+            tuple(row["register_pair"]),
+        )
+        groups.setdefault(key, []).append(row)
+
+    correlations = []
+    for (base, offset, registers), rows in sorted(groups.items()):
+        stores = [r for r in rows if r["operation"] == "store"]
+        loads = [r for r in rows if r["operation"] == "load"]
+        if stores and loads:
+            correlations.append({
+                "base_register": base,
+                "field_offset": offset,
+                "register_pair": list(registers),
+                "stores": stores,
+                "loads": loads,
+                "store_function_count": len({r["function_address"] for r in stores}),
+                "load_function_count": len({r["function_address"] for r in loads}),
+            })
+    return {
+        "function_count": len(data.get("functions", [])),
+        "pair_observation_count": len(observations),
+        "cross_function_pair_count": len(correlations),
+        "observations": observations,
+        "cross_function_correlations": correlations,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input", type=Path)
+    parser.add_argument("--json", type=Path, required=True)
+    args = parser.parse_args()
+    data = json.loads(args.input.read_text(encoding="utf-8"))
+    result = analyze_callback_pairs(data)
+    args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(f"Pair observations: {result['pair_observation_count']}")
+    print(f"Cross-function pair correlations: {result['cross_function_pair_count']}")
+    for row in result["cross_function_correlations"]:
+        print(f"{row['base_register']}+{row['field_offset']} "
+              f"pair={','.join(row['register_pair'])} "
+              f"stores={len(row['stores'])} loads={len(row['loads'])}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
