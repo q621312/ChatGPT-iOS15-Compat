@@ -11,6 +11,65 @@ import json
 from pathlib import Path
 
 
+def parse_macho_file_ranges(binary: bytes):
+    """Return file-backed segment/section ranges for a thin 64-bit Mach-O."""
+    import struct
+
+    if len(binary) < 32 or binary[:4] != b"\\xcf\\xfa\\xed\\xfe":
+        return {"supported": False, "reason": "not_thin_little_endian_macho64", "ranges": []}
+    ncmds = struct.unpack_from("<I", binary, 16)[0]
+    offset = 32
+    ranges = []
+    for _ in range(ncmds):
+        if offset + 8 > len(binary):
+            return {"supported": False, "reason": "truncated_load_command", "ranges": []}
+        cmd, cmdsize = struct.unpack_from("<II", binary, offset)
+        if cmdsize < 8 or offset + cmdsize > len(binary):
+            return {"supported": False, "reason": "invalid_load_command_size", "ranges": []}
+        if cmd == 0x19 and cmdsize >= 72:  # LC_SEGMENT_64
+            segname = binary[offset + 8:offset + 24].split(b"\\0", 1)[0].decode("utf-8", "replace")
+            vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", binary, offset + 24)
+            nsects = struct.unpack_from("<I", binary, offset + 64)[0]
+            ranges.append({
+                "kind": "segment", "name": segname, "file_start": fileoff,
+                "file_end": fileoff + filesize, "vm_start": vmaddr,
+                "vm_end": vmaddr + vmsize,
+            })
+            section_offset = offset + 72
+            for index in range(nsects):
+                pos = section_offset + index * 80
+                if pos + 80 > offset + cmdsize:
+                    break
+                sectname = binary[pos:pos + 16].split(b"\\0", 1)[0].decode("utf-8", "replace")
+                secseg = binary[pos + 16:pos + 32].split(b"\\0", 1)[0].decode("utf-8", "replace")
+                addr, size = struct.unpack_from("<QQ", binary, pos + 32)
+                file_offset = struct.unpack_from("<I", binary, pos + 48)[0]
+                # S_ZEROFILL and its variants have no bytes in the file.
+                flags = struct.unpack_from("<I", binary, pos + 64)[0]
+                section_type = flags & 0xff
+                if section_type not in (1, 0x0c, 0x12) and size:
+                    ranges.append({
+                        "kind": "section", "name": f"{secseg},{sectname}",
+                        "file_start": file_offset, "file_end": file_offset + size,
+                        "vm_start": addr, "vm_end": addr + size,
+                    })
+        offset += cmdsize
+    return {"supported": True, "reason": None, "ranges": ranges}
+
+
+def map_file_offset(file_offset: int, ranges: list[dict]):
+    matches = []
+    for item in ranges:
+        if item["file_start"] <= file_offset < item["file_end"]:
+            matches.append({
+                "kind": item["kind"], "name": item["name"],
+                "vm_address": hex(item["vm_start"] + file_offset - item["file_start"]),
+                "range_file_start": hex(item["file_start"]),
+                "range_file_end": hex(item["file_end"]),
+            })
+    return matches
+
+
 def find_raw_references(binary: bytes, targets: list[int]):
     rows = []
     seen = set()
@@ -56,7 +115,7 @@ def find_raw_references(binary: bytes, targets: list[int]):
     return {
         "target_count": len(set(targets)),
         "raw_reference_count": len(rows),
-        "scan_semantics": "aligned_raw_little_endian_absolute_values",
+        "scan_semantics": "aligned_raw_little_endian_absolute_values",\n        "macho_file_mapping_supported": macho_ranges["supported"],\n        "macho_file_mapping_reason": macho_ranges["reason"],
         "limitations": [
             "does_not_decode_chained_fixups",
             "does_not_decode_pointer_authentication",
