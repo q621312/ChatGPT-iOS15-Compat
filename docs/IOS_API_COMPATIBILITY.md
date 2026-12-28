@@ -109,3 +109,7 @@ Evidence:
 - Detailed measured tables and limitations: [RELEASE_DYLIB_LOAD_STRENGTH_RUN_CC892639.md](../analysis/reports/RELEASE_DYLIB_LOAD_STRENGTH_RUN_CC892639.md)
 
 This is still static loader evidence, not an iOS 15/16 device launch test or a compatibility patch. Do not change only the dylib load command and assume safety: every affected bind site and code path must be made availability-safe or supplied with a valid compatible implementation.
+
+### Exact install-name cross-check
+
+A follow-up audit preserved exact install names. AppIntents, ActivityKit, FinanceKit, and MarketplaceKit resolve through absolute `/System/Library/Frameworks/...` install names; libswiftObservation resolves through `/usr/lib/swift/libswiftObservation.dylib`. These are OS paths, not `@rpath` references to an app-embedded copy. Evidence: [Run 52248966437](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52248966437), artifact `18030782438`. Exact paths are listed in the detailed [dylib-load report](../analysis/reports/RELEASE_DYLIB_LOAD_STRENGTH_RUN_CC892639.md).
