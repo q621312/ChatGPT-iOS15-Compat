@@ -11,6 +11,7 @@ import json
 import zipfile
 from collections import Counter
 from pathlib import Path
+import struct
 
 try:
     from .audit_chained_imports import parse_chained_imports, decode_chained_bind_sites
@@ -24,6 +25,18 @@ TARGETS = {
     "MarketplaceKit": {"ios15": True, "ios16_2": True},
     "libswiftObservation.dylib": {"ios15": True, "ios16_2": True},
 }
+LC_LOAD_DYLIB = 0x0C
+LC_LAZY_LOAD_DYLIB = 0x20
+LC_LOAD_WEAK_DYLIB = 0x80000018
+LC_REEXPORT_DYLIB = 0x8000001F
+LC_LOAD_UPWARD_DYLIB = 0x80000023
+DYLIB_LOAD_COMMANDS = {
+    LC_LOAD_DYLIB: ("LC_LOAD_DYLIB", "strong"),
+    LC_LAZY_LOAD_DYLIB: ("LC_LAZY_LOAD_DYLIB", "deferred"),
+    LC_LOAD_WEAK_DYLIB: ("LC_LOAD_WEAK_DYLIB", "weak"),
+    LC_REEXPORT_DYLIB: ("LC_REEXPORT_DYLIB", "strong"),
+    LC_LOAD_UPWARD_DYLIB: ("LC_LOAD_UPWARD_DYLIB", "strong"),
+}
 IMAGES = {
     "main": "Payload/ChatGPT.app/ChatGPT",
     "ChatGPT.framework": "Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPT",
@@ -33,6 +46,69 @@ IMAGES = {
 
 def basename(library: str) -> str:
     return library.rsplit("/", 1)[-1]
+
+
+
+def parse_dylib_load_commands(raw: bytes) -> list[dict]:
+    """Read dylib load-command strength separately from per-symbol weak imports."""
+    if len(raw) < 32:
+        raise ValueError("file is too small for a Mach-O header")
+    magic, cpu_type, _, _, ncmds, sizeofcmds, _, _ = struct.unpack_from("<IiiIIIII", raw, 0)
+    if magic != 0xFEEDFACF or cpu_type != 0x0100000C:
+        raise ValueError("only thin little-endian arm64 Mach-O images are supported")
+    command_end = 32 + sizeofcmds
+    if command_end > len(raw):
+        raise ValueError("load-command region extends beyond file")
+    records = []
+    cursor = 32
+    for _ in range(ncmds):
+        if cursor + 8 > command_end:
+            raise ValueError("truncated load command header")
+        command, command_size = struct.unpack_from("<II", raw, cursor)
+        if command_size < 8 or cursor + command_size > command_end:
+            raise ValueError("malformed load command size")
+        if command in DYLIB_LOAD_COMMANDS:
+            if command_size < 24:
+                raise ValueError("truncated dylib load command")
+            name_offset = struct.unpack_from("<I", raw, cursor + 8)[0]
+            if name_offset >= command_size:
+                raise ValueError("dylib name offset outside load command")
+            start = cursor + name_offset
+            end = raw.find(b"\0", start, cursor + command_size)
+            if end < 0:
+                raise ValueError("unterminated dylib install name")
+            command_name, strength = DYLIB_LOAD_COMMANDS[command]
+            install_name = raw[start:end].decode("utf-8", "replace")
+            records.append({
+                "install_name": install_name,
+                "library": basename(install_name),
+                "command": command_name,
+                "load_strength": strength,
+            })
+        cursor += command_size
+    return records
+
+
+def summarize_load_commands(records: list[dict]) -> dict:
+    counts = Counter()
+    commands = {}
+    for item in records:
+        name = item["library"]
+        if name not in TARGETS:
+            continue
+        strength = item["load_strength"]
+        counts[(name, strength)] += 1
+        commands.setdefault(name, []).append(item["command"])
+    return {
+        name: {
+            "strong_dylib_load_commands": counts[(name, "strong")],
+            "weak_dylib_load_commands": counts[(name, "weak")],
+            "deferred_dylib_load_commands": counts[(name, "deferred")],
+            "load_command_types": sorted(commands.get(name, [])),
+        }
+        for name in TARGETS
+        if name in commands
+    }
 
 
 def summarize_records(import_records: list[dict], bind_sites: list[dict]) -> dict:
@@ -86,12 +162,14 @@ def summarize_image(raw: bytes) -> dict:
     if not imports_result.get("supported"):
         return {"supported": False, "reason": imports_result.get("reason"), "targets": {}}
     bind_result = decode_chained_bind_sites(raw, imports_result["imports"])
+    load_commands = parse_dylib_load_commands(raw)
     return {
         "supported": True,
         "imports_format": imports_result.get("imports_format"),
         "bind_site_count": bind_result.get("bind_site_count"),
         "unsupported_pointer_formats": bind_result.get("unsupported_pointer_formats", []),
         "invalid_import_ordinal_count": bind_result.get("invalid_import_ordinal_count", 0),
+        "dylib_load_commands": summarize_load_commands(load_commands),
         "targets": summarize_records(imports_result["imports"], bind_result.get("bind_sites", [])),
     }
 
