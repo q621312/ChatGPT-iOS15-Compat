@@ -134,10 +134,14 @@ def parse_disassembly_output(output: str, requested: list[str]) -> list[dict]:
     records = []
     current = None
     by_target = {}
+    recent_instructions = []
+    pending_indirect = []
     for line in output.splitlines():
         header = HEADER_RE.match(line.strip())
         if header:
             target, kind, start, size = header.groups()
+            recent_instructions = []
+            pending_indirect = []
             current = {
                 "target": target.lower(),
                 "resolution": kind,
@@ -161,6 +165,11 @@ def parse_disassembly_output(output: str, requested: list[str]) -> list[dict]:
             continue
         current["instruction_count"] += 1
         assembly = match.group(2)
+        instruction = {"address": "0x" + match.group(1).lower().removeprefix("0x"), "text": assembly.strip()}
+        for pending in pending_indirect:
+            if len(pending["context_after"]) < 4:
+                pending["context_after"].append(instruction)
+        pending_indirect = [pending for pending in pending_indirect if len(pending["context_after"]) < 4]
         columns = assembly.split("\t")
         if len(columns) >= 2:
             assembly = " ".join(columns[-2:])
@@ -171,11 +180,18 @@ def parse_disassembly_output(output: str, requested: list[str]) -> list[dict]:
         mnemonic = mnemonic.lower()
         current[mnemonic + "_count"] += 1
         if mnemonic in ("blr", "br"):
-            current["indirect_branch_sites"].append({
-                "instruction_address": "0x" + match.group(1).lower().removeprefix("0x"),
+            site = {
+                "instruction_address": instruction["address"],
                 "mnemonic": mnemonic,
                 "operand": operand.strip(),
-            })
+                "context_before": list(recent_instructions[-8:]),
+                "context_after": [],
+            }
+            current["indirect_branch_sites"].append(site)
+            pending_indirect.append(site)
+        recent_instructions.append(instruction)
+        if len(recent_instructions) > 8:
+            recent_instructions.pop(0)
         if mnemonic == "bl":
             target_match = DIRECT_TARGET_RE.search(operand)
             if target_match:
