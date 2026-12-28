@@ -84,3 +84,23 @@ Not proved:
 ## Next engineering gate
 
 Before modifying the release binary, trace each strong dependency through the image's initializer and startup paths, identify which imports are reachable from mandatory initialization, and distinguish optional feature code from runtime/compiler support. Any prototype patch must preserve the original IPA and be validated on a duplicate, then checked with dyld/load-command and bind-site audits before device testing.
+
+## Exact install-name verification (Run 9d3b1108)
+
+A follow-up run preserved and checked each exact install name, rather than reporting only its basename.
+
+| Image | Dependency | Exact install name |
+|---|---|---|
+| Main executable | AppIntents | `/System/Library/Frameworks/AppIntents.framework/AppIntents` |
+| Main executable | ActivityKit | `/System/Library/Frameworks/ActivityKit.framework/ActivityKit` |
+| Main executable | libswiftObservation | `/usr/lib/swift/libswiftObservation.dylib` |
+| ChatGPT.framework | AppIntents | `/System/Library/Frameworks/AppIntents.framework/AppIntents` |
+| ChatGPT.framework | ActivityKit | `/System/Library/Frameworks/ActivityKit.framework/ActivityKit` |
+| ChatGPT.framework | FinanceKit | `/System/Library/Frameworks/FinanceKit.framework/FinanceKit` |
+| ChatGPT.framework | MarketplaceKit | `/System/Library/Frameworks/MarketplaceKit.framework/MarketplaceKit` |
+| ChatGPT.framework | libswiftObservation | `/usr/lib/swift/libswiftObservation.dylib` |
+| OpenAIXPlat.framework | libswiftObservation | `/usr/lib/swift/libswiftObservation.dylib` |
+
+These are absolute system install names, not `@rpath` references to app-embedded copies. The dependency cannot be made available on an older OS merely by renaming an app-bundled framework. The exact-path artifact was produced by workflow [Run 52248966437](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52248966437), commit `9d3b110836d54ae3f85ef5f216322f0bd06aaeb6`, artifact ID `18030782438`, SHA-256 `f8ba538acc8bf060cdd24c3112cd74d25892e1e5dc6282d9412f750c8fd1d116`.
+
+The exact-path follow-up does not change the original import counts. It strengthens the loader-risk conclusion: the affected install names point to OS locations that do not exist on the target legacy systems.
