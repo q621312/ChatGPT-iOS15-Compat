@@ -64,7 +64,11 @@ def parse_function_starts(raw: bytes) -> list[int]:
             dataoff, datasize = struct.unpack_from("<II", raw, cursor + 8)
             function_data = raw[dataoff:dataoff + datasize]
         cursor += command_size
-    if text_vmaddr is None or function_data is None:\n        return []\n    if dataoff + datasize > len(raw):\n        raise ValueError("LC_FUNCTION_STARTS data extends beyond Mach-O image")\n    starts, offset, address = [], 0, text_vmaddr
+    if text_vmaddr is None or function_data is None:
+        return []
+    if dataoff + datasize > len(raw):
+        raise ValueError("LC_FUNCTION_STARTS data extends beyond Mach-O image")
+    starts, offset, address = [], 0, text_vmaddr
     while offset < len(function_data):
         value = 0
         shift = 0
@@ -91,7 +95,9 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
     instruction_count = 0
     mnemonic_counts: dict[str, int] = {}
     adrp_samples: list[str] = []
-    function_starts = sorted(function_starts or [])\n    for raw_line in lines:\n        label = LABEL_RE.match(raw_line.strip())
+    function_starts = sorted(function_starts or [])
+    for raw_line in lines:
+        label = LABEL_RE.match(raw_line.strip())
         if label:
             current_function = label.group(2)
             registers.clear()
@@ -100,7 +106,11 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
         match = INSN_RE.match(raw_line)
         if not match:
             continue
-        address = int(match.group(1), 16)\n        if function_starts:\n            index = bisect.bisect_right(function_starts, address) - 1\n            current_function = hex(function_starts[index]) if index >= 0 else None\n        assembly = split_assembly(match.group(2)).split(" // ", 1)[0].strip()
+        address = int(match.group(1), 16)
+        if function_starts:
+            index = bisect.bisect_right(function_starts, address) - 1
+            current_function = hex(function_starts[index]) if index >= 0 else None
+        assembly = split_assembly(match.group(2)).split(" // ", 1)[0].strip()
         if not assembly:
             continue
         instruction_count += 1
@@ -231,7 +241,8 @@ def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
     process = subprocess.Popen(command, text=True, stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, errors="replace")
     assert process.stdout is not None
-    function_starts = parse_function_starts(image.read_bytes())\n    result = parse_instruction_references(process.stdout, slots, function_starts)
+    function_starts = parse_function_starts(image.read_bytes())
+    result = parse_instruction_references(process.stdout, slots, function_starts)
     returncode = process.wait()
     if returncode:
         raise RuntimeError(f"llvm-objdump failed ({returncode})")
