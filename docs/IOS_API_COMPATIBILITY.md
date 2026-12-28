@@ -258,11 +258,44 @@ OpenAIXPlat.framework:
   compiler-generated metadata, or indirect access patterns outside this scanner's scope.
 
 Important limitations and next analysis:
-- The scan's `function` field is currently null for these hits; symbol-to-function ownership
-  has not yet been resolved.
+- The original Run 52265787131 did not resolve function ownership. The follow-up Run 52268484136 now maps each hit to the nearest preceding `LC_FUNCTION_STARTS` entry; see the function-level results below.
 - Indirect branch observations are not a complete call graph. In particular, BR/BLR
   register provenance, register clobbers, and tail-call paths need stronger validation.
 - A nonzero bind-slot reference proves a static address reference, not that it is reached
   at startup. A zero result only means this specific instruction pattern did not match.
 - No load-command rewriting, weak-link conversion, shim injection, or IPA patch is considered
   safe on this evidence alone.
+
+
+## Function ownership resolution (Run 52268484136)
+
+The next scan successfully decoded the pinned IPA's Mach-O `LC_FUNCTION_STARTS` data and assigned each matching bind-slot load to the nearest preceding function start. This removes the previous limitation where every hit had a null `function` field.
+
+- Full IPA audit: [Run 52268484136](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52268484136), passed.
+- Static checks: [Run 52268484297](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52268484297), passed.
+- Artifact ID: `18038607856`; SHA-256: `a45c22a723e48af70eb2de9b22c8f96401cc158eee9b5e3459fa63f7cf3d1a86`.
+
+### Function-level reference coverage
+
+| Image | Framework | Instruction references | Distinct bind slots | Distinct owning functions |
+|---|---|---:|---:|---:|
+| Main executable | AppIntents | 198 | 49 | 92 |
+| ChatGPT.framework | ActivityKit | 110 | 16 | 34 |
+| ChatGPT.framework | FinanceKit | 26 | 10 | 7 |
+| ChatGPT.framework | MarketplaceKit | 12 | 6 | 2 |
+| ChatGPT.framework | AppIntents | 2 | 1 | 1 |
+| ChatGPT.framework | libswiftObservation | 4 | 1 | 2 |
+| OpenAIXPlat.framework | libswiftObservation | 0 | 0 | 0 resolved by this scanner |
+
+The main executable's 198 AppIntents instruction references are spread across **92 distinct function-start ranges**. In ChatGPT.framework, ActivityKit references occupy 34 function ranges, FinanceKit 7, MarketplaceKit 2, AppIntents 1, and Observation 2. The core framework therefore has 46 distinct function ranges containing at least one hit across these target frameworks (some functions may reference more than one framework).
+
+### What this changes
+
+1. We can now group each import's instruction references by a concrete function address, rather than treating the whole binary as one undifferentiated consumer.
+2. MarketplaceKit is the narrowest candidate for further caller analysis in ChatGPT.framework: six bind slots are referenced from two function ranges. FinanceKit spans seven ranges. These are analysis priorities, **not yet safe feature-removal boundaries**.
+3. ActivityKit is much more distributed (34 function ranges), and main-executable AppIntents is distributed across 92 ranges. Blanket removal or weak-linking is not justified.
+4. OpenAIXPlat still has eight Observation bind slots and no matches under this scanner's ADRP/ADD/LDR-in-`__text` model. The result remains inconclusive for those slots.
+
+### Validation and limitations
+
+The audit's focused tests include decoding ULEB128 function-start deltas and assigning an instruction to the nearest preceding function start. Both the full IPA audit and repository static checks passed. The function address is a Mach-O function-start boundary, not a recovered source-level symbol name. This analysis still does not prove runtime reachability, complete indirect-call provenance, or cold-start execution. It does not make any Swift ABI shim or binary patch safe by itself.
