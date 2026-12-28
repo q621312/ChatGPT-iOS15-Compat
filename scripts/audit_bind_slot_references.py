@@ -26,6 +26,7 @@ ADRP_RE = re.compile(r"^adrp\s+(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)$", re.I)
 ADD_RE = re.compile(r"^add\s+(x\d+),\s*(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)$", re.I)
 LDR_RE = re.compile(r"^ldr\s+(x\d+),\s*\[\s*(x\d+)(?:\s*,\s*#?(0x[0-9a-fA-F]+|[0-9]+))?\s*\]$", re.I)
 MOV_RE = re.compile(r"^mov\s+(x\d+),\s*(x\d+)$", re.I)
+INDIRECT_BRANCH_RE = re.compile(r"^(blr|br)\s+(x\d+)$", re.I)
 
 
 def split_assembly(line: str) -> str:
