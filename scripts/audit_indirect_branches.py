@@ -31,7 +31,7 @@ ALL_MNEMONICS = CALL_MNEMONICS | JUMP_MNEMONICS
 
 
 def classify_indirect_site(register, preceding_instructions):
-    """Classify literal-pool helpers and direct object-field function loads."""
+    """Classify helpers and trace object-field loads/stores within the current function."""
     for row in reversed(preceding_instructions):
         assembly = row["assembly"]
         if "literal pool symbol address:" in assembly and re.search(
@@ -92,7 +92,7 @@ def classify_indirect_site(register, preceding_instructions):
                 "base_register": base.lower(),
                 "field_offset": (offset or "0").strip(),
                 "paired_destination": paired,
-                "same_window_stores": stores,
+                "function_scope_stores": stores,
             }
 
         # Stop at a possible redefinition; never attribute an older load
@@ -115,6 +115,7 @@ def scan_indirect_branches(lines, function_starts, targets):
     index = -1
     current_function = None
     recent = deque(maxlen=8)
+    selected_function_instructions = []
     instruction_count = 0
     indirect_counts = {name: 0 for name in ALL_MNEMONICS}
     selected = {target: [] for target in targets}
@@ -133,6 +134,7 @@ def scan_indirect_branches(lines, function_starts, targets):
         next_function = starts[index] if index >= 0 else None
         if next_function != current_function:
             recent.clear()
+            selected_function_instructions = []
         current_function = next_function
 
         assembly = match.group(2).replace("\t", " ").strip()
@@ -145,7 +147,9 @@ def scan_indirect_branches(lines, function_starts, targets):
             if current_function in selected:
                 selected_counts[current_function][mnemonic] += 1
                 preceding = list(recent)
-                classification = classify_indirect_site(register.lower(), preceding)
+                classification = classify_indirect_site(
+                    register.lower(), selected_function_instructions
+                )
                 selected[current_function].append({
                     "instruction": hex(address),
                     "mnemonic": mnemonic,
@@ -153,7 +157,10 @@ def scan_indirect_branches(lines, function_starts, targets):
                     "preceding_instructions": preceding,
                     **classification,
                 })
-        recent.append({"address": hex(address), "assembly": assembly})
+        instruction_row = {"address": hex(address), "assembly": assembly}
+        recent.append(instruction_row)
+        if current_function in selected:
+            selected_function_instructions.append(instruction_row)
 
     rows = []
     for target in sorted(targets):
