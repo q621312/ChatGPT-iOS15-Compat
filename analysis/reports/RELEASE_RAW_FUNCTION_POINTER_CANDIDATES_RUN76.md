@@ -41,3 +41,22 @@ A parser was added to map raw candidate file offsets to thin arm64 Mach-O segmen
 ## Compatibility status
 
 No compatibility shim or patched IPA was produced. No iOS 15/16 device installation, launch, or feature validation was performed. Actual compatibility completion remains iOS 15: 0%; iOS 16: 0%.
+
+
+## Run 86 follow-up — Mach-O section mapping verified
+
+The mapping extension was corrected and executed against the same pinned Release IPA in [Run 86](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52238400177). Static audit tests, pinned IPA SHA-256 verification, the full main/framework audit, and artifact upload all succeeded. Artifact ID: `18026588772`; artifact digest: `sha256:7e4dff342c24a000039d128a88727fd5775d7ee2944b68d63d6f629bc164dea3`.
+
+The one raw candidate maps as follows:
+- Target: `0x8ef07a4`
+- File offset: `0xc6a0a9c`
+- Segment: `__TEXT`
+- Section: `__TEXT,__unwind_info`
+
+This is unwind metadata, not ordinary `__text` instructions or a data-constant section. The candidate is therefore reclassified as an unwind-metadata byte coincidence and **not evidence of a function-pointer reference**. This removes the only positive raw-byte hit from the pointer hypothesis; it does not rule out references encoded through chained fixups, relative pointers, pointer authentication, or instructions.
+
+The scanner now also classifies future raw hits by their containing section, with explicit output labels for unwind metadata, executable text, non-executable sections, and unmapped candidates. These labels are location-based triage only and do not prove pointer semantics. Regression tests were added for each class. The new classification code is committed but awaits its next CI run.
+
+## Compatibility status
+
+No compatibility shim or patched IPA has been produced. No iOS 15/16 device installation, launch, or feature validation has been performed. Actual compatibility completion remains iOS 15: 0%; iOS 16: 0%.
