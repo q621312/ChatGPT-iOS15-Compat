@@ -8,8 +8,10 @@ a complete ARM64 data-flow engine or runtime reachability proof.
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import re
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -40,7 +42,49 @@ def parse_int(value: str | None) -> int:
     return 0 if value is None else int(value, 0)
 
 
-def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) -> dict:
+def parse_function_starts(raw: bytes) -> list[int]:
+    """Decode LC_FUNCTION_STARTS into sorted __TEXT VM addresses."""
+    if len(raw) < 32:
+        raise ValueError("file is too small for a Mach-O header")
+    magic, cpu_type, _, _, ncmds, sizeofcmds, _, _ = struct.unpack_from("<IiiIIIII", raw, 0)
+    if magic != 0xFEEDFACF or cpu_type != 0x0100000C:
+        raise ValueError("only thin little-endian arm64 Mach-O images are supported")
+    cursor, command_end = 32, 32 + sizeofcmds
+    text_vmaddr = None
+    function_data = None
+    for _ in range(ncmds):
+        command, command_size = struct.unpack_from("<II", raw, cursor)
+        if command_size < 8 or cursor + command_size > command_end:
+            raise ValueError("malformed Mach-O load command")
+        if command == 0x19:  # LC_SEGMENT_64
+            segname = raw[cursor + 8:cursor + 24].split(b"\\0", 1)[0]
+            if segname == b"__TEXT":
+                text_vmaddr = struct.unpack_from("<Q", raw, cursor + 24)[0]
+        elif command == 0x26:  # LC_FUNCTION_STARTS
+            dataoff, datasize = struct.unpack_from("<II", raw, cursor + 8)
+            function_data = raw[dataoff:dataoff + datasize]
+        cursor += command_size
+    if text_vmaddr is None or function_data is None:
+        return []
+    starts, offset, address = [], 0, text_vmaddr
+    while offset < len(function_data):
+        value = 0
+        shift = 0
+        while offset < len(function_data):
+            byte = function_data[offset]
+            offset += 1
+            value |= (byte & 0x7f) << shift
+            if not byte & 0x80:
+                break
+            shift += 7
+        if value == 0:
+            break
+        address += value
+        starts.append(address)
+    return starts
+
+
+def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], function_starts=None) -> dict:
     hits = []
     registers: dict[str, int] = {}
     loaded_bindings: dict[str, int] = {}
@@ -49,8 +93,7 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
     instruction_count = 0
     mnemonic_counts: dict[str, int] = {}
     adrp_samples: list[str] = []
-    for raw_line in lines:
-        label = LABEL_RE.match(raw_line.strip())
+    function_starts = sorted(function_starts or [])\n    for raw_line in lines:\n        label = LABEL_RE.match(raw_line.strip())
         if label:
             current_function = label.group(2)
             registers.clear()
@@ -59,8 +102,7 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
         match = INSN_RE.match(raw_line)
         if not match:
             continue
-        address = int(match.group(1), 16)
-        assembly = split_assembly(match.group(2)).split(" // ", 1)[0].strip()
+        address = int(match.group(1), 16)\n        if function_starts:\n            index = bisect.bisect_right(function_starts, address) - 1\n            current_function = hex(function_starts[index]) if index >= 0 else None\n        assembly = split_assembly(match.group(2)).split(" // ", 1)[0].strip()
         if not assembly:
             continue
         instruction_count += 1
@@ -191,7 +233,7 @@ def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
     process = subprocess.Popen(command, text=True, stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, errors="replace")
     assert process.stdout is not None
-    result = parse_instruction_references(process.stdout, slots)
+    function_starts = parse_function_starts(image.read_bytes())\n    result = parse_instruction_references(process.stdout, slots, function_starts)
     returncode = process.wait()
     if returncode:
         raise RuntimeError(f"llvm-objdump failed ({returncode})")
