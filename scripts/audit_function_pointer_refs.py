@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Find aligned raw pointer-sized references to selected Mach-O function addresses.
+
+This is a candidate generator only: chained fixups, pointer authentication, relative
+pointers, and instruction-encoded references are not decoded here.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+
+def find_raw_references(binary: bytes, targets: list[int]):
+    rows = []
+    seen = set()
+    for target in sorted(set(targets)):
+        for width in (8, 4):
+            if target >= 1 << (width * 8):
+                continue
+            needle = target.to_bytes(width, "little")
+            start = 0
+            while True:
+                offset = binary.find(needle, start)
+                if offset < 0:
+                    break
+                start = offset + 1
+                if offset % width:
+                    continue
+                key = (target, width, offset)
+                if key in seen:
+                    continue
+                seen.add(key)
+                rows.append({
+                    "target_address": hex(target),
+                    "pointer_width": width,
+                    "file_offset": hex(offset),
+                    "alignment": width,
+                    "raw_bytes": needle.hex(),
+                })
+    rows.sort(key=lambda row: (int(row["target_address"], 16),
+                               int(row["file_offset"], 16), row["pointer_width"]))
+    return {"target_count": len(set(targets)), "raw_reference_count": len(rows),
+            "references": rows}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("macho", type=Path)
+    parser.add_argument("--targets-json", type=Path, required=True)
+    parser.add_argument("--json", type=Path, required=True)
+    args = parser.parse_args()
+    data = json.loads(args.targets_json.read_text(encoding="utf-8"))
+    targets = []
+    for value in data.get("targets", []):
+        targets.append(int(value, 16) if isinstance(value, str) else int(value))
+    result = find_raw_references(args.macho.read_bytes(), targets)
+    args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(f"Targets: {result['target_count']}; aligned raw references: {result['raw_reference_count']}")
+    for row in result["references"][:80]:
+        print(f"  {row['target_address']} <- file+{row['file_offset']} ({row['pointer_width']}-byte)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
