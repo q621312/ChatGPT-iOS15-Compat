@@ -14,7 +14,18 @@ from pathlib import Path
 def find_raw_references(binary: bytes, targets: list[int]):
     rows = []
     seen = set()
+    wide_spans = []
     for target in sorted(set(targets)):
+        if target < 1 << 64:
+            needle64 = target.to_bytes(8, "little")
+            start64 = 0
+            while True:
+                offset64 = binary.find(needle64, start64)
+                if offset64 < 0:
+                    break
+                start64 = offset64 + 1
+                if offset64 % 8 == 0:
+                    wide_spans.append((offset64, offset64 + 8))
         for width in (8, 4):
             if target >= 1 << (width * 8):
                 continue
@@ -26,6 +37,8 @@ def find_raw_references(binary: bytes, targets: list[int]):
                     break
                 start = offset + 1
                 if offset % width:
+                    continue
+                if width == 4 and any(left <= offset < right for left, right in wide_spans):
                     continue
                 key = (target, width, offset)
                 if key in seen:
