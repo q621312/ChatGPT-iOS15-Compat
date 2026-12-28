@@ -172,14 +172,14 @@ def parse_disassembly_output(output: str, requested: list[str]) -> list[dict]:
             if len(pending["context_after"]) < 4:
                 pending["context_after"].append(instruction)
         pending_indirect = [pending for pending in pending_indirect if len(pending["context_after"]) < 4]
-        recent_instructions.append(instruction)
-        if len(recent_instructions) > 8:
-            recent_instructions.pop(0)
         columns = assembly.split("\t")
         if len(columns) >= 2:
             assembly = " ".join(columns[-2:])
         call = CALL_RE.search(assembly)
         if not call:
+            recent_instructions.append(instruction)
+            if len(recent_instructions) > 8:
+                recent_instructions.pop(0)
             continue
         mnemonic, operand = call.groups()
         mnemonic = mnemonic.lower()
@@ -194,6 +194,9 @@ def parse_disassembly_output(output: str, requested: list[str]) -> list[dict]:
             }
             current["indirect_branch_sites"].append(site)
             pending_indirect.append(site)
+        recent_instructions.append(instruction)
+        if len(recent_instructions) > 8:
+            recent_instructions.pop(0)
         if mnemonic == "bl":
             target_match = DIRECT_TARGET_RE.search(operand)
             if target_match:
