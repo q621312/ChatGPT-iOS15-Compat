@@ -54,7 +54,6 @@ jobs:
           python scripts/audit_bind_slot_references.py "$RUNNER_TEMP/release.ipa" \
             --objdump "$(command -v llvm-objdump)" \
             --json "$RUNNER_TEMP/bind-slot-instruction-references.json"
-          cat "$RUNNER_TEMP/bind-slot-instruction-references.json"
       - name: Upload audit evidence
         uses: actions/upload-artifact@v4
         with:
