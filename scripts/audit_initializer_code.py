@@ -25,7 +25,7 @@ DISASSEMBLER = ROOT / "scripts" / "disassemble_macho_functions.py"
 HEADER_RE = re.compile(
     r"^## (0x[0-9a-fA-F]+) \((function|window)=(0x[0-9a-fA-F]+), size=(\d+)\)$"
 )
-ADDRESS_RE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{8,16}):\s*(.*)$")
+ADDRESS_RE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4,16}):\s*(.*)$")
 CALL_RE = re.compile(r"\b(bl|blr|br)\s+([^,;]+)", re.IGNORECASE)
 DIRECT_TARGET_RE = re.compile(r"(?:#?)(0x[0-9a-fA-F]+)")
 
