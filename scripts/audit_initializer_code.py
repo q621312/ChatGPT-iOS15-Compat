@@ -154,6 +154,7 @@ def parse_disassembly_output(output: str, requested: list[str]) -> list[dict]:
                 "br_count": 0,
                 "direct_call_targets": [],
                 "indirect_branch_sites": [],
+                "instructions": [],
             }
             records.append(current)
             by_target[current["target"]] = current
@@ -166,6 +167,7 @@ def parse_disassembly_output(output: str, requested: list[str]) -> list[dict]:
         current["instruction_count"] += 1
         assembly = match.group(2)
         instruction = {"address": "0x" + match.group(1).lower().removeprefix("0x"), "text": assembly.strip()}
+        current["instructions"].append(instruction)
         for pending in pending_indirect:
             if len(pending["context_after"]) < 4:
                 pending["context_after"].append(instruction)
