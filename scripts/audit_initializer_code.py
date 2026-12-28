@@ -108,6 +108,8 @@ def audit_image(label: str, image: Path, targets: list[str], objdump: str) -> li
     if result.returncode:
         raise RuntimeError(f"initializer disassembly failed for {label}")
     records = parse_disassembly_output(result.stdout, targets)
+    if records and not any(record["instruction_count"] for record in records):
+        raise RuntimeError(f"no instruction lines recognized for {label}; refusing empty call-edge report")
     for record in records:
         record["image"] = label
     return records
