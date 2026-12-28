@@ -30,9 +30,9 @@ INDIRECT_BRANCH_RE = re.compile(r"^(blr|br)\s+(x\d+)$", re.I)
 
 
 def split_assembly(line: str) -> str:
-    if "\t" in line:
-        line = line.split("\t")[-1]
-    return line.strip().lower()
+    # llvm-objdump separates mnemonic and operands with tabs; taking the last
+    # tab-delimited field drops the mnemonic and makes every pattern miss.
+    return re.sub(r"\s+", " ", line.replace("\t", " ")).strip().lower()
 
 
 def parse_int(value: str | None) -> int:
