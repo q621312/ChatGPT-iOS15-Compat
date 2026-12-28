@@ -63,8 +63,8 @@ def classify_indirect_site(register, preceding_instructions):
             stores = []
             load_index = preceding_instructions.index(row)
             store_re = re.compile(
-                r"^(str|stp|stur)\\s+(x[0-9]+)(?:\\s*,\\s*(x[0-9]+))?\\s*,\\s*"
-                r"\\[\\s*(x[0-9]+)(?:\\s*,\\s*#?([^\\]]+))?\\s*\\]",
+                r"^(str|stp|stur)\s+(x[0-9]+)(?:\s*,\s*(x[0-9]+))?\s*,\s*"
+                r"\[\s*(x[0-9]+)(?:\s*,\s*#?([^\]]+))?\s*\]",
                 re.IGNORECASE,
             )
             for candidate in preceding_instructions[load_index + 1:]:
