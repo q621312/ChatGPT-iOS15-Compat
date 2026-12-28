@@ -126,3 +126,8 @@ The same successful run found 12 affected iOS binaries for the iOS 15 target and
 ### Static initializer target resolution (2026-12-28)
 
 Run [52253009633](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52253009633) resolved all 33 compact `__init_offsets` entries into executable `__TEXT,__text`: 7 in `ChatGPT.framework`, 26 in `OpenAIXPlat.framework`, and none in the main executable. This establishes target mapping, not runtime execution or missing-API reachability. The JSON export's literal-`\\n` defect was corrected in the initializer audit writer and covered by a strict JSON parse regression test; a fresh workflow run is required to validate the corrected artifact. See [initializer target resolution report](../analysis/reports/RELEASE_INITIALIZER_TARGET_RESOLUTION_RUN52253009633.md).
+
+
+### Initializer function call-edge disassembly (2026-12-28)
+
+Run [52255095421](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52255095421) successfully disassembled all 33/33 resolved initializer functions: ChatGPT.framework has 14 direct BL calls and 1 indirect branch; OpenAIXPlat.framework has 81 direct BL calls and 26 indirect branches. Total: 95 direct call sites and 27 indirect branch sites. These are call edges, not API attribution or runtime reachability proof. A subsequent pass adds Mach-O symbol/section mapping; see [call-edge report](../analysis/reports/RELEASE_INITIALIZER_CALL_EDGES_RUN52255095421.md).
