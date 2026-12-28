@@ -23,7 +23,7 @@ class InitializerDisassemblyTests(unittest.TestCase):
         self.assertEqual(row["direct_call_targets"], ["0x2000"])
 
     def test_accepts_short_arm64_vm_addresses(self):
-        output = """## 0x14000 (function=0x14000, size=8)\n0000000000014000: 00 00 00 94 bl 0x49af0\n0000000000014004: c0 03 5f d6 ret\n"""
+        output = """## 0x14000 (function=0x14000, size=8)\n14000: 00 00 00 94 bl 0x49af0\n14004: c0 03 5f d6 ret\n"""
         rows = parse_disassembly_output(output, ["0x14000"])
         self.assertEqual(rows[0]["instruction_count"], 2)
         self.assertEqual(rows[0]["direct_call_targets"], ["0x49af0"])
