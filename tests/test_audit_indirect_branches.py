@@ -69,3 +69,19 @@ def test_preserves_register_definition_window_before_indirect_call():
         {"address": "0x4004", "assembly": "ldr x16, [x16, #0x120]"},
     ]
     assert second["sites"][0]["preceding_instructions"] == []
+
+
+def test_classifies_literal_pool_stack_check_and_leaves_dynamic_dispatch_unresolved():
+    lines = [
+        "6000: adrp x16, 98 ; 0x1000b8000",
+        "6004: ldr x16, [x16, #0x4c8] ; literal pool symbol address: ___chkstk_darwin",
+        "6008: blr x16",
+        "7000: ldr x9, [x24, #0x8]",
+        "7004: blr x9",
+    ]
+    result = scan_indirect_branches(lines, [0x6000, 0x7000], [0x6000, 0x7000])
+    first, second = result["targets"]
+    assert first["sites"][0]["classification"] == "compiler_stack_check"
+    assert first["sites"][0]["symbol"] == "___chkstk_darwin"
+    assert second["sites"][0]["classification"] == "unresolved_indirect_target"
+    assert second["sites"][0]["symbol"] is None
