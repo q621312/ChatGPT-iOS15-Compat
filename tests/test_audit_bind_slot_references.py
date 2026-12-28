@@ -35,9 +35,9 @@ def test_ldr_displacement_and_register_clobber_are_handled():
 
 
 def test_builds_metadata_for_all_symbol_bind_sites():
-    report = {"targets": {"Observation": {"$sObservable": {
+    report = {"targets": {"Observation": {"symbol_bind_sites": {"$sObservable": {
         "weak_import": False, "vm_addresses": ["0x1000", "0x1008"]
-    }}}}
+    }}}}}
     slots = build_slot_metadata(report)
     assert sorted(slots) == [0x1000, 0x1008]
     assert slots[0x1008][0]["symbol"] == "$sObservable"
