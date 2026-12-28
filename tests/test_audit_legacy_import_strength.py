@@ -83,3 +83,22 @@ def test_ignores_unrelated_frameworks():
         [],
     )
     assert result == {}
+
+
+def test_exports_complete_sorted_symbol_inventory_and_strength_overlap():
+    imports = [
+        {"library": "FinanceKit", "weak_import": False, "symbol": "$sFinanceStrong"},
+        {"library": "FinanceKit", "weak_import": False, "symbol": "_ZOtherStrong"},
+        {"library": "FinanceKit", "weak_import": True, "symbol": "$sFinanceStrong"},
+        {"library": "FinanceKit", "weak_import": True, "symbol": "_weakOnly"},
+    ]
+    result = summarize_records(imports, [])
+    finance = result["FinanceKit"]
+    assert finance["strong_symbols"] == ["$sFinanceStrong", "_ZOtherStrong"]
+    assert finance["weak_symbols"] == ["$sFinanceStrong", "_weakOnly"]
+    assert finance["symbols_present_as_both_strong_and_weak"] == ["$sFinanceStrong"]
+    assert finance["symbol_families"] == {
+        "objc_runtime_or_selector": 0,
+        "swift_mangled": 1,
+        "c_or_other": 1,
+    }
