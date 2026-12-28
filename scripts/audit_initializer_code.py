@@ -17,8 +17,10 @@ from pathlib import Path
 
 try:
     from .audit_initializer_targets import TARGETS, write_json_report
+    from .trace_release_startup import inspect_chained_fixup
 except ImportError:  # direct script execution
     from audit_initializer_targets import TARGETS, write_json_report
+    from trace_release_startup import inspect_chained_fixup
 
 ROOT = Path(__file__).resolve().parents[1]
 import bisect
@@ -119,6 +121,43 @@ def resolve_call_target(address: str, sections: list[dict], symbols: list[dict],
         "nearest_symbol":symbol["name"] if symbol else None,
         "nearest_symbol_address":hex(symbol["address"]) if symbol else None,
         "offset_from_nearest_symbol":distance}
+
+
+ADRP_SLOT_RE = re.compile(r"\badrp\s+(x\d+),.*;\s*(0x[0-9a-fA-F]+)")
+LDR_SLOT_RE = re.compile(r"\bldr\s+(x\d+),\s*\[\s*(x\d+)(?:,\s*#(0x[0-9a-fA-F]+|\d+))?\s*\]")
+
+
+def find_global_pointer_slot(site: dict) -> int | None:
+    """Find an ADRP+LDR global slot feeding BLR/BR when the same register is reused."""
+    operand = site.get("operand", "").strip()
+    if not re.fullmatch(r"x\d+", operand):
+        return None
+    before = site.get("context_before", [])
+    for index in range(len(before) - 1, -1, -1):
+        text = before[index].get("text", "")
+        load = LDR_SLOT_RE.search(text)
+        if not load or load.group(1) != operand or load.group(2) != operand:
+            continue
+        displacement = int(load.group(3), 0) if load.group(3) else 0
+        for prior in reversed(before[:index]):
+            adrp = ADRP_SLOT_RE.search(prior.get("text", ""))
+            if adrp and adrp.group(1) == operand:
+                return int(adrp.group(2), 16) + displacement
+    return None
+
+
+def annotate_indirect_global_slots(record: dict, image: Path) -> None:
+    """Attach chained-fixup identity for indirect branches loaded from a global slot."""
+    for site in record.get("indirect_branch_sites", []):
+        slot = find_global_pointer_slot(site)
+        if slot is None:
+            continue
+        site["global_slot_vm_address"] = hex(slot)
+        try:
+            site["global_slot_fixup"] = inspect_chained_fixup(image, slot)
+        except (RuntimeError, ValueError, struct.error) as exc:
+            site["global_slot_fixup"] = {"found": False, "reason": str(exc)}
+
 
 DISASSEMBLER = ROOT / "scripts" / "disassemble_macho_functions.py"
 HEADER_RE = re.compile(
@@ -237,6 +276,7 @@ def audit_image(label: str, image: Path, targets: list[str], objdump: str) -> li
     records = parse_disassembly_output(result.stdout, targets)
     sections, symbols, symbol_names, indirect_symbols = parse_macho_symbols(image.read_bytes())
     for record in records:
+        annotate_indirect_global_slots(record, image)
         record["direct_call_edges"] = [resolve_call_target(target, sections, symbols, symbol_names, indirect_symbols) for target in record["direct_call_targets"]]
     if records and not any(record["instruction_count"] for record in records):
         raise RuntimeError(f"no instruction lines recognized for {label}; refusing empty call-edge report")
