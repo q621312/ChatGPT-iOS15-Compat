@@ -71,6 +71,16 @@ def parse_sections(data: bytes) -> tuple[list[dict], int]:
     return sections, image_base
 
 
+def resolve_init_offset(raw: int, image_base: int, text_ranges: list[tuple[int, int]]) -> dict:
+    """Resolve S_INIT_FUNC_OFFSETS entries relative to the Mach-O image base."""
+    signed_offset = raw - (1 << 32) if raw & 0x80000000 else raw
+    target = image_base + signed_offset
+    in_text = any(start <= target < end for start, end in text_ranges)
+    return {"signed_offset": signed_offset, "target": hex(target),
+            "target_in_text": in_text,
+            "status": "resolved-text" if in_text else "resolved-nontext"}
+
+
 def audit_image(label: str, path: Path) -> dict:
     data = path.read_bytes()
     sections, image_base = parse_sections(data)
@@ -90,8 +100,7 @@ def audit_image(label: str, path: Path) -> dict:
             raw = int.from_bytes(data[start + index:start + index + width], "little")
             row = {"section": section["name"], "slot": hex(slot), "raw": hex(raw)}
             if width == 4:
-                row.update({"status": "relative-offset-unresolved",
-                            "note": "32-bit initializer offset retained; target semantics not guessed"})
+                row.update(resolve_init_offset(raw, image_base, text_ranges))
             else:
                 try:
                     fixup = inspect_chained_fixup(path, slot)
