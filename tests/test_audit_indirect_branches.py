@@ -75,5 +75,34 @@ def test_classifies_literal_pool_stack_check_and_leaves_dynamic_dispatch_unresol
     first, second = result["targets"]
     assert first["sites"][0]["classification"] == "compiler_stack_check"
     assert first["sites"][0]["symbol"] == "___chkstk_darwin"
-    assert second["sites"][0]["classification"] == "unresolved_indirect_target"
+    assert second["sites"][0]["classification"] == "object_field_load"
     assert second["sites"][0]["symbol"] is None
+    assert second["sites"][0]["base_register"] == "x24"
+    assert second["sites"][0]["field_offset"] == "0x8"
+
+
+def test_classifies_pair_load_through_non_clobbering_store():
+    lines = [
+        "8000: ldp x8, x20, [x22, #0x60]",
+        "8004: stp x8, x20, [x22, #0x198]",
+        "8008: blr x8",
+    ]
+    result = scan_indirect_branches(lines, [0x8000], [0x8000])
+    site = result["targets"][0]["sites"][0]
+    assert site["classification"] == "object_field_load"
+    assert site["load_instruction"] == "0x8000"
+    assert site["load_mnemonic"] == "ldp"
+    assert site["base_register"] == "x22"
+    assert site["field_offset"] == "0x60"
+    assert site["paired_destination"] == "x20"
+
+
+def test_does_not_trace_past_register_redefinition():
+    lines = [
+        "9000: ldr x8, [x22, #0x60]",
+        "9004: mov x8, x0",
+        "9008: blr x8",
+    ]
+    result = scan_indirect_branches(lines, [0x9000], [0x9000])
+    site = result["targets"][0]["sites"][0]
+    assert site["classification"] == "unresolved_indirect_target"
