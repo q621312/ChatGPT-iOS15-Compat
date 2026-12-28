@@ -107,6 +107,18 @@ class InitializerDisassemblyTests(unittest.TestCase):
         }
         self.assertIsNone(find_global_pointer_slot(site))
 
+
+    def test_finds_global_slot_in_llvm_tab_separated_disassembly(self):
+        from scripts.audit_initializer_code import find_global_pointer_slot
+        site = {
+            "operand": "x16",
+            "context_before": [
+                {"address": "0x1000", "text": "50 c7 01 d0\tadrp\tx16, 14570 ; 0xd3ba000"},
+                {"address": "0x1004", "text": "10 6e 43 f9\tldr\tx16, [x16, #0x6d8]"},
+            ],
+        }
+        self.assertEqual(find_global_pointer_slot(site), 0xD3BA6D8)
+
     def test_marks_missing_disassembly_as_unresolved(self):
         rows = parse_disassembly_output("## 0x2000: no containing function", ["0x2000"])
         self.assertEqual(rows[0]["resolution"], "unresolved")
