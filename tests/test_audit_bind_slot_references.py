@@ -67,3 +67,29 @@ def test_split_assembly_preserves_tab_separated_mnemonic_and_operands():
     ]
     result = parse_instruction_references(lines, slots)
     assert result["reference_count"] == 1
+
+
+def test_does_not_carry_loaded_bind_pointer_across_direct_call():
+    slots = {0x40001000: [{"framework": "FinanceKit", "symbol": "$sFinanceStore", "weak_import": False}]}
+    lines = [
+        "40000000: adrp x8, 0x40001000",
+        "40000004: ldr x9, [x8]",
+        "40000008: bl 0x40002000",
+        "4000000c: blr x9",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 1
+    assert result["indirect_call_count"] == 0
+
+
+def test_does_not_carry_loaded_bind_pointer_across_indirect_call_return():
+    slots = {0x50001000: [{"framework": "ActivityKit", "symbol": "$sActivity", "weak_import": False}]}
+    lines = [
+        "50000000: adrp x8, 0x50001000",
+        "50000004: ldr x9, [x8]",
+        "50000008: blr x12",
+        "5000000c: blr x9",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 1
+    assert result["indirect_call_count"] == 0
