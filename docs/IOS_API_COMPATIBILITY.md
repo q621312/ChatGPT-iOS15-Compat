@@ -219,3 +219,50 @@ All imported symbols in these image/framework pairs map to at least one bind slo
 3. **AppIntents and ActivityKit:** main executable AppIntents has 315 strong bind slots; core ActivityKit has 95. They likely need separate feature-boundary analysis rather than a blanket loader rewrite.
 
 The next audit stage must identify every ADRP/LDR or equivalent reference to these pointer slots, then walk the consuming functions and callers. Until that is done, no symbol should be marked safe to weak-import, stub, or remove.
+
+
+## 2026-12-28 exact bind-slot instruction trace (Run 52265787131)
+
+The repaired LLVM parser completed against the pinned Release v1 IPA. This is a static
+instruction-reference inventory, not a complete ARM64 data-flow proof or runtime reachability
+proof. It matches ADRP/ADD/LDR address calculations in `__text` to chained dyld bind slots.
+
+| Image | Bind slots examined | Instruction references | Distinct slots referenced |
+|---|---:|---:|---:|
+| Main executable | 372 | 198 | 49 |
+| ChatGPT.framework | 341 | 154 | 34 |
+| OpenAIXPlat.framework | 8 | 0 | 0 |
+
+Main executable references:
+- AppIntents: 198 references (142 strong-import references, 56 weak-import references).
+- The references include intent metadata, parameter/result protocols, entity queries,
+  shortcut/phrase types, and intent execution/continuation APIs.
+- This confirms that AppIntents is not merely an unused load-command dependency in the
+  main executable. It is referenced by code/data-address sequences in the executable text.
+
+ChatGPT.framework references:
+- ActivityKit: 110 references (108 strong, 2 weak), including Activity state/content
+  updates, push-token update iterators, authorization update iterators, and end/update APIs.
+- FinanceKit: 26 references (18 strong, 8 weak), including FinanceStore authorization,
+  background-data types, update frequency, and authorization-status cases.
+- MarketplaceKit: 12 strong references, including AppDistributor cases and current lookup.
+- AppIntents: 2 strong references, including CSSearchableIndex entity deletion.
+- libswiftObservation: 4 strong references to ObservationRegistrar metadata.
+- These references confirm concrete use sites; they do not by themselves establish which
+  code paths execute during cold launch or whether a compatibility shim can preserve ABI.
+
+OpenAIXPlat.framework:
+- The image contains 8 Observation bind slots, but this scan found no exact ADRP/ADD/LDR
+  references to them in `__text`. This is not evidence that the dependency is unused:
+  references may be emitted through other instruction forms, chained-fixup-backed data,
+  compiler-generated metadata, or indirect access patterns outside this scanner's scope.
+
+Important limitations and next analysis:
+- The scan's `function` field is currently null for these hits; symbol-to-function ownership
+  has not yet been resolved.
+- Indirect branch observations are not a complete call graph. In particular, BR/BLR
+  register provenance, register clobbers, and tail-call paths need stronger validation.
+- A nonzero bind-slot reference proves a static address reference, not that it is reached
+  at startup. A zero result only means this specific instruction pattern did not match.
+- No load-command rewriting, weak-link conversion, shim injection, or IPA patch is considered
+  safe on this evidence alone.
