@@ -20,7 +20,7 @@ except ImportError:
     from audit_bind_xrefs import parse_function_starts
     from audit_direct_callers import ADDRESS_RE, RAW_WORDS_RE, extract_target_addresses
 
-INDIRECT_RE = re.compile(r"^(blr|br)\s+(x[0-9]+|xzr)(?:\s|$)", re.IGNORECASE)
+INDIRECT_RE = re.compile(r"^(blr|br|blraa|blrab|blraaz|blrabz|braa|brab|braaz|brabz)\s+(x[0-9]+|xzr)(?:,|\s|$)", re.IGNORECASE)
 
 
 def scan_indirect_branches(lines, function_starts, targets):
@@ -30,9 +30,9 @@ def scan_indirect_branches(lines, function_starts, targets):
     current_function = None
     recent = deque(maxlen=8)
     instruction_count = 0
-    indirect_counts = {"blr": 0, "br": 0}
+    indirect_counts = {"blr": 0, "br": 0, "blraa": 0, "blrab": 0, "blraaz": 0, "blrabz": 0, "braa": 0, "brab": 0, "braaz": 0, "brabz": 0}
     selected = {target: [] for target in targets}
-    selected_counts = {target: {"blr": 0, "br": 0} for target in targets}
+    selected_counts = {target: dict.fromkeys(indirect_counts, 0) for target in targets}
 
     for line in lines:
         match = ADDRESS_RE.match(line)
@@ -67,16 +67,18 @@ def scan_indirect_branches(lines, function_starts, targets):
         counts = selected_counts[target]
         rows.append({
             "function_address": hex(target),
-            "blr_count": counts["blr"],
-            "br_count": counts["br"],
+            "blr_count": sum(counts[name] for name in ("blr", "blraa", "blrab", "blraaz", "blrabz")),
+            "br_count": sum(counts[name] for name in ("br", "braa", "brab", "braaz", "brabz")),
             "indirect_branch_count": len(sites),
+            "mnemonic_counts": counts,
             "sites": sites,
         })
     return {
         "instruction_count": instruction_count,
-        "blr_count": indirect_counts["blr"],
-        "br_count": indirect_counts["br"],
+        "blr_count": sum(indirect_counts[name] for name in ("blr", "blraa", "blrab", "blraaz", "blrabz")),
+        "br_count": sum(indirect_counts[name] for name in ("br", "braa", "brab", "braaz", "brabz")),
         "indirect_branch_count": sum(indirect_counts.values()),
+        "mnemonic_counts": indirect_counts,
         "target_function_count": len(targets),
         "targets_with_indirect_branches": sum(bool(row["indirect_branch_count"]) for row in rows),
         "targets": rows,
