@@ -57,9 +57,9 @@ def classify_indirect_site(register, preceding_instructions):
         if load:
             mnemonic, second_dest, base, offset = load.groups()
             paired = second_dest.lower() if second_dest else None
+            # Only the branch register carries the indirect target; the
+            # paired LDP destination is context/data, not the call target.
             loaded_registers = {register}
-            if paired:
-                loaded_registers.add(paired)
             stores = []
             load_index = preceding_instructions.index(row)
             store_re = re.compile(
