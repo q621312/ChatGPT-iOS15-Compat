@@ -12,7 +12,7 @@ on:
       - "scripts/compat_loader_graph.py"
       - "scripts/inspect_macho.py"
       - "scripts/audit_chained_imports.py"
-      - "scripts/audit_legacy_import_strength.py"
+      - "scripts/audit_legacy_import_strength.py"\n      - "scripts/audit_initializer_targets.py"\n      - "tests/test_audit_initializer_targets.py"
   workflow_dispatch:
 
 permissions:
@@ -64,7 +64,7 @@ jobs:
             fi
             unset status
           done
-      - name: Audit legacy iOS strong and weak imports
+      - name: Resolve initializer slots and chained targets\n        run: |\n          set -euo pipefail\n          python scripts/audit_initializer_targets.py --ipa "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/startup-initializers.json"\n      - name: Audit legacy iOS strong and weak imports
         run: |
           set -euo pipefail
           python scripts/audit_legacy_import_strength.py "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/legacy-import-strength.json"
@@ -73,7 +73,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-v1-legacy-import-strength
-          path: "$RUNNER_TEMP/legacy-import-strength.json"
+          path: |\n            ${{ runner.temp }}/legacy-import-strength.json\n            ${{ runner.temp }}/startup-initializers.json
           retention-days: 14
       - name: Remove downloaded IPA
         if: always()
