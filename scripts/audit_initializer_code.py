@@ -149,6 +149,7 @@ def parse_disassembly_output(output: str, requested: list[str]) -> list[dict]:
                 "blr_count": 0,
                 "br_count": 0,
                 "direct_call_targets": [],
+                "indirect_branch_sites": [],
             }
             records.append(current)
             by_target[current["target"]] = current
@@ -169,6 +170,12 @@ def parse_disassembly_output(output: str, requested: list[str]) -> list[dict]:
         mnemonic, operand = call.groups()
         mnemonic = mnemonic.lower()
         current[mnemonic + "_count"] += 1
+        if mnemonic in ("blr", "br"):
+            current["indirect_branch_sites"].append({
+                "instruction_address": "0x" + match.group(1).lower().removeprefix("0x"),
+                "mnemonic": mnemonic,
+                "operand": operand.strip(),
+            })
         if mnemonic == "bl":
             target_match = DIRECT_TARGET_RE.search(operand)
             if target_match:
