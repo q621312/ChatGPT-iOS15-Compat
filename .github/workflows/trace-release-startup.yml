@@ -11,7 +11,7 @@ on:
       - "scripts/disassemble_macho_functions.py"
       - "scripts/compat_loader_graph.py"
       - "scripts/inspect_macho.py"
-      - "scripts/audit_chained_imports.py"
+      - "scripts/audit_chained_imports.py"\n      - "scripts/audit_legacy_import_strength.py"
   workflow_dispatch:
 
 permissions:
@@ -68,6 +68,6 @@ jobs:
             fi
             unset status
           done
-      - name: Remove downloaded IPA
+      - name: Audit legacy iOS strong and weak imports\n        run: |\n          set -euo pipefail\n          python scripts/audit_legacy_import_strength.py "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" \\\n            --json "$RUNNER_TEMP/legacy-import-strength.json"\n          cat "$RUNNER_TEMP/legacy-import-strength.json"\n      - name: Upload legacy import strength evidence\n        uses: actions/upload-artifact@v4\n        with:\n          name: release-v1-legacy-import-strength\n          path: "$RUNNER_TEMP/legacy-import-strength.json"\n          retention-days: 14\n      - name: Remove downloaded IPA
         if: always()
         run: rm -f "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa"
