@@ -36,16 +36,16 @@ def test_maps_raw_reference_offset_to_macho_segment_and_section():
     import struct
 
     header = bytearray(32)
-    header[:4] = b"\\xcf\\xfa\\xed\\xfe"
+    header[:4] = b"\xcf\xfa\xed\xfe"
     struct.pack_into("<I", header, 16, 1)
     segment = bytearray(72 + 80)
     struct.pack_into("<II", segment, 0, 0x19, len(segment))
-    segment[8:24] = b"__DATA_CONST\\0".ljust(16, b"\\0")
+    segment[8:24] = b"__DATA_CONST\0".ljust(16, b"\0")
     struct.pack_into("<QQQQ", segment, 24, 0x100000000, 0x1000, 0x200, 0x1000)
     struct.pack_into("<I", segment, 64, 1)
     section = 72
-    segment[section:section + 16] = b"__const\\0".ljust(16, b"\\0")
-    segment[section + 16:section + 32] = b"__DATA_CONST\\0".ljust(16, b"\\0")
+    segment[section:section + 16] = b"__const\0".ljust(16, b"\0")
+    segment[section + 16:section + 32] = b"__DATA_CONST\0".ljust(16, b"\0")
     struct.pack_into("<QQ", segment, section + 32, 0x100000400, 0x100)
     struct.pack_into("<I", segment, section + 48, 0x600)
     blob = bytes(header + segment)
