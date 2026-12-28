@@ -70,6 +70,18 @@ def map_file_offset(file_offset: int, ranges: list[dict]):
     return matches
 
 
+def classify_raw_candidate(mappings: list[dict]):
+    """Classify by container section without claiming pointer semantics."""
+    sections = [item["name"] for item in mappings if item["kind"] == "section"]
+    if any(name.endswith(",__unwind_info") for name in sections):
+        return "unwind_metadata_candidate_not_function_pointer_evidence"
+    if any(name.endswith(",__text") for name in sections):
+        return "executable_section_raw_match_requires_instruction_validation"
+    if sections:
+        return "non_executable_section_raw_match_unproven_pointer"
+    return "unmapped_raw_candidate_unclassified"
+
+
 def find_raw_references(binary: bytes, targets: list[int]):
     macho_ranges = parse_macho_file_ranges(binary)
     rows = []
@@ -104,13 +116,15 @@ def find_raw_references(binary: bytes, targets: list[int]):
                 if key in seen:
                     continue
                 seen.add(key)
+                mappings = map_file_offset(offset, macho_ranges["ranges"]) if macho_ranges["supported"] else []
                 rows.append({
                     "target_address": hex(target),
                     "pointer_width": width,
                     "file_offset": hex(offset),
                     "alignment": width,
                     "raw_bytes": needle.hex(),
-                    "file_mappings": map_file_offset(offset, macho_ranges["ranges"]) if macho_ranges["supported"] else [],
+                    "file_mappings": mappings,
+                    "candidate_classification": classify_raw_candidate(mappings),
                 })
     rows.sort(key=lambda row: (int(row["target_address"], 16),
                                int(row["file_offset"], 16), row["pointer_width"]))
@@ -126,6 +140,7 @@ def find_raw_references(binary: bytes, targets: list[int]):
             "does_not_decode_relative_or_compressed_pointers",
             "maps_file_offsets_only_for_supported_thin_little_endian_macho64",
             "a_hit_is_only_a_raw_byte_candidate_not_a_proven_reference",
+            "section_based_classification_does_not_prove_pointer_semantics",
         ],
         "references": rows,
     }
