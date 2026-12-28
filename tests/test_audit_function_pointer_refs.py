@@ -6,6 +6,7 @@ def test_finds_aligned_64_and_32_bit_raw_references():
     blob = bytearray(b"\0" * 48)
     blob[8:16] = target.to_bytes(8, "little")
     blob[24:28] = target.to_bytes(4, "little")
+    blob[28:32] = b"\xaa" * 4  # Prevent a second, zero-extended 64-bit match.
     result = find_raw_references(bytes(blob), [target, target])
     assert result["target_count"] == 1
     assert result["scan_semantics"] == "aligned_raw_little_endian_absolute_values"
