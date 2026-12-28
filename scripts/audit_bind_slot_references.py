@@ -260,7 +260,7 @@ def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
                                stderr=subprocess.DEVNULL, errors="replace")
     assert process.stdout is not None
     function_starts = parse_function_starts(image.read_bytes())
-    result = parse_instruction_references(process.stdout, slots, function_starts)
+    result = parse_instruction_references(process.stdout, slots, function_starts, direct_call_functions=set())
     returncode = process.wait()
     if returncode:
         raise RuntimeError(f"llvm-objdump failed ({returncode})")
@@ -269,6 +269,19 @@ def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
     # fail closed rather than publishing a misleading all-unreferenced report.
     if result["instruction_count"] > 1000 and not result["mnemonic_counts"].get("adrp"):
         raise RuntimeError("parsed disassembly contains no ADRP instructions; refusing a false zero-reference report")
+    # Second pass keeps only edges entering/leaving functions that reference
+    # missing-framework bind slots, avoiding millions of unrelated BL records.
+    relevant_functions = {hit["function"] for hit in result["hits"] if hit.get("function")}
+    if relevant_functions:
+        edge_process = subprocess.Popen(command, text=True, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, errors="replace")
+        assert edge_process.stdout is not None
+        edge_scan = parse_instruction_references(edge_process.stdout, {}, function_starts,
+                                                 direct_call_functions=relevant_functions)
+        if edge_process.wait():
+            raise RuntimeError("llvm-objdump direct-call pass failed")
+        result["direct_calls"] = edge_scan["direct_calls"]
+        result["direct_call_count"] = edge_scan["direct_call_count"]
     return result
 
 
