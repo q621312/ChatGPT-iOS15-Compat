@@ -71,7 +71,10 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
 
         adrp = ADRP_RE.match(assembly)
         if adrp:
-            registers[adrp.group(1)] = parse_int(adrp.group(2)) & ~0xFFF
+            # LLVM may print ADRP as a signed page delta followed by
+            # "; 0xABSOLUTE_PAGE". Prefer the resolved absolute address.
+            page_address = adrp.group(3) or adrp.group(2)
+            registers[adrp.group(1)] = parse_int(page_address) & ~0xFFF
             loaded_bindings.pop(adrp.group(1), None)
             continue
         add = ADD_RE.match(assembly)
