@@ -6,6 +6,8 @@ script extracts three Mach-O images to a temporary directory, runs the
 existing read-only audits, and emits only metadata plus branch/load summaries.
 It never writes the IPA, extracted images, or full disassembly to the repository
 or to an Actions artifact.
+The trace is exploratory: indirect-call and constructor reachability must be
+classified as unresolved unless the disassembly proves the target and path.
 """
 from __future__ import annotations
 
