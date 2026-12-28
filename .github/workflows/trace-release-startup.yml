@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa"
-          printf '%s  %s\\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" | sha256sum --check -
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" | sha256sum --check -
       - name: Validate analysis scripts
         run: |
           python -m compileall -q scripts
