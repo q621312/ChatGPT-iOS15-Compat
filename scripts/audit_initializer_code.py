@@ -127,34 +127,49 @@ ADRP_SLOT_RE = re.compile(r"\badrp\s+(x\d+),.*;\s*(0x[0-9a-fA-F]+)")
 LDR_SLOT_RE = re.compile(r"\bldr\s+(x\d+),\s*\[\s*(x\d+)(?:,\s*#(0x[0-9a-fA-F]+|\d+))?\s*\]")
 
 
+def _instruction_assembly(text: str) -> str:
+    if "\t" in text:
+        return text.split("\t")[-1].strip()
+    return re.sub(r"^(?:[0-9a-fA-F]{2}\s+){4}", "", text).strip()
+
+
+def _instruction_writes_register(text: str, register: str) -> bool:
+    assembly = _instruction_assembly(text)
+    match = re.match(r"([a-zA-Z0-9.]+)\s+(.*)", assembly)
+    if not match:
+        return False
+    mnemonic, operands = match.groups()
+    destinations = [part.strip() for part in operands.split(",")[:2]]
+    if mnemonic.lower() not in ("ldp", "ldpsw"):
+        destinations = destinations[:1]
+    return register in destinations
+
+
 def find_global_pointer_slot(site: dict) -> int | None:
-    """Find an ADRP+LDR global slot feeding BLR/BR when the same register is reused."""
+    """Resolve only a direct ADRP -> LDR slot chain feeding the final BLR register."""
     operand = site.get("operand", "").strip()
     if not re.fullmatch(r"x\d+", operand):
         return None
     before = site.get("context_before", [])
+    last_writer = None
     for index in range(len(before) - 1, -1, -1):
+        if _instruction_writes_register(before[index].get("text", ""), operand):
+            last_writer = index
+            break
+    if last_writer is None:
+        return None
+    load = LDR_SLOT_RE.search(before[last_writer].get("text", ""))
+    if not load or load.group(1) != operand or load.group(2) != operand:
+        return None
+    displacement = int(load.group(3), 0) if load.group(3) else 0
+    for index in range(last_writer - 1, -1, -1):
         text = before[index].get("text", "")
-        load = LDR_SLOT_RE.search(text)
-        if not load or load.group(1) != operand or load.group(2) != operand:
-            continue
-        displacement = int(load.group(3), 0) if load.group(3) else 0
-        for prior in reversed(before[:index]):
-            prior_text = prior.get("text", "")
-            adrp = ADRP_SLOT_RE.search(prior_text)
-            if adrp and adrp.group(1) == operand:
-                return int(adrp.group(2), 16) + displacement
-            assembly = prior_text.split("\t")[-1].strip()
-            if assembly == prior_text:
-                assembly = re.sub(r"^(?:[0-9a-fA-F]{2}\s+){4}", "", prior_text).strip()
-            instruction_match = re.match(r"([a-zA-Z0-9.]+)\s+(.*)", assembly)
-            if instruction_match:
-                mnemonic, operands = instruction_match.groups()
-                destinations = [part.strip() for part in operands.split(",")[:2]]
-                if operand in destinations:
-                    break
+        adrp = ADRP_SLOT_RE.search(text)
+        if adrp and adrp.group(1) == operand:
+            return int(adrp.group(2), 16) + displacement
+        if _instruction_writes_register(text, operand):
+            return None
     return None
-
 
 def annotate_indirect_global_slots(record: dict, image: Path) -> None:
     """Attach chained-fixup identity for indirect branches loaded from a global slot."""
