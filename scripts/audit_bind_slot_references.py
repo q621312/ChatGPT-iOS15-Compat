@@ -78,6 +78,7 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]]) ->
         ldr = LDR_RE.match(assembly)
         if ldr:
             dest, base, displacement = ldr.groups()
+            loaded_bindings.pop(dest, None)
             if base in registers:
                 slot = registers[base] + parse_int(displacement)
                 if slot in slot_metadata:
@@ -158,7 +159,7 @@ def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
     if not slots:
         return {"instruction_count": 0, "reference_count": 0,
                 "referenced_slot_count": 0, "unreferenced_bind_slot_count": 0,
-                "hits": []}
+                "hits": [], "indirect_call_count": 0, "indirect_calls": []}
     command = [objdump, "--macho", "--disassemble", "--no-show-raw-insn",
                "--print-imm-hex", "--section=__text", str(image)]
     process = subprocess.Popen(command, text=True, stdout=subprocess.PIPE,
