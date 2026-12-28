@@ -12,6 +12,7 @@ on:
       - "scripts/join_xref_callers.py"
       - "scripts/join_xref_indirect.py"
       - "scripts/extract_function_context.py"
+      - "scripts/audit_callback_pair_flow.py"
       - "tests/**"
   workflow_dispatch:
 
@@ -218,6 +219,8 @@ jobs:
           python scripts/extract_function_context.py "$RUNNER_TEMP/main-executable" --targets-json "$RUNNER_TEMP/main-hop3-targets.json" --json "$RUNNER_TEMP/main-hop3-function-context.json"
           python -m json.tool "$RUNNER_TEMP/framework-hop2-function-context.json" > /dev/null
           python -m json.tool "$RUNNER_TEMP/main-hop3-function-context.json" > /dev/null
+          python scripts/audit_callback_pair_flow.py "$RUNNER_TEMP/framework-hop2-function-context.json" --json "$RUNNER_TEMP/framework-callback-pair-flow.json"
+          python -m json.tool "$RUNNER_TEMP/framework-callback-pair-flow.json" > /dev/null
       - name: Upload address-level audit evidence
         uses: actions/upload-artifact@v4
         with:
@@ -241,6 +244,7 @@ jobs:
             ${{ runner.temp }}/framework-xref-indirect.json
             ${{ runner.temp }}/framework-hop2-function-context.json
             ${{ runner.temp }}/main-hop3-function-context.json
+            ${{ runner.temp }}/framework-callback-pair-flow.json
           if-no-files-found: error
           retention-days: 14
       - name: Remove downloaded IPA
