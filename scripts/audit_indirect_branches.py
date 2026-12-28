@@ -30,6 +30,25 @@ JUMP_MNEMONICS = {"br", "braa", "brab", "braaz", "brabz"}
 ALL_MNEMONICS = CALL_MNEMONICS | JUMP_MNEMONICS
 
 
+def classify_indirect_site(register, preceding_instructions):
+    """Classify only directly evidenced literal-pool helper targets."""
+    for row in reversed(preceding_instructions):
+        assembly = row["assembly"]
+        if "literal pool symbol address:" not in assembly:
+            continue
+        if not re.search(r"\\bldr\\s+" + re.escape(register) + r"\\s*,", assembly):
+            continue
+        symbol = assembly.split("literal pool symbol address:", 1)[1].strip()
+        if symbol:
+            classification = (
+                "compiler_stack_check"
+                if symbol == "___chkstk_darwin"
+                else "literal_pool_symbol"
+            )
+            return {"classification": classification, "symbol": symbol}
+    return {"classification": "unresolved_indirect_target", "symbol": None}
+
+
 def scan_indirect_branches(lines, function_starts, targets):
     targets = set(targets)
     starts = sorted(function_starts)
@@ -65,11 +84,14 @@ def scan_indirect_branches(lines, function_starts, targets):
             indirect_counts[mnemonic] += 1
             if current_function in selected:
                 selected_counts[current_function][mnemonic] += 1
+                preceding = list(recent)
+                classification = classify_indirect_site(register.lower(), preceding)
                 selected[current_function].append({
                     "instruction": hex(address),
                     "mnemonic": mnemonic,
                     "register": register.lower(),
-                    "preceding_instructions": list(recent),
+                    "preceding_instructions": preceding,
+                    **classification,
                 })
         recent.append({"address": hex(address), "assembly": assembly})
 
