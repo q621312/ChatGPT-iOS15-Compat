@@ -32,7 +32,7 @@ def extract_selected_functions(lines, function_starts, targets):
         current = next_function
         if current not in wanted:
             continue
-        assembly = RAW_WORDS_RE.sub("", match.group(2).replace("\\t", " ").strip()).strip()
+        assembly = RAW_WORDS_RE.sub("", match.group(2).replace("\t", " ").strip()).strip()
         rows[current].append({"address": hex(address), "assembly": assembly})
     return {
         "selected_function_count": len(wanted),
@@ -59,13 +59,13 @@ def main():
     )
     assert process.stdout is not None
     result = extract_selected_functions(
-        (line.decode("utf-8", "replace").rstrip("\\r\\n") for line in process.stdout),
+        (line.decode("utf-8", "replace").rstrip("\r\n") for line in process.stdout),
         parse_function_starts(raw), targets,
     )
     code = process.wait()
     if code:
         raise SystemExit(f"llvm-objdump exited with status {code}")
-    args.json.write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+    args.json.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"Extracted {result['selected_function_count']} selected functions")
     for row in result["functions"]:
         print(f"{row['function_address']}: {row['instruction_count']} instructions")
