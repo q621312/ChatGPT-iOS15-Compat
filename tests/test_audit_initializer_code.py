@@ -58,11 +58,11 @@ class InitializerDisassemblyTests(unittest.TestCase):
             0x1000,0x1000,0,0x1000,7,5,1,0)
         section=struct.pack("<16s16sQQIIIIIIII",b"__stubs\0"+b"\0"*8,
             b"__TEXT\0"+b"\0"*9,0x1000,12,0,2,0,0,0x8,0,12,0)
-        symoff=32+152+24+80+80
+        symoff=32+152+24+80
         stroff=symoff+16
-        indoff=stroff+14
-        symtab=struct.pack("<IIIIII",0x2,24,symoff,1,stroff,14)
-        dysym=struct.pack("<20I",0xB,80,*([0]*10),indoff,1,0,0,0,0)
+        indoff=stroff+15
+        symtab=struct.pack("<IIIIII",0x2,24,symoff,1,stroff,15)
+        dysym=struct.pack("<20I",0xB,80,*([0]*12),indoff,1,0,0,0)
         nlist=struct.pack("<IBBHQ",1,0x01,0,0,0)
         strings=b"\0_objc_release\0"
         indirect=struct.pack("<I",0)
