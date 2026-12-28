@@ -144,8 +144,8 @@ def find_global_pointer_slot(site: dict) -> int | None:
             adrp = ADRP_SLOT_RE.search(prior_text)
             if adrp and adrp.group(1) == operand:
                 return int(adrp.group(2), 16) + displacement
-            assembly = prior_text.split("\\t")[-1].strip()
-            instruction_match = re.match(r"([a-zA-Z0-9.]+)\\s+(.*)", assembly)
+            assembly = prior_text.split("\t")[-1].strip()
+            instruction_match = re.match(r"([a-zA-Z0-9.]+)\s+(.*)", assembly)
             if instruction_match:
                 mnemonic, operands = instruction_match.groups()
                 destinations = [part.strip() for part in operands.split(",")[:2]]
