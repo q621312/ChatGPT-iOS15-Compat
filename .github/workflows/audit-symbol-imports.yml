@@ -216,6 +216,8 @@ jobs:
           echo "===== Full selected-function context for object-field provenance ====="
           python scripts/extract_function_context.py "$RUNNER_TEMP/chatgpt-framework" --targets-json "$RUNNER_TEMP/framework-hop2-targets.json" --json "$RUNNER_TEMP/framework-hop2-function-context.json"
           python scripts/extract_function_context.py "$RUNNER_TEMP/main-executable" --targets-json "$RUNNER_TEMP/main-hop3-targets.json" --json "$RUNNER_TEMP/main-hop3-function-context.json"
+          python -m json.tool "$RUNNER_TEMP/framework-hop2-function-context.json" > /dev/null
+          python -m json.tool "$RUNNER_TEMP/main-hop3-function-context.json" > /dev/null
       - name: Upload address-level audit evidence
         uses: actions/upload-artifact@v4
         with:
