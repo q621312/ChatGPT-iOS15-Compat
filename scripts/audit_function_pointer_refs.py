@@ -53,8 +53,19 @@ def find_raw_references(binary: bytes, targets: list[int]):
                 })
     rows.sort(key=lambda row: (int(row["target_address"], 16),
                                int(row["file_offset"], 16), row["pointer_width"]))
-    return {"target_count": len(set(targets)), "raw_reference_count": len(rows),
-            "references": rows}
+    return {
+        "target_count": len(set(targets)),
+        "raw_reference_count": len(rows),
+        "scan_semantics": "aligned_raw_little_endian_absolute_values",
+        "limitations": [
+            "does_not_decode_chained_fixups",
+            "does_not_decode_pointer_authentication",
+            "does_not_decode_relative_or_compressed_pointers",
+            "does_not_map_file_offsets_to_vm_addresses",
+            "a_hit_is_only_a_raw_byte_candidate_not_a_proven_reference",
+        ],
+        "references": rows,
+    }
 
 
 def main():
