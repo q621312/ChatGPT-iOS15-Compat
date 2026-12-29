@@ -299,3 +299,77 @@ The main executable's 198 AppIntents instruction references are spread across **
 ### Validation and limitations
 
 The audit's focused tests include decoding ULEB128 function-start deltas and assigning an instruction to the nearest preceding function start. Both the full IPA audit and repository static checks passed. The function address is a Mach-O function-start boundary, not a recovered source-level symbol name. This analysis still does not prove runtime reachability, complete indirect-call provenance, or cold-start execution. It does not make any Swift ABI shim or binary patch safe by itself.
+
+
+## Direct BL caller/callee mapping (Run 52271349330)
+
+The direct-call pass now retains only BL edges for which either the caller or the
+resolved containing target function is among the functions that reference a
+missing-framework bind slot. This keeps the call graph focused while preserving
+both inbound callers and outbound callees of affected functions.
+
+- Full IPA audit: [Run 52271349330](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52271349330), passed.
+- Static repository checks: [Run 52271349139](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52271349139), passed.
+- Artifact ID: `18039588914`.
+- Artifact contents: `bind-slot-instruction-references.json` and
+  `legacy-import-strength.json`.
+
+### Direct-call edge inventory
+
+| Image | BL edges retained | Affected-function references | Exact target equals function start |
+|---|---:|---:|---:|
+| Main executable | 3,430 | 198 | 3,124 |
+| ChatGPT.framework | 1,714 | 154 | 1,500 |
+| OpenAIXPlat.framework | 0 | 0 | 0 |
+
+The 3,430 and 1,714 edge counts are not the total binary BL counts. They are the
+filtered edges whose caller or resolved target function touches an affected
+function. The scanner resolves a target address to the nearest preceding
+`LC_FUNCTION_STARTS` entry. This is a containing-function association, not proof
+that every non-exact target is a valid function entry. A follow-up parser change
+now exports both `target_is_function_start` and
+`target_offset_from_function_start`, so exact entry-point targets can be
+distinguished from interior targets rather than silently treating both alike.
+
+### Per-framework caller/callee footprint
+
+| Image / framework | Affected functions | Incoming BL edges | Unique incoming caller functions | Outgoing BL edges | Unique outgoing target functions |
+|---|---:|---:|---:|---:|---:|
+| Main / AppIntents | 92 | 290 | 118 | 3,184 | 530 |
+| ChatGPT.framework / ActivityKit | 34 | 60 | 25 | 1,468 | 302 |
+| ChatGPT.framework / FinanceKit | 7 | 10 | 3 | 138 | 42 |
+| ChatGPT.framework / MarketplaceKit | 2 | 2 | 1 | 46 | 17 |
+| ChatGPT.framework / AppIntents | 1 | 4 | 2 | 0 | 0 |
+| ChatGPT.framework / Observation | 2 | 0 | 0 | 0 | 0 |
+
+Edges may be counted for more than one framework when a function touches multiple
+frameworks. Outgoing edges include calls to ordinary helpers and runtime/library
+functions; they do not imply that those callees themselves depend on the missing
+framework. Likewise, incoming callers are static direct BL callers, not proof of
+runtime reachability or launch-time execution. Virtual dispatch, BLR/BR, Swift
+async continuations, data-driven dispatch, and calls from outside the scanned
+`__text` section remain incomplete.
+
+### Engineering interpretation
+
+- MarketplaceKit remains the smallest statically referenced surface in
+  ChatGPT.framework: two affected functions, two inbound BL edges, and 46
+  outbound edges. This is a useful candidate for a manually inspected feature
+  boundary, but is not yet a safe deletion boundary.
+- FinanceKit occupies seven functions and has three distinct direct caller
+  functions. It is also a tractable candidate for deeper call-chain and feature
+  ownership inspection.
+- ActivityKit is substantially broader: 34 affected functions and 25 distinct
+  incoming caller functions. A single wrapper-level bypass is unlikely to cover
+  all its uses.
+- Main-executable AppIntents is broadly distributed across 92 functions and 118
+  distinct direct callers, making blanket removal particularly risky.
+- Observation currently has bind-slot references in two ChatGPT.framework
+  function ranges but no direct BL edges in the filtered graph. This does not
+  mean the API is unused: protocol descriptors and metadata can be consumed
+  through data references, indirect calls, or compiler-generated paths.
+
+The scanner's output remains static evidence. The new exact-target fields are
+intended to prevent the nearest-preceding-function heuristic from being
+mistaken for exact function-entry resolution. No compatibility shim or binary
+patch is approved by these results alone.
