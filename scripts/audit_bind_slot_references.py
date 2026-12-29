@@ -28,6 +28,7 @@ ADRP_RE = re.compile(r"^adrp\s+(x\d+),\s*#?(-?(?:0x[0-9a-fA-F]+|[0-9]+))(?:\s*;\
 ADD_RE = re.compile(r"^add\s+(x\d+),\s*(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s+<[^>]+>)?$", re.I)
 LDR_RE = re.compile(r"^ldr\s+(x\d+),\s*\[\s*(x\d+)(?:\s*,\s*#?(0x[0-9a-fA-F]+|[0-9]+))?\s*\](?:\s+<[^>]+>)?$", re.I)
 MOV_RE = re.compile(r"^mov\s+(x\d+),\s*(x\d+)$", re.I)
+COPY_ALIAS_RE = re.compile(r"^(?:orr\s+(x\d+),\s*xzr,\s*(x\d+)|add\s+(x\d+),\s*(x\d+),\s*#?(?:0x0+|0+)|lsl\s+(x\d+),\s*(x\d+),\s*#?(?:0x0+|0+))$", re.I)
 INDIRECT_BRANCH_RE = re.compile(r"^(blr|br)\s+(x\d+)$", re.I)
 DIRECT_CALL_RE = re.compile(r"^bl\s+(0x[0-9a-fA-F]+)(?:\s+<[^>]+>)?$", re.I)
 
@@ -199,6 +200,19 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
         mov = MOV_RE.match(assembly)
         if mov:
             dest, source = mov.groups()
+            if source in registers:
+                registers[dest] = registers[source]
+            else:
+                registers.pop(dest, None)
+            if source in loaded_bindings:
+                loaded_bindings[dest] = loaded_bindings[source]
+            else:
+                loaded_bindings.pop(dest, None)
+            continue
+        copy_alias = COPY_ALIAS_RE.match(assembly)
+        if copy_alias:
+            groups = copy_alias.groups()
+            dest, source = next((groups[i], groups[i + 1]) for i in (0, 2, 4) if groups[i])
             if source in registers:
                 registers[dest] = registers[source]
             else:
