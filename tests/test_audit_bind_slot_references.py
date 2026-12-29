@@ -165,3 +165,33 @@ def test_maps_direct_bl_call_to_target_function_and_caller():
         "target_is_function_start": False,
         "target_offset_from_function_start": 8,
     }
+
+
+def test_parses_defined_macho_section_symbols_by_exact_address():
+    import struct
+    from scripts.audit_bind_slot_references import parse_symbol_names
+
+    header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 1, 24, 0, 0)
+    symoff = 32 + 24
+    stroff = symoff + 16
+    strings = b"\\0_localFunction\\0"
+    command = struct.pack("<IIIIII", 0x2, 24, symoff, 1, stroff, len(strings))
+    symbol = struct.pack("<IBBHQ", 1, 0x0F, 1, 0, 0x100000100)
+    raw = header + command + symbol + strings
+    assert parse_symbol_names(raw) == {0x100000100: "_localFunction"}
+
+
+def test_direct_call_records_exact_local_symbol_names_when_available():
+    from scripts.audit_bind_slot_references import parse_instruction_references
+
+    result = parse_instruction_references(
+        ["100000: bl 0x200000"],
+        {},
+        [0x100000, 0x200000],
+        symbol_names={0x100000: "_caller", 0x200000: "_callee"},
+    )
+    edge = result["direct_calls"][0]
+    assert edge["caller_symbol"] == "_caller"
+    assert edge["target_symbol"] == "_callee"
+    assert edge["target_is_function_start"] is True
+    assert edge["target_offset_from_function_start"] == 0
