@@ -1,7 +1,7 @@
 import unittest
 
 from scripts.audit_initializer_call_edges import (
-    parse_call_sites, summarize_image_traces, summarize_report,
+    parse_call_sites, classify_direct_call_targets, summarize_image_traces, summarize_report,
 )
 
 
@@ -17,6 +17,23 @@ class InitializerCallEdgeTests(unittest.TestCase):
         self.assertEqual(result["direct_bl"][0]["target"], "0x100000110")
         self.assertEqual(result["indirect_blr_count"], 1)
         self.assertEqual(result["indirect_blr"][0]["operand"], "x8")
+
+    def test_classifies_direct_targets_using_exact_symbol_and_function_map(self):
+        calls = [
+            {"target": "0x1000"},
+            {"target": "0x1008"},
+            {"target": "0x1010"},
+            {"operand": "x9"},
+        ]
+        result = classify_direct_call_targets(
+            calls, [0x1000, 0x1010], {0x1000: "_entry", 0x1008: "_thunk"}
+        )
+        self.assertEqual(result[0]["target_classification"], "exact_symbol")
+        self.assertEqual(result[0]["target_function_symbol"], "_entry")
+        self.assertEqual(result[1]["target_classification"], "exact_symbol")
+        self.assertEqual(result[1]["target_offset"], 8)
+        self.assertEqual(result[2]["target_classification"], "function_start")
+        self.assertEqual(result[3]["target_classification"], "unresolved_operand")
 
     def test_ignores_non_call_instructions(self):
         result = parse_call_sites("""1000: d503201f nop
