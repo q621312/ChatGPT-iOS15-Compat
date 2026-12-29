@@ -229,3 +229,22 @@ def test_add_register_offset_can_materialize_exact_bind_slot_address():
     result = parse_instruction_references(lines, slots)
     assert result["reference_count"] == 1
     assert result["hits"][0]["bind_slot_vm_address"] == "0x92002018"
+
+
+def test_clears_register_provenance_at_function_start_boundaries():
+    slots = {0x2000: [{
+        "framework": "AppIntents",
+        "symbol": "$sIntent",
+        "weak_import": False,
+    }]}
+    lines = [
+        "1000: adrp x8, 0x2000",
+        # No symbol label is emitted for this second local function.
+        "1010: ldr x9, [x8]",
+    ]
+    result = parse_instruction_references(
+        lines, slots, function_starts=[0x1000, 0x1010]
+    )
+    assert result["reference_count"] == 0
+    assert result["referenced_slot_count"] == 0
+    assert result["unreferenced_bind_slot_count"] == 1
