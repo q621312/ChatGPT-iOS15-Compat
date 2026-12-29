@@ -168,6 +168,19 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
             registers[adrp.group(1)] = parse_int(page_address) & ~0xFFF
             loaded_bindings.pop(adrp.group(1), None)
             continue
+        copy_alias = COPY_ALIAS_RE.match(assembly)
+        if copy_alias:
+            groups = copy_alias.groups()
+            dest, source = next((groups[i], groups[i + 1]) for i in (0, 2, 4) if groups[i])
+            if source in registers:
+                registers[dest] = registers[source]
+            else:
+                registers.pop(dest, None)
+            if source in loaded_bindings:
+                loaded_bindings[dest] = loaded_bindings[source]
+            else:
+                loaded_bindings.pop(dest, None)
+            continue
         add = ADD_RE.match(assembly)
         if add:
             dest, source, immediate = add.groups()
@@ -200,19 +213,6 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
         mov = MOV_RE.match(assembly)
         if mov:
             dest, source = mov.groups()
-            if source in registers:
-                registers[dest] = registers[source]
-            else:
-                registers.pop(dest, None)
-            if source in loaded_bindings:
-                loaded_bindings[dest] = loaded_bindings[source]
-            else:
-                loaded_bindings.pop(dest, None)
-            continue
-        copy_alias = COPY_ALIAS_RE.match(assembly)
-        if copy_alias:
-            groups = copy_alias.groups()
-            dest, source = next((groups[i], groups[i + 1]) for i in (0, 2, 4) if groups[i])
             if source in registers:
                 registers[dest] = registers[source]
             else:
