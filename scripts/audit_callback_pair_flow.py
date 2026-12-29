@@ -41,9 +41,15 @@ def classify_base_origin(instructions, before_index, base_register):
         # Loads and arithmetic instructions write their first destination;
         # pair loads write both destination registers. Stores are excluded.
         if mnemonic in {"ldp", "ldnp"}:
-            destinations = REGISTER_RE.findall(operands.split("[", 1)[0])
+            pair_destinations = re.match(
+                r"^\\s*([xw][0-9]+)\\s*,\\s*([xw][0-9]+)",
+                operands,
+                re.IGNORECASE,
+            )
+            destinations = list(pair_destinations.groups()) if pair_destinations else []
         else:
-            destinations = REGISTER_RE.findall(operands.split(",", 1)[0])
+            first_operand = operands.split(",", 1)[0]
+            destinations = REGISTER_RE.findall(first_operand)
         normalized = {
             ("x" + reg[1:] if reg.startswith("w") else reg)
             for reg in (item.lower() for item in destinations)
