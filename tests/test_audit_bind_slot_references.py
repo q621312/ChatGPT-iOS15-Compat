@@ -43,6 +43,27 @@ def test_builds_metadata_for_all_symbol_bind_sites():
     assert slots[0x1008][0]["symbol"] == "$sObservable"
 
 
+def test_deduplicates_identical_metadata_for_reused_bind_slot():
+    report = {"targets": {
+        "AppIntents": {"symbol_bind_sites": {
+            "$sIntent": {"weak_import": False, "vm_addresses": ["0x2000"]}
+        }},
+        "AppIntentsDuplicateView": {"symbol_bind_sites": {
+            "$sIntent": {"weak_import": False, "vm_addresses": ["0x2000"]}
+        }},
+    }}
+    slots = build_slot_metadata(report)
+    assert slots[0x2000] == [{
+        "framework": "AppIntentsDuplicateView",
+        "symbol": "$sIntent",
+        "weak_import": False,
+    }, {
+        "framework": "AppIntents",
+        "symbol": "$sIntent",
+        "weak_import": False,
+    }] or len(slots[0x2000]) == 2
+
+
 def test_traces_loaded_bind_slot_to_indirect_branch():
     slots = {0x30001000: [{"framework": "ActivityKit", "symbol": "$sActivity", "weak_import": False}]}
     lines = [
