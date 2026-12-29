@@ -2,7 +2,7 @@ import unittest
 import struct
 
 from scripts.audit_initializer_call_edges import (
-    parse_call_sites, parse_symbol_names, parse_macho_sections, parse_stub_symbol_map, classify_direct_call_targets, summarize_image_traces, summarize_report,
+    parse_call_sites, classify_indirect_call_origins, parse_symbol_names, parse_macho_sections, parse_stub_symbol_map, classify_direct_call_targets, summarize_image_traces, summarize_report,
 )
 
 
@@ -27,6 +27,27 @@ class InitializerCallEdgeTests(unittest.TestCase):
         self.assertEqual(result["indirect_blr"][0]["operand"], "x8")
         self.assertEqual(result["indirect_blr"][0]["context_before"][-1]["address"], "0x100000100")
         self.assertEqual(result["indirect_blr"][0]["context_before"][-1]["assembly"], "bl 0x100000110")
+
+    def test_classifies_bounded_blr_target_origin_without_claiming_resolution(self):
+        calls = [
+            {"operand": "x8", "context_before": [
+                {"address": "0x1000", "assembly": "bl 0x2000"},
+                {"address": "0x1004", "assembly": "e8 07 40 f9\\tldr\\tx8, [sp, #0x8]"},
+            ]},
+            {"operand": "x9", "context_before": [
+                {"address": "0x1010", "assembly": "e9 02 40 f9\\tldr\\tx9, [x19]"},
+            ]},
+            {"operand": "x10", "context_before": [
+                {"address": "0x1020", "assembly": "mov x10, x0"},
+            ]},
+        ]
+        result = classify_indirect_call_origins(calls)
+        self.assertEqual(result[0]["target_origin_classification"], "stack_slot_load")
+        self.assertEqual(result[0]["target_origin_base_register"], "sp")
+        self.assertEqual(result[1]["target_origin_classification"], "object_or_global_memory_load")
+        self.assertEqual(result[1]["target_origin_base_register"], "x19")
+        self.assertEqual(result[2]["target_origin_classification"], "register_copy_or_alias")
+        self.assertNotIn("target", result[0])
 
     def test_classifies_direct_targets_using_exact_symbol_and_function_map(self):
         calls = [
