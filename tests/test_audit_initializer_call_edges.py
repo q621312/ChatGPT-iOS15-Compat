@@ -2,7 +2,7 @@ import unittest
 import struct
 
 from scripts.audit_initializer_call_edges import (
-    parse_call_sites, parse_symbol_names, parse_macho_sections, classify_direct_call_targets, summarize_image_traces, summarize_report,
+    parse_call_sites, parse_symbol_names, parse_macho_sections, parse_stub_symbol_map, classify_direct_call_targets, summarize_image_traces, summarize_report,
 )
 
 
@@ -50,6 +50,22 @@ class InitializerCallEdgeTests(unittest.TestCase):
         self.assertEqual(result[0]["target_classification"], "symbol_stub_section")
         self.assertEqual(result[0]["stub_index"], 14)
         self.assertEqual(result[0]["stub_size"], 12)
+
+    def test_resolves_stub_symbol_through_indirect_symbol_table(self):
+        header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 3, 256, 0, 0)
+        segname = b"__TEXT" + bytes(10)
+        sectname = b"__stubs" + bytes(9)
+        segment = struct.pack("<II16sQQQQiiII", 0x19, 152, segname, 0x2000, 12, 0, 0, 7, 5, 1, 0)
+        section = struct.pack("<16s16sQQIIIIIIII", sectname, segname, 0x2000, 12, 0, 2, 0, 0, 0x8, 0, 12, 0)
+        symtab_cmd = struct.pack("<IIIIII", 0x2, 24, 288, 1, 308, 18)
+        dysym_values = [0] * 18
+        dysym_values[12] = 304
+        dysym_values[13] = 1
+        dysym_cmd = struct.pack("<II18I", 0xB, 80, *dysym_values)
+        nlist = struct.pack("<IBBHQ", 1, 0x01, 0, 0, 0)
+        raw = header + segment + section + symtab_cmd + dysym_cmd + nlist + struct.pack("<I", 0) + bytes([0]) + b"_stub_target" + bytes([0])
+        sections = parse_macho_sections(raw)
+        self.assertEqual(parse_stub_symbol_map(raw, sections), {0x2000: "_stub_target"})
 
     def test_ignores_non_call_instructions(self):
         result = parse_call_sites("""1000: d503201f nop
