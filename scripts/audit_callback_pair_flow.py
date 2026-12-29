@@ -101,6 +101,9 @@ def analyze_callback_pairs(data):
                 continue
             mnemonic, first, second, base, offset = match.groups()
             first, second, base = first.lower(), second.lower(), base.lower()
+            # Stack-frame spills are ABI preservation, not object-field pairs.
+            if base == "sp":
+                continue
             next_calls = []
             for candidate in instructions[index + 1:index + 3]:
                 branch = BLR_RE.match(candidate.get("assembly", "").strip())
