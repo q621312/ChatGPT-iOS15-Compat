@@ -141,6 +141,7 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
     indirect_calls = []
     direct_calls = []
     current_function = None
+    active_function_start = None
     instruction_count = 0
     mnemonic_counts: dict[str, int] = {}
     adrp_samples: list[str] = []
@@ -159,7 +160,15 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
         address = int(match.group(1), 16)
         if function_starts:
             index = bisect.bisect_right(function_starts, address) - 1
-            current_function = hex(function_starts[index]) if index >= 0 else None
+            next_function_start = function_starts[index] if index >= 0 else None
+            if next_function_start != active_function_start:
+                # Disassembly may omit local-function labels. LC_FUNCTION_STARTS
+                # is authoritative for boundaries: never carry register or
+                # loaded-bind provenance from one function into the next.
+                registers.clear()
+                loaded_bindings.clear()
+                active_function_start = next_function_start
+            current_function = hex(next_function_start) if next_function_start is not None else None
         assembly = split_assembly(match.group(2)).split(" // ", 1)[0].strip()
         if not assembly:
             continue
