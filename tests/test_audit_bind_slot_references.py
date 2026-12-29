@@ -174,7 +174,7 @@ def test_parses_defined_macho_section_symbols_by_exact_address():
     header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 1, 24, 0, 0)
     symoff = 32 + 24
     stroff = symoff + 16
-    strings = b"\\0_localFunction\\0"
+    strings = b"\0_localFunction\0"
     command = struct.pack("<IIIIII", 0x2, 24, symoff, 1, stroff, len(strings))
     symbol = struct.pack("<IBBHQ", 1, 0x0F, 1, 0, 0x100000100)
     raw = header + command + symbol + strings
