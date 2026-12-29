@@ -573,3 +573,51 @@ ChatGPT.framework's 154 references cover 34 unique bind slots: ActivityKit 110 o
 The expanded scan provides more precise code-reference evidence, but the 323/307/8 unreferenced-slot counts are **not proof of dead code**. The scanner recognizes a bounded family of ADRP/ADD/LDR patterns and the newly added register-copy aliases; it is not a complete ARM64 data-flow engine. References through other instruction forms, data sections, pointer tables, runtime registration, async continuations, or dynamic dispatch may remain undetected. A bind-slot load is also not proof that the containing function is reachable during startup.
 
 The strong missing-framework load dependencies documented above remain unresolved. No IPA patch has been produced and no iOS 15 or iOS 16.2 device launch has been validated. This run is an audit milestone, not a compatibility milestone.
+
+
+## Run 52463748284 — signed-offset bind-slot tracing and fresh pinned-IPA audit (2026-12-29)
+
+The full audit completed successfully against the pinned Release v1 IPA at
+commit `5f9248d21fed3deb69db01e3773f49cfaf71b4a8`. The independent static
+validation workflow [Run 52463748337](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52463748337)
+also passed. The full audit [Run 52463748284](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52463748284)
+passed the Python compile/focused tests, pinned IPA verification, three-image
+import audit, bind-slot instruction-reference scan, and artifact upload.
+
+Artifact: `release-v1-legacy-import-strength`, ID `18121990838`,
+SHA-256 `6922093d5f54b0ba30a532e18d5a2fc8c970c2839ab44229e63ff62ee4934039`.
+
+### Scanner coverage added
+
+The bind-slot scanner now recognizes register-address provenance through
+`sub Xd, Xn, #imm` and signed-offset `ldur Xd, [Xn, #imm]` in addition to
+the previously supported ADRP/ADD/LDR and register-copy forms. Tests cover
+negative offsets and ensure a clobbered base register cannot retain stale
+address provenance. The independent static workflow passed these focused
+synthetic Mach-O tests.
+
+### Fresh measured results
+
+| Image | Selected bind slots | Instruction references | Unique referenced slots | Unreferenced slots |
+|---|---:|---:|---:|---:|
+| Main executable | 372 | 198 | 49 | 323 |
+| ChatGPT.framework | 341 | 154 | 34 | 307 |
+| OpenAIXPlat.framework | 8 | 0 | 0 | 8 |
+
+These totals match the preceding expanded scan. The newly supported instruction
+forms did not increase the number of exact matches in this IPA. This is a
+useful negative result: it shows the new patterns are tested and included in
+the scan, but does not imply that the remaining slots are unused. The scanner
+still is not a complete ARM64 data-flow, pointer-table, dynamic-dispatch, or
+runtime-reachability analysis.
+
+### Next investigation boundary
+
+The highest-value unresolved work is to identify the owners and initialization
+paths for strong Swift ABI imports, especially Observation references in
+ChatGPT.framework and OpenAIXPlat.framework, and to determine which code paths
+are essential to cold launch versus optional feature paths. The current scan
+does not justify weak-link conversion or placeholder framework implementations.
+
+No compatibility IPA was produced in this run. No installation, cold-launch,
+login, chat, or streaming test on iOS 15 or iOS 16.2 is claimed.
