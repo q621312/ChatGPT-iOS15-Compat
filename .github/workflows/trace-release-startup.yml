@@ -14,7 +14,9 @@ on:
       - "scripts/audit_chained_imports.py"
       - "scripts/audit_legacy_import_strength.py"
       - "scripts/audit_initializer_targets.py"
+      - "scripts/audit_initializer_call_edges.py"
       - "tests/test_audit_initializer_targets.py"
+      - "tests/test_audit_initializer_call_edges.py"
       - "docs/compatibility-blocker-map-2026-12-29.md"
       - "docs/run-87-startup-loader-findings-2026-12-29.md"
   workflow_dispatch:
@@ -72,6 +74,7 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/audit_initializer_targets.py --ipa "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/startup-initializers.json"
+          python scripts/audit_initializer_call_edges.py --ipa "$RUNNER_TEMP/ChatGPT_1.2026.342.ipa" --json "$RUNNER_TEMP/startup-initializer-call-edges.json" --objdump "$(command -v llvm-objdump)"
       - name: Audit legacy iOS strong and weak imports
         run: |
           set -euo pipefail
