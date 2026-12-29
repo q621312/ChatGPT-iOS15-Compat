@@ -501,3 +501,50 @@ cover both inherited entry registers and a same-function reassignment
 (`mov x22, x0`). This improves the audit's ability to reject false cross-function
 object-identity assumptions. It does not resolve the missing Swift ABI symbols,
 provide compatibility shims, or change device compatibility status.
+
+
+## ARM64 callback base-register classification and parser correction (Run 52440780709)
+
+The callback-pair scanner now distinguishes ARM64 callee-saved registers from
+caller-saved registers and records whether the base register is visibly saved
+to the stack before a paired field access. This is ABI preservation evidence,
+not proof of shared object identity.
+
+- Scanner/test baseline commit: `48f9640d3a2e423cf2f86fe145c7c8f31cf6298a`.
+- Full pinned-IPA audit: [Run 52440780709](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52440780709), passed.
+- Static repository checks: [Run 52440780764](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52440780764), passed.
+- Artifact ID: `18110882401`; digest:
+  `sha256:ec813f6c21182e0968bf39900f092c33a4404609f64b9e984a39355b0f2f0f46`.
+
+The artifact reproduces 17 pair observations across four selected framework
+functions and two matching cross-function field layouts:
+
+| Base + offset | Pair | Store function | Load function | ABI evidence |
+|---|---|---|---|---|
+| x22 + 0x198 | x8, x20 | 0x78eda2c | 0x78edf5c | x22 callee-saved; stack-preserved |
+| x22 + 0x1a8 | x8, x20 | 0x78eda2c | 0x78edf5c | x22 callee-saved; stack-preserved |
+
+The store sites are followed by `blr x8`; the matching load sites are also
+followed by `blr x8`. Both functions inherit x22 at entry and preserve it to
+their own stack frames. This strengthens the interpretation that x22 is a
+long-lived context/base register in these functions, but does not establish
+that both entries receive the same object instance, identify the callback's
+ultimate target, or prove runtime reachability.
+
+The same audit retained the existing limitations: selected-function indirect
+disassembly is not a whole-program call graph; the six framework xref indirect
+sites are classified as object-field loads rather than imported-symbol calls;
+and no direct-BL caller was found for the four selected callback functions.
+These are unresolved analysis boundaries, not evidence that the functions are
+dead or safe to remove.
+
+A subsequent hardening change (commit
+`1d218059e5346f9f6e322d0ee35d69e2360928b7`) prevents the scanner from
+attributing a later `blr` to a loaded callback register if that register is
+overwritten in between. Its regression tests and fresh full-IPA audit are
+tracked separately; do not treat that newer change as validated until its CI
+runs complete.
+
+No compatibility shim or binary patch is justified by these findings. No
+patched IPA has passed installation, cold launch, login, chat, streaming, or
+other feature tests on iOS 15 or iOS 16.2.
