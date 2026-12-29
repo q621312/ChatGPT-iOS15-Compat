@@ -188,17 +188,17 @@ def test_pair_load_clobbers_both_destinations_when_base_is_unknown():
 
 def test_tracks_register_offset_ldr_with_movz_and_movk_index():
     metadata = {"framework": "AppIntents", "symbol": "$sIndexedIntent", "weak_import": False}
-    slots = {0x90002090: [metadata]}
+    slots = {0x90082010: [metadata]}
     lines = [
         "90000000: adrp x8, 0x90002000",
         "90000004: movz x9, #0x2",
-        "90000008: movk x9, #0x1, lsl #4",
+        "90000008: movk x9, #0x1, lsl #16",
         "9000000c: ldr x10, [x8, x9, lsl #3]",
         "90000010: blr x10",
     ]
     result = parse_instruction_references(lines, slots)
     assert result["reference_count"] == 1
-    assert result["hits"][0]["bind_slot_vm_address"] == "0x90002090"
+    assert result["hits"][0]["bind_slot_vm_address"] == "0x90082010"
     assert result["hits"][0]["addressing"] == "register-offset"
     assert result["indirect_call_count"] == 1
     assert result["indirect_calls"][0]["symbol"] == "$sIndexedIntent"
