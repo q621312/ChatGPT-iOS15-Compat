@@ -27,23 +27,35 @@ CALL_RE = re.compile(r"^\s*([0-9a-fA-F]+):.*?\b(bl|blr)\s+(.+?)\s*$")
 
 
 def parse_call_sites(disassembly: str) -> dict:
-    direct, indirect = [], []
+    direct, indirect, recent_instructions = [], [], []
+    instruction_re = re.compile(r"^\\s*([0-9a-fA-F]+):\\s+(?:[0-9a-fA-F]{8}\\s+)?(.+?)\\s*$")
     for line in disassembly.splitlines():
         match = CALL_RE.match(line)
-        if not match:
-            continue
-        address, opcode, operand = match.groups()
-        site = {"instruction": hex(int(address, 16)), "operand": operand.strip()}
-        if opcode == "bl":
-            target = re.match(r"(?:0x)?([0-9a-fA-F]+)\b", operand.strip())
-            if target:
-                site["target"] = hex(int(target.group(1), 16))
-            direct.append(site)
-        else:
-            indirect.append(site)
+        if match:
+            address, opcode, operand = match.groups()
+            site = {"instruction": hex(int(address, 16)), "operand": operand.strip()}
+            if opcode == "bl":
+                target = re.match(r"(?:0x)?([0-9a-fA-F]+)\\b", operand.strip())
+                if target:
+                    site["target"] = hex(int(target.group(1), 16))
+                direct.append(site)
+            else:
+                # Preserve bounded instruction provenance for later BLR analysis.
+                # This is context only, not a resolved target or a proven data-flow edge.
+                site["context_before"] = list(recent_instructions[-6:])
+                indirect.append(site)
+        decoded = instruction_re.match(line)
+        if decoded:
+            address_text, assembly = decoded.groups()
+            if re.search(r"\\b(?:bl|blr)\\b", assembly):
+                recent_instructions.append({"address": hex(int(address_text, 16)),
+                                            "assembly": assembly.strip()})
+            else:
+                recent_instructions.append({"address": hex(int(address_text, 16)),
+                                            "assembly": assembly.strip()})
+            recent_instructions = recent_instructions[-6:]
     return {"direct_bl_count": len(direct), "direct_bl": direct,
             "indirect_blr_count": len(indirect), "indirect_blr": indirect}
-
 
 def summarize_image_traces(image_report: dict) -> dict:
     """Return deterministic coverage and call-site totals for one image."""
