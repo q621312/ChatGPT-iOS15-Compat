@@ -57,7 +57,7 @@ class InitializerCallEdgeTests(unittest.TestCase):
         sectname = b"__stubs" + bytes(9)
         segment = struct.pack("<II16sQQQQiiII", 0x19, 152, segname, 0x2000, 12, 0, 0, 7, 5, 1, 0)
         section = struct.pack("<16s16sQQIIIIIIII", sectname, segname, 0x2000, 12, 0, 2, 0, 0, 0x8, 0, 12, 0)
-        symtab_cmd = struct.pack("<IIIIII", 0x2, 24, 288, 1, 308, 18)
+        symtab_cmd = struct.pack("<IIIIII", 0x2, 24, 288, 1, 308, 14)
         dysym_values = [0] * 18
         dysym_values[12] = 304
         dysym_values[13] = 1
