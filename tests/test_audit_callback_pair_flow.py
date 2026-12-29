@@ -37,3 +37,32 @@ def test_does_not_correlate_different_register_pairs_or_offsets():
     }
     result = analyze_callback_pairs(data)
     assert result["cross_function_pair_count"] == 0
+
+
+def test_marks_cross_function_base_registers_as_inherited_not_same_object_proof():
+    data = {
+        "functions": [
+            {"function_address": "0x1000", "instructions": [
+                {"address": "0x1010", "assembly": "stp x8, x20, [x22, #0x198]"},
+                {"address": "0x1014", "assembly": "blr x8"},
+            ]},
+            {"function_address": "0x2000", "instructions": [
+                {"address": "0x2010", "assembly": "ldp x8, x20, [x22, #0x198]"},
+                {"address": "0x2014", "assembly": "blr x8"},
+            ]},
+        ]
+    }
+    result = analyze_callback_pairs(data)
+    pair = result["cross_function_correlations"][0]
+    assert pair["stores"][0]["base_origin"]["classification"] == "inherited_at_function_entry"
+    assert pair["loads"][0]["base_origin"]["classification"] == "inherited_at_function_entry"
+
+
+def test_reports_same_function_base_register_reassignment():
+    data = {"functions": [{"function_address": "0x1000", "instructions": [
+        {"address": "0x1004", "assembly": "mov x22, x0"},
+        {"address": "0x1008", "assembly": "stp x8, x20, [x22, #0x198]"},
+    ]}]}
+    result = analyze_callback_pairs(data)
+    origin = result["observations"][0]["base_origin"]
+    assert origin == {"classification": "same_function_write", "instruction": "0x1004", "assembly": "mov x22, x0"}
