@@ -9,7 +9,7 @@ from pathlib import Path
 
 PAIR_RE = re.compile(
     r"^(stp|ldp)\s+(x[0-9]+)\s*,\s*(x[0-9]+)\s*,\s*"
-    r"\[\s*(x[0-9]+)(?:\s*,\s*#?([^\]]+))?\s*\]$",
+    r"\[\s*(x[0-9]+|sp)(?:\s*,\s*#?([^\]]+))?\s*\]$",
     re.IGNORECASE,
 )
 BLR_RE = re.compile(r"^blr\s+(x[0-9]+)\s*$", re.IGNORECASE)
