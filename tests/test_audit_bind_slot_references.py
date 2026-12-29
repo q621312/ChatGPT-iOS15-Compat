@@ -164,6 +164,8 @@ def test_maps_direct_bl_call_to_target_function_and_caller():
         "target_function": "0x200000",
         "target_is_function_start": False,
         "target_offset_from_function_start": 8,
+        "caller_symbol": None,
+        "target_symbol": None,
     }
 
 
