@@ -106,3 +106,19 @@ def test_does_not_classify_caller_saved_x8_as_callee_saved():
     abi = result["observations"][0]["base_register_abi"]
     assert abi["abi_classification"] == "not_arm64_callee_saved"
     assert abi["saved_to_stack_before_observation"] is False
+
+def test_detects_callee_saved_register_in_stack_pair_store():
+    data = {"functions": [{"function_address": "0x1000", "instructions": [
+        {"address": "0x1004", "assembly": "stp x21, x22, [sp, #0x20]"},
+        {"address": "0x1008", "assembly": "stp x8, x20, [x22, #0x198]"},
+    ]}]}
+    result = analyze_callback_pairs(data)
+    abi = result["observations"][0]["base_register_abi"]
+    assert abi == {
+        "abi_classification": "arm64_callee_saved",
+        "saved_to_stack_before_observation": True,
+        "stack_save": {
+            "instruction": "0x1004",
+            "assembly": "stp x21, x22, [sp, #0x20]",
+        },
+    }
