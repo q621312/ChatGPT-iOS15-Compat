@@ -100,7 +100,7 @@ def test_classifies_x22_as_callee_saved_and_records_stack_preservation():
 
 def test_does_not_classify_caller_saved_x8_as_callee_saved():
     data = {"functions": [{"function_address": "0x1000", "instructions": [
-        {"address": "0x1004", "assembly": "stp x8, x20, [x22, #0x198]"},
+        {"address": "0x1004", "assembly": "stp x20, x21, [x8, #0x198]"},
     ]}]}
     result = analyze_callback_pairs(data)
     abi = result["observations"][0]["base_register_abi"]
