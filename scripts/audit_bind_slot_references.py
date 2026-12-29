@@ -86,7 +86,45 @@ def parse_function_starts(raw: bytes) -> list[int]:
     return starts
 
 
-def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], function_starts=None, direct_call_functions=None) -> dict:
+def parse_symbol_names(raw: bytes) -> dict[int, str]:
+    """Read defined section symbols from LC_SYMTAB, keyed by exact VM address."""
+    if len(raw) < 32:
+        raise ValueError("file is too small for a Mach-O header")
+    magic, cpu_type, _, _, ncmds, sizeofcmds, _, _ = struct.unpack_from("<IiiIIIII", raw, 0)
+    if magic != 0xFEEDFACF or cpu_type != 0x0100000C:
+        raise ValueError("only thin little-endian arm64 Mach-O images are supported")
+    cursor, command_end = 32, 32 + sizeofcmds
+    symtab = None
+    for _ in range(ncmds):
+        command, command_size = struct.unpack_from("<II", raw, cursor)
+        if command_size < 8 or cursor + command_size > command_end:
+            raise ValueError("malformed Mach-O load command")
+        if command == 0x2:  # LC_SYMTAB
+            symoff, nsyms, stroff, strsize = struct.unpack_from("<IIII", raw, cursor + 8)
+            symtab = (symoff, nsyms, stroff, strsize)
+        cursor += command_size
+    if symtab is None:
+        return {}
+    symoff, nsyms, stroff, strsize = symtab
+    if symoff + nsyms * 16 > len(raw) or stroff + strsize > len(raw):
+        raise ValueError("LC_SYMTAB data extends beyond Mach-O image")
+    strings = raw[stroff:stroff + strsize]
+    names = {}
+    for index in range(nsyms):
+        strx, n_type, _, _, value = struct.unpack_from("<IBBHQ", raw, symoff + index * 16)
+        # Keep defined section symbols only; omit STAB/debug and undefined imports.
+        if value == 0 or (n_type & 0x0e) != 0x0e or strx == 0 or strx >= len(strings):
+            continue
+        end = strings.find(b"\\0", strx)
+        if end < 0:
+            continue
+        name = strings[strx:end].decode("utf-8", errors="replace")
+        if name:
+            names.setdefault(value, name)
+    return names
+
+
+def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], function_starts=None, direct_call_functions=None, symbol_names=None) -> dict:
     hits = []
     registers: dict[str, int] = {}
     loaded_bindings: dict[str, int] = {}
@@ -212,6 +250,8 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
                     "target_function": target_function,
                     "target_is_function_start": target_is_function_start,
                     "target_offset_from_function_start": target_offset,
+                    "caller_symbol": symbol_names.get(function_starts[bisect.bisect_right(function_starts, address) - 1]) if function_starts and bisect.bisect_right(function_starts, address) > 0 else None,
+                    "target_symbol": symbol_names.get(target_address),
                 })
             # A direct function call has the same AAPCS64 caller-saved
             # clobbers; stale register values must not create false BLR hits.
@@ -266,8 +306,10 @@ def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
     process = subprocess.Popen(command, text=True, stdout=subprocess.PIPE,
                                stderr=subprocess.DEVNULL, errors="replace")
     assert process.stdout is not None
-    function_starts = parse_function_starts(image.read_bytes())
-    result = parse_instruction_references(process.stdout, slots, function_starts, direct_call_functions=set())
+    raw_image = image.read_bytes()
+    function_starts = parse_function_starts(raw_image)
+    symbol_names = parse_symbol_names(raw_image)
+    result = parse_instruction_references(process.stdout, slots, function_starts, direct_call_functions=set(), symbol_names=symbol_names)
     returncode = process.wait()
     if returncode:
         raise RuntimeError(f"llvm-objdump failed ({returncode})")
@@ -284,7 +326,8 @@ def scan_image(objdump: str, image: Path, slots: dict[int, list[dict]]) -> dict:
                                          stderr=subprocess.DEVNULL, errors="replace")
         assert edge_process.stdout is not None
         edge_scan = parse_instruction_references(edge_process.stdout, {}, function_starts,
-                                                 direct_call_functions=relevant_functions)
+                                                 direct_call_functions=relevant_functions,
+                                                 symbol_names=symbol_names)
         if edge_process.wait():
             raise RuntimeError("llvm-objdump direct-call pass failed")
         result["direct_calls"] = edge_scan["direct_calls"]
