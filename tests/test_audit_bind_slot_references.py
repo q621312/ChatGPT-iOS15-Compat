@@ -92,3 +92,35 @@ def test_tracks_common_arm64_register_copy_aliases_to_indirect_branch():
         result = parse_instruction_references(lines, slots)
         assert result["indirect_call_count"] == 1
         assert result["indirect_calls"][0]["instruction_address"] == "0x4000000c"
+
+
+def test_tracks_signed_sub_and_ldur_offsets_to_bind_slot():
+    metadata = {"framework": "FinanceKit", "symbol": "$sFinanceStore", "weak_import": False}
+    slots = {
+        0x50001FF8: [metadata],
+        0x50002018: [dict(metadata, symbol="$sFinanceAccount")],
+    }
+    lines = [
+        "50000000: adrp x8, 0x50002000",
+        "50000004: sub x9, x8, #0x8",
+        "50000008: ldur x10, [x9, #0x0]",
+        "5000000c: adrp x11, 0x50002000",
+        "50000010: ldur x12, [x11, #0x18]",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 2
+    assert {hit["bind_slot_vm_address"] for hit in result["hits"]} == {
+        "0x50001ff8", "0x50002018"
+    }
+
+
+def test_sub_register_clobber_does_not_retain_stale_address():
+    slots = {0x60001ff8: [{"framework": "Observation", "symbol": "$sObservable", "weak_import": False}]}
+    lines = [
+        "60000000: adrp x8, 0x60002000",
+        "60000004: sub x8, x12, #0x8",
+        "60000008: ldur x9, [x8, #0x0]",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 0
+    assert result["unreferenced_bind_slot_count"] == 1
