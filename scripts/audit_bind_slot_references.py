@@ -135,6 +135,7 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
     mnemonic_counts: dict[str, int] = {}
     adrp_samples: list[str] = []
     function_starts = sorted(function_starts or [])
+    symbol_names = symbol_names or {}
     for raw_line in lines:
         label = LABEL_RE.match(raw_line.strip())
         if label:
