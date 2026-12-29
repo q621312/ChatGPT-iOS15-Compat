@@ -184,3 +184,48 @@ def test_pair_load_clobbers_both_destinations_when_base_is_unknown():
     result = parse_instruction_references(lines, slots)
     assert result["reference_count"] == 0
     assert result["indirect_call_count"] == 0
+
+
+def test_tracks_register_offset_ldr_with_movz_and_movk_index():
+    metadata = {"framework": "AppIntents", "symbol": "$sIndexedIntent", "weak_import": False}
+    slots = {0x90002028: [metadata]}
+    lines = [
+        "90000000: adrp x8, 0x90002000",
+        "90000004: movz x9, #0x2",
+        "90000008: movk x9, #0x1, lsl #4",
+        "9000000c: ldr x10, [x8, x9, lsl #3]",
+        "90000010: blr x10",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 1
+    assert result["hits"][0]["bind_slot_vm_address"] == "0x90002028"
+    assert result["hits"][0]["addressing"] == "register-offset"
+    assert result["indirect_call_count"] == 1
+    assert result["indirect_calls"][0]["symbol"] == "$sIndexedIntent"
+
+
+def test_register_offset_ldr_does_not_guess_unknown_index_or_stale_value():
+    slots = {0x91002020: [{"framework": "Observation", "symbol": "$sObservable", "weak_import": False}]}
+    lines = [
+        "91000000: adrp x8, 0x91002000",
+        "91000004: movz x9, #0x4",
+        "91000008: mov x9, x11",
+        "9100000c: ldr x10, [x8, x9, lsl #3]",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 0
+    assert result["unreferenced_bind_slot_count"] == 1
+
+
+def test_add_register_offset_can_materialize_exact_bind_slot_address():
+    metadata = {"framework": "FinanceKit", "symbol": "$sAccount", "weak_import": False}
+    slots = {0x92002018: [metadata]}
+    lines = [
+        "92000000: adrp x8, 0x92002000",
+        "92000004: movz x9, #0x3",
+        "92000008: add x10, x8, x9, lsl #3",
+        "9200000c: ldr x11, [x10]",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 1
+    assert result["hits"][0]["bind_slot_vm_address"] == "0x92002018"
