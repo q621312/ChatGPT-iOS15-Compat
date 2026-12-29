@@ -66,3 +66,16 @@ def test_reports_same_function_base_register_reassignment():
     result = analyze_callback_pairs(data)
     origin = result["observations"][0]["base_origin"]
     assert origin == {"classification": "same_function_write", "instruction": "0x1004", "assembly": "mov x22, x0"}
+
+def test_detects_base_register_written_as_second_destination_of_pair_load():
+    data = {"functions": [{"function_address": "0x1000", "instructions": [
+        {"address": "0x1004", "assembly": "ldp x21, x22, [sp, #0x20]"},
+        {"address": "0x1008", "assembly": "stp x8, x20, [x22, #0x198]"},
+    ]}]}
+    result = analyze_callback_pairs(data)
+    origin = result["observations"][0]["base_origin"]
+    assert origin == {
+        "classification": "same_function_write",
+        "instruction": "0x1004",
+        "assembly": "ldp x21, x22, [sp, #0x20]",
+    }
