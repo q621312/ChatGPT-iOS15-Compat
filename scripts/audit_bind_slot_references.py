@@ -31,6 +31,11 @@ SUB_RE = re.compile(r"^sub\s+(x\d+),\s*(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s+
 LDUR_RE = re.compile(r"^ldur\s+(x\d+),\s*\[\s*(x\d+),\s*#?(-?(?:0x[0-9a-fA-F]+|[0-9]+))\s*\](?:\s+<[^>]+>)?$", re.I)
 LDP_RE = re.compile(r"^(ldp|ldnp)\s+(x\d+),\s*(x\d+),\s*\[\s*(x\d+)(?:\s*,\s*#?(-?(?:0x[0-9a-fA-F]+|[0-9]+)))?\s*\](?:\s+<[^>]+>)?$", re.I)
 LDR_RE = re.compile(r"^ldr\s+(x\d+),\s*\[\s*(x\d+)(?:\s*,\s*#?(0x[0-9a-fA-F]+|[0-9]+))?\s*\](?:\s+<[^>]+>)?$", re.I)
+MOVZ_RE = re.compile(r"^movz\s+(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s*,\s*lsl\s*#(0|16|32|48))?$", re.I)
+MOVK_RE = re.compile(r"^movk\s+(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s*,\s*lsl\s*#(0|16|32|48))?$", re.I)
+MOV_IMM_RE = re.compile(r"^mov\s+(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)$", re.I)
+ADD_REG_RE = re.compile(r"^add\s+(x\d+),\s*(x\d+),\s*(x\d+)(?:,\s*lsl\s*#(0|1|2|3|4))?$", re.I)
+LDR_REG_RE = re.compile(r"^ldr\s+(x\d+),\s*\[\s*(x\d+)\s*,\s*(x\d+)(?:,\s*lsl\s*#(0|1|2|3|4))?\s*\](?:\s+<[^>]+>)?$", re.I)
 MOV_RE = re.compile(r"^mov\s+(x\d+),\s*(x\d+)$", re.I)
 COPY_ALIAS_RE = re.compile(r"^(?:orr\s+(x\d+),\s*xzr,\s*(x\d+)|add\s+(x\d+),\s*(x\d+),\s*#?(?:0x0+|0+)|lsl\s+(x\d+),\s*(x\d+),\s*#?(?:0x0+|0+))$", re.I)
 INDIRECT_BRANCH_RE = re.compile(r"^(blr|br)\s+(x\d+)$", re.I)
@@ -178,6 +183,29 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
             registers[adrp.group(1)] = parse_int(page_address) & ~0xFFF
             loaded_bindings.pop(adrp.group(1), None)
             continue
+        movz = MOVZ_RE.match(assembly)
+        if movz:
+            dest, immediate, shift = movz.groups()
+            registers[dest] = parse_int(immediate) << int(shift or 0)
+            loaded_bindings.pop(dest, None)
+            continue
+        movk = MOVK_RE.match(assembly)
+        if movk:
+            dest, immediate, shift = movk.groups()
+            if dest in registers:
+                bit_shift = int(shift or 0)
+                mask = 0xFFFF << bit_shift
+                registers[dest] = (registers[dest] & ~mask) | ((parse_int(immediate) & 0xFFFF) << bit_shift)
+            else:
+                registers.pop(dest, None)
+            loaded_bindings.pop(dest, None)
+            continue
+        mov_imm = MOV_IMM_RE.match(assembly)
+        if mov_imm:
+            dest, immediate = mov_imm.groups()
+            registers[dest] = parse_int(immediate)
+            loaded_bindings.pop(dest, None)
+            continue
         copy_alias = COPY_ALIAS_RE.match(assembly)
         if copy_alias:
             groups = copy_alias.groups()
@@ -190,6 +218,15 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
                 loaded_bindings[dest] = loaded_bindings[source]
             else:
                 loaded_bindings.pop(dest, None)
+            continue
+        add_reg = ADD_REG_RE.match(assembly)
+        if add_reg:
+            dest, left, right, shift = add_reg.groups()
+            if left in registers and right in registers:
+                registers[dest] = registers[left] + (registers[right] << int(shift or 0))
+            else:
+                registers.pop(dest, None)
+            loaded_bindings.pop(dest, None)
             continue
         add = ADD_RE.match(assembly)
         if add:
@@ -229,6 +266,26 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
                                 "pair_register": dest,
                                 **meta,
                             })
+            continue
+
+        ldr_reg = LDR_REG_RE.match(assembly)
+        if ldr_reg:
+            dest, base, index, shift = ldr_reg.groups()
+            loaded_bindings.pop(dest, None)
+            if base in registers and index in registers:
+                slot = registers[base] + (registers[index] << int(shift or 0))
+                if slot in slot_metadata:
+                    loaded_bindings[dest] = slot
+                    for meta in slot_metadata[slot]:
+                        hits.append({
+                            "instruction_address": hex(address),
+                            "instruction": assembly,
+                            "function": current_function,
+                            "bind_slot_vm_address": hex(slot),
+                            "addressing": "register-offset",
+                            **meta,
+                        })
+            registers.pop(dest, None)
             continue
 
         ldr = LDR_RE.match(assembly) or LDUR_RE.match(assembly)
