@@ -19,8 +19,8 @@ class InitializerCallEdgeTests(unittest.TestCase):
         self.assertEqual(result["indirect_blr"][0]["operand"], "x8")
 
     def test_ignores_non_call_instructions(self):
-        result = parse_call_sites("1000: d503201f nop
-1004: 14000001 b 0x1008")
+        result = parse_call_sites("""1000: d503201f nop
+1004: 14000001 b 0x1008""")
         self.assertEqual(result["direct_bl_count"], 0)
         self.assertEqual(result["indirect_blr_count"], 0)
 
