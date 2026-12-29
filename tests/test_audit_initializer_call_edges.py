@@ -11,7 +11,7 @@ class InitializerCallEdgeTests(unittest.TestCase):
         header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 1, 24, 0, 0)
         symtab = struct.pack("<IIIIII", 0x2, 24, 56, 1, 72, 8)
         nlist = struct.pack("<IBBHQ", 1, 0x0F, 1, 0, 0x1000)
-        raw = header + symtab + nlist + b"\0_entry\0"
+        raw = header + symtab + nlist + bytes([0]) + b"_entry" + bytes([0])
         self.assertEqual(parse_symbol_names(raw), {0x1000: "_entry"})
 
     def test_separates_direct_and_indirect_calls(self):
