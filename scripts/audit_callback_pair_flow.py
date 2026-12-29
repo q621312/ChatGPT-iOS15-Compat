@@ -42,7 +42,7 @@ def classify_base_origin(instructions, before_index, base_register):
         # pair loads write both destination registers. Stores are excluded.
         if mnemonic in {"ldp", "ldnp"}:
             pair_destinations = re.match(
-                r"^\\s*([xw][0-9]+)\\s*,\\s*([xw][0-9]+)",
+                r"^\s*([xw][0-9]+)\s*,\s*([xw][0-9]+)",
                 operands,
                 re.IGNORECASE,
             )
