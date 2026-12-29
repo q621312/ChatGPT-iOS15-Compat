@@ -124,3 +124,28 @@ def test_sub_register_clobber_does_not_retain_stale_address():
     result = parse_instruction_references(lines, slots)
     assert result["reference_count"] == 0
     assert result["unreferenced_bind_slot_count"] == 1
+
+
+
+def test_tracks_adr_direct_address_to_bind_slot():
+    metadata = {"framework": "Observation", "symbol": "$sObservable", "weak_import": False}
+    slots = {0x70001234: [metadata]}
+    lines = [
+        "70000000: adr x8, #0x70001234",
+        "70000004: ldr x9, [x8]",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 1
+    assert result["hits"][0]["bind_slot_vm_address"] == "0x70001234"
+
+
+def test_adr_overwrites_stale_address_provenance():
+    slots = {0x71001234: [{"framework": "Observation", "symbol": "$sObservable", "weak_import": False}]}
+    lines = [
+        "71000000: adrp x8, 0x71001000",
+        "71000004: adr x8, #0x71002000",
+        "71000008: ldr x9, [x8, #0x234]",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 0
+    assert result["unreferenced_bind_slot_count"] == 1
