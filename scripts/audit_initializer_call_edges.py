@@ -22,7 +22,7 @@ except ImportError:
     from audit_initializer_targets import TARGETS, audit_image
     from disassemble_macho_functions import parse_macho, function_starts, make_slice, run
 
-CALL_RE = re.compile(r"^\\s*([0-9a-fA-F]+):.*?\\b(bl|blr)\\s+(.+?)\\s*$")
+CALL_RE = re.compile(r"^\s*([0-9a-fA-F]+):.*?\b(bl|blr)\s+(.+?)\s*$")
 
 
 def parse_call_sites(disassembly: str) -> dict:
@@ -34,7 +34,7 @@ def parse_call_sites(disassembly: str) -> dict:
         address, opcode, operand = match.groups()
         site = {"instruction": hex(int(address, 16)), "operand": operand.strip()}
         if opcode == "bl":
-            target = re.match(r"(?:0x)?([0-9a-fA-F]+)\\b", operand.strip())
+            target = re.match(r"(?:0x)?([0-9a-fA-F]+)\b", operand.strip())
             if target:
                 site["target"] = hex(int(target.group(1), 16))
             direct.append(site)
@@ -99,7 +99,7 @@ def main() -> int:
                 results.append(trace_image(label, image, args.objdump))
     report = {"scope": "initializer function call-site inventory; not runtime reachability proof",
               "images": results}
-    output = json.dumps(report, indent=2) + "\\n"
+    output = json.dumps(report, indent=2) + "\n"
     print(output, end="")
     if args.json:
         args.json.write_text(output, encoding="utf-8")
