@@ -25,6 +25,8 @@ class InitializerCallEdgeTests(unittest.TestCase):
         self.assertEqual(result["direct_bl"][0]["target"], "0x100000110")
         self.assertEqual(result["indirect_blr_count"], 1)
         self.assertEqual(result["indirect_blr"][0]["operand"], "x8")
+        self.assertEqual(result["indirect_blr"][0]["context_before"][-1]["address"], "0x100000100")
+        self.assertEqual(result["indirect_blr"][0]["context_before"][-1]["assembly"], "bl 0x100000110")
 
     def test_classifies_direct_targets_using_exact_symbol_and_function_map(self):
         calls = [
