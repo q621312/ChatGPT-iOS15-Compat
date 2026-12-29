@@ -289,11 +289,17 @@ def build_slot_metadata(image_report: dict) -> dict[int, list[dict]]:
         for symbol, binding in details.get("symbol_bind_sites", {}).items():
             for address in binding.get("vm_addresses", []):
                 slot = int(address, 0)
-                slots.setdefault(slot, []).append({
+                metadata = {
                     "framework": framework,
                     "symbol": symbol,
                     "weak_import": bool(binding.get("weak_import")),
-                })
+                }
+                # A symbol may expose the same chained bind address more than
+                # once in the inventory. Keep one semantic record per slot so
+                # downstream instruction and indirect-call counts are unique.
+                bucket = slots.setdefault(slot, [])
+                if metadata not in bucket:
+                    bucket.append(metadata)
     return slots
 
 
