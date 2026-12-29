@@ -25,7 +25,7 @@ except ImportError:
 INSN_RE = re.compile(r"^\s*([0-9a-fA-F]{6,16}):\s*(.*?)\s*$")
 LABEL_RE = re.compile(r"^([0-9a-fA-F]{6,16}) <(.+)>:$")
 ADRP_RE = re.compile(r"^adrp\s+(x\d+),\s*#?(-?(?:0x[0-9a-fA-F]+|[0-9]+))(?:\s*;\s*(0x[0-9a-fA-F]+))?(?:\s+<[^>]+>)?$", re.I)
-ADR_RE = re.compile(r"^adr\\s+(x\\d+),\\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\\s+<[^>]+>)?$", re.I)
+ADR_RE = re.compile(r"^adr\s+(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s+<[^>]+>)?$", re.I)
 ADD_RE = re.compile(r"^add\s+(x\d+),\s*(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s+<[^>]+>)?$", re.I)
 SUB_RE = re.compile(r"^sub\s+(x\d+),\s*(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s+<[^>]+>)?$", re.I)
 LDUR_RE = re.compile(r"^ldur\s+(x\d+),\s*\[\s*(x\d+),\s*#?(-?(?:0x[0-9a-fA-F]+|[0-9]+))\s*\](?:\s+<[^>]+>)?$", re.I)
