@@ -373,3 +373,58 @@ The scanner's output remains static evidence. The new exact-target fields are
 intended to prevent the nearest-preceding-function heuristic from being
 mistaken for exact function-entry resolution. No compatibility shim or binary
 patch is approved by these results alone.
+
+
+## Latest symbol-aware audit and duplicate-bind correction (Run 52424524680)
+
+The full audit for commit `c7a9f856b253484d094dfc42c33b1e2b0882d752` completed successfully.
+The scanner's symbol-name enrichment ran across all three primary Mach-O images, and
+the full IPA artifact was uploaded.
+
+- Full IPA audit: [Run 52424524680](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52424524680), passed.
+- Artifact ID: `18103528480`; artifact digest:
+  `sha256:9dc6f00ebd7c8dedba74db5820be1a27acf4a51ac7cb4567485cbaa09767c7d0`.
+- Artifact includes `bind-slot-instruction-references.json` and
+  `legacy-import-strength.json`.
+
+The scan reproduced the earlier instruction-reference counts exactly:
+
+| Image | Target bind slots | References | Referenced slots | Unreferenced slots |
+|---|---:|---:|---:|---:|
+| Main executable | 372 | 198 | 49 | 323 |
+| ChatGPT.framework | 341 | 154 | 34 | 307 |
+| OpenAIXPlat.framework | 8 | 0 | 0 | 8 |
+
+The two main-executable indirect-branch records were byte-for-byte equivalent
+semantic observations: both referred to the same `br x2` at `0x10006a450`,
+in function range `0x10006a448`, through the AppIntents bind slot
+`0x1000b8070` for the `IntentAuthenticationPolicy.requiresAuthentication`
+enum case. The unique observation count is therefore one, not two. This is a
+reporting duplication, not evidence of two distinct callsites.
+
+A follow-up correction deduplicates identical framework/symbol/weakness metadata
+for a repeated bind-slot address before instruction tracing:
+- Scanner change: `26cdc541b83281891d899f16cc4a06aef33e1fbe`.
+- Regression fixture correction: `c1e99aee56379f6d1daab691460af9ab33ff6198`.
+- Both commits triggered fresh CI runs; the follow-up run is
+  [52426605674](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52426605674)
+  and was queued at the time of this report.
+
+The symbol-name enrichment currently yielded no exact-address local symbol names
+for the 5,144 filtered direct-call edges (3,430 main, 1,714 ChatGPT.framework).
+This means the binary's available symbol table did not provide exact-address
+names for these function starts/targets under the current parser; it does not
+mean those functions lack code or cannot be analyzed. Their function-start
+addresses and edge relationships remain available.
+
+OpenAIXPlat's eight Observation slots remain unresolved by this scanner's narrow
+ADRP/ADD/LDR-in-`__text` model. Its large disassembly contains ADRP, LDR, ADD,
+BLR, BR, and BL instructions, so the zero-hit result is not a parser-wide
+disassembly failure. It is still not proof of non-use: chained-fixup data,
+metadata references, other addressing forms, and indirect access patterns need
+separate coverage.
+
+This audit and deduplication improve static evidence quality only. They do not
+change the compatibility status: no patched IPA has yet passed iOS 15 or iOS
+16.2 device installation, cold launch, login, chat, streaming, attachments,
+voice, or background/foreground validation.
