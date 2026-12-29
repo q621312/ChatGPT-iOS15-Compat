@@ -44,6 +44,7 @@ class InitializerCallEdgeTests(unittest.TestCase):
         result = classify_indirect_call_origins(calls)
         self.assertEqual(result[0]["target_origin_classification"], "stack_slot_load")
         self.assertEqual(result[0]["target_origin_base_register"], "sp")
+        self.assertEqual(result[0]["target_register_definitions"][0]["address"], "0x1004")
         self.assertEqual(result[1]["target_origin_classification"], "object_or_global_memory_load")
         self.assertEqual(result[1]["target_origin_base_register"], "x19")
         self.assertEqual(result[2]["target_origin_classification"], "register_copy_or_alias")
