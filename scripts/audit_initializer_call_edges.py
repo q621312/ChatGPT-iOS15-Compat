@@ -52,6 +52,61 @@ def parse_call_sites(disassembly: str) -> dict:
     return {"direct_bl_count": len(direct), "direct_bl": direct,
             "indirect_blr_count": len(indirect), "indirect_blr": indirect}
 
+
+def classify_indirect_call_origins(calls: list[dict]) -> list[dict]:
+    """Classify the nearest visible definition of each BLR target register.
+
+    Bounded local heuristic only: it does not follow stack stores, object
+    construction, control-flow joins, or values across basic blocks.
+    """
+    classified = []
+    for call in calls:
+        row = dict(call)
+        register = row.get("operand", "").strip().lower()
+        if not re.fullmatch(r"x(?:[0-9]|1[0-9]|2[0-9]|30)", register):
+            row["target_origin_classification"] = "unsupported_target_operand"
+            classified.append(row)
+            continue
+        origin = None
+        for instruction in reversed(row.get("context_before", [])):
+            assembly = instruction.get("assembly", "").split("\t")[-1].strip().lower()
+            parts = assembly.split(None, 1)
+            if len(parts) != 2:
+                continue
+            opcode, operands = parts
+            if operands.split(",", 1)[0].strip() != register:
+                continue
+            origin = instruction
+            if opcode.startswith(("ldr", "ldur")):
+                memory = re.search(r"\[\s*(x(?:[0-9]|1[0-9]|2[0-9]|30)|sp)(?:\s*,\s*#?([^\]]+))?\s*\]", operands)
+                if memory:
+                    base, offset = memory.groups()
+                    row["target_origin_classification"] = (
+                        "stack_slot_load" if base == "sp" else "object_or_global_memory_load"
+                    )
+                    row["target_origin_base_register"] = base
+                    if offset:
+                        row["target_origin_offset"] = offset.strip()
+                else:
+                    row["target_origin_classification"] = "memory_load_unparsed"
+            elif opcode in ("mov", "orr"):
+                row["target_origin_classification"] = "register_copy_or_alias"
+            elif opcode in ("adr", "adrp"):
+                row["target_origin_classification"] = "pc_relative_address_materialization"
+            elif opcode.startswith(("movz", "movk")):
+                row["target_origin_classification"] = "immediate_materialization"
+            else:
+                row["target_origin_classification"] = "other_register_definition"
+            break
+        if origin is None:
+            row["target_origin_classification"] = "no_definition_in_bounded_context"
+        else:
+            row["target_origin_instruction"] = origin["address"]
+            row["target_origin_assembly"] = origin["assembly"]
+        classified.append(row)
+    return classified
+
+
 def summarize_image_traces(image_report: dict) -> dict:
     """Return deterministic coverage and call-site totals for one image."""
     traces = image_report.get("traces", [])
@@ -276,6 +331,7 @@ def trace_image(label: str, image: Path, objdump: str) -> dict:
                 text = run([objdump, "--macho", "--disassemble", str(sliced)], 30)
                 calls = parse_call_sites(text)
                 calls["direct_bl"] = classify_direct_call_targets(calls["direct_bl"], starts, symbols, sections, stub_symbols)
+                calls["indirect_blr"] = classify_indirect_call_origins(calls["indirect_blr"])
                 traces.append({"initializer": row["slot"], "target": row["target"],
                                "initializer_symbol": symbols.get(target),
                                "function": hex(start), "function_symbol": symbols.get(start),
