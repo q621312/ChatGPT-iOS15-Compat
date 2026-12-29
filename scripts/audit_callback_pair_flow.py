@@ -21,7 +21,7 @@ BASE_WRITE_RE = re.compile(
     r"ldrsw|ldp|ldnp|csel|csinc|csinv|csneg|cset|madd|msub|mul|mneg)\\s+"
     r"(?P<operands>.+)$", re.IGNORECASE
 )
-REGISTER_RE = re.compile(r"\\b([xw][0-9]+)\\b", re.IGNORECASE)
+REGISTER_RE = re.compile(r"\b([xw][0-9]+)\b", re.IGNORECASE)
 
 def classify_base_origin(instructions, before_index, base_register):
     """Report the last visible same-function write to a pair's base register.
