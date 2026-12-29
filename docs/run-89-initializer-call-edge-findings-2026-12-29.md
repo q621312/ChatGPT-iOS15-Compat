@@ -42,6 +42,10 @@ The important distinction remains:
 3. The safest next unit of work is an image-by-image dependency disposition matrix: keep (available), isolate behind a real availability boundary, remove the dependent extension from the legacy package, or replace a dependency with an ABI-compatible implementation. Each choice needs proof at the binary and bundle level.
 4. No broad weak-link conversion, fabricated Swift runtime shim, or blanket initializer bypass is justified by this evidence.
 
+## Machine-readable coverage summary
+
+The call-edge audit JSON now includes per-image and aggregate counts for initializer coverage, unresolved entries, direct BL sites, and indirect BLR sites. Regression tests verify that unresolved entries do not contribute fabricated call-site counts. The static CI run for this reporting enhancement is tracked separately from the pinned-IPA trace run.
+
 ## Completion status
 
 - Pinned IPA verification and loader graph: completed.
