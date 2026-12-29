@@ -31,7 +31,7 @@ class InitializerCallEdgeTests(unittest.TestCase):
     def test_blr_context_retains_full_24_instruction_window(self):
         lines = [f"{0x2000 + index * 4:x}: d503201f nop" for index in range(30)]
         lines.append("2078: d63f0100 blr x8")
-        result = parse_call_sites("\\n".join(lines))
+        result = parse_call_sites("\n".join(lines))
         context = result["indirect_blr"][0]["context_before"]
         self.assertEqual(len(context), 24)
         self.assertEqual(context[0]["address"], "0x2018")
