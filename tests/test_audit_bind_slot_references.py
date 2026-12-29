@@ -149,3 +149,38 @@ def test_adr_overwrites_stale_address_provenance():
     result = parse_instruction_references(lines, slots)
     assert result["reference_count"] == 0
     assert result["unreferenced_bind_slot_count"] == 1
+
+
+
+def test_tracks_ldp_and_ldnp_pair_loads_from_adjacent_bind_slots():
+    first = {"framework": "ActivityKit", "symbol": "$sActivityOne", "weak_import": False}
+    second = {"framework": "ActivityKit", "symbol": "$sActivityTwo", "weak_import": False}
+    slots = {0x80002010: [first], 0x80002018: [second]}
+    cases = [
+        ["80000000: adrp x10, 0x80002000",
+         "80000004: ldp x8, x9, [x10, #0x10]",
+         "80000008: blr x9"],
+        ["80000000: adrp x10, 0x80002000",
+         "80000004: ldnp x8, x9, [x10, #0x10]",
+         "80000008: blr x9"],
+    ]
+    for lines in cases:
+        result = parse_instruction_references(lines, slots)
+        assert result["reference_count"] == 2
+        assert {hit["bind_slot_vm_address"] for hit in result["hits"]} == {
+            "0x80002010", "0x80002018"
+        }
+        assert result["indirect_call_count"] == 1
+        assert result["indirect_calls"][0]["symbol"] == "$sActivityTwo"
+
+
+def test_pair_load_clobbers_both_destinations_when_base_is_unknown():
+    slots = {0x81002010: [{"framework": "ActivityKit", "symbol": "$sActivityOne", "weak_import": False}]}
+    lines = [
+        "81000000: mov x10, x11",
+        "81000004: ldp x8, x9, [x10, #0x10]",
+        "81000008: blr x9",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["reference_count"] == 0
+    assert result["indirect_call_count"] == 0
