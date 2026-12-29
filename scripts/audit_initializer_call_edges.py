@@ -68,10 +68,88 @@ def summarize_report(images: list[dict]) -> dict:
     }
     return {"summary": {"images": summaries, "totals": totals}}
 
+
+def parse_symbol_names(raw: bytes) -> dict[int, str]:
+    """Read defined arm64 nlist symbols, keyed by their exact VM address."""
+    if len(raw) < 32:
+        raise ValueError("file is too small for a Mach-O header")
+    magic, cpu_type, _, _, ncmds, sizeofcmds, _, _ = __import__("struct").unpack_from("<IiiIIIII", raw, 0)
+    if magic != 0xFEEDFACF or cpu_type != 0x0100000C:
+        raise ValueError("only thin little-endian arm64 Mach-O images are supported")
+    command_end = 32 + sizeofcmds
+    if command_end > len(raw):
+        raise ValueError("load-command region extends beyond file")
+    symtab = None
+    cursor = 32
+    for _ in range(ncmds):
+        command, command_size = __import__("struct").unpack_from("<II", raw, cursor)
+        if command_size < 8 or cursor + command_size > command_end:
+            raise ValueError("malformed Mach-O load command")
+        if command == 0x2:  # LC_SYMTAB
+            symoff, nsyms, stroff, strsize = __import__("struct").unpack_from("<IIII", raw, cursor + 8)
+            symtab = (symoff, nsyms, stroff, strsize)
+        cursor += command_size
+    if symtab is None:
+        return {}
+    symoff, nsyms, stroff, strsize = symtab
+    if symoff + nsyms * 16 > len(raw) or stroff + strsize > len(raw):
+        raise ValueError("LC_SYMTAB data extends beyond Mach-O image")
+    strings = raw[stroff:stroff + strsize]
+    names = {}
+    for index in range(nsyms):
+        strx, n_type, _, _, value = __import__("struct").unpack_from("<IBBHQ", raw, symoff + index * 16)
+        # N_STAB entries and undefined/non-section symbols are not code labels.
+        if (n_type & 0xE0) or (n_type & 0x0E) != 0x0E or value == 0 or strx == 0 or strx >= len(strings):
+            continue
+        end = strings.find(b"\\0", strx)
+        if end < 0:
+            continue
+        name = strings[strx:end].decode("utf-8", errors="replace")
+        if name:
+            names.setdefault(value, name)
+    return names
+
+
+def classify_direct_call_targets(calls: list[dict], starts: list[int], symbols: dict[int, str]) -> list[dict]:
+    """Attach exact/containing function symbol evidence without guessing indirect BLR targets."""
+    ordered = sorted(starts)
+    classified = []
+    for call in calls:
+        row = dict(call)
+        target_text = row.get("target")
+        if target_text is None:
+            row["target_classification"] = "unresolved_operand"
+            classified.append(row)
+            continue
+        target = int(target_text, 16)
+        row["target_symbol"] = symbols.get(target)
+        index = bisect.bisect_right(ordered, target) - 1
+        if index < 0:
+            row["target_classification"] = "no_containing_function"
+        else:
+            start = ordered[index]
+            end = ordered[index + 1] if index + 1 < len(ordered) else start + 4
+            if not start <= target < end:
+                row["target_classification"] = "outside_function_bounds"
+            else:
+                row["target_function_start"] = hex(start)
+                row["target_function_symbol"] = symbols.get(start)
+                row["target_offset"] = target - start
+                if target in symbols:
+                    row["target_classification"] = "exact_symbol"
+                elif target == start:
+                    row["target_classification"] = "function_start"
+                else:
+                    row["target_classification"] = "containing_function_only"
+        classified.append(row)
+    return classified
+
+
 def trace_image(label: str, image: Path, objdump: str) -> dict:
     init_report = audit_image(label, image)
     raw, segments = parse_macho(image)
     starts = function_starts(objdump, image)
+    symbols = parse_symbol_names(raw)
     traces = []
     with tempfile.TemporaryDirectory(prefix="initializer-calls-") as temp:
         for row in init_report["initializers"]:
@@ -94,8 +172,11 @@ def trace_image(label: str, image: Path, objdump: str) -> dict:
                 make_slice(raw, segments, start, end - start, sliced)
                 text = run([objdump, "--macho", "--disassemble", str(sliced)], 30)
                 calls = parse_call_sites(text)
+                calls["direct_bl"] = classify_direct_call_targets(calls["direct_bl"], starts, symbols)
                 traces.append({"initializer": row["slot"], "target": row["target"],
-                               "function": hex(start), "function_size": end - start,
+                               "initializer_symbol": symbols.get(target),
+                               "function": hex(start), "function_symbol": symbols.get(start),
+                               "function_size": end - start,
                                "status": "disassembled", **calls})
             except RuntimeError as exc:
                 traces.append({"initializer": row["slot"], "target": row["target"],
