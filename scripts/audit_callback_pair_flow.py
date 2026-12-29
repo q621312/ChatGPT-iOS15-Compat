@@ -15,6 +15,36 @@ PAIR_RE = re.compile(
 BLR_RE = re.compile(r"^blr\s+(x[0-9]+)\s*$", re.IGNORECASE)
 
 
+BASE_WRITE_RE = re.compile(
+    r"^(?:mov|movz|movn|movk|adr|adrp|add|adds|sub|subs|orr|eor|and|ands|"
+    r"lsl|lsr|asr|ubfx|sbfx|sxtw|uxtw|ldr|ldur|ldrb|ldrh|ldrsb|ldrsh|"
+    r"ldrsw|ldp|ldnp|csel|csinc|csinv|csneg|cset|madd|msub|mul|mneg)\\s+"
+    r"([^,]+)", re.IGNORECASE
+)
+
+
+def classify_base_origin(instructions, before_index, base_register):
+    """Report the last visible same-function write to a pair's base register.
+
+    An inherited register is only an entry-value observation; it does not prove
+    that different functions receive the same object instance.
+    """
+    canonical = base_register.lower()
+    last_write = None
+    for row in instructions[:before_index]:
+        assembly = row.get("assembly", "").strip()
+        match = BASE_WRITE_RE.match(assembly)
+        if not match:
+            continue
+        destination = match.group(1).strip().lower()
+        if destination.startswith("w") and destination[1:].isdigit():
+            destination = "x" + destination[1:]
+        if destination == canonical:
+            last_write = {"instruction": row.get("address"), "assembly": assembly}
+    if last_write:
+        return {"classification": "same_function_write", **last_write}
+    return {"classification": "inherited_at_function_entry", "instruction": None, "assembly": None}
+
 def analyze_callback_pairs(data):
     observations = []
     for function in data.get("functions", []):
@@ -38,6 +68,7 @@ def analyze_callback_pairs(data):
                 "register_pair": [first, second],
                 "base_register": base,
                 "field_offset": (offset or "0").strip().lower(),
+                "base_origin": classify_base_origin(instructions, index, base),
                 "followed_by_indirect_call": bool(next_calls),
                 "indirect_call_instruction": next_calls[0] if next_calls else None,
             })
