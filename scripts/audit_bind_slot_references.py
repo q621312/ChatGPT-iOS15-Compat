@@ -195,9 +195,14 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
             target_address = parse_int(direct.group(1))
             if function_starts:
                 target_index = bisect.bisect_right(function_starts, target_address) - 1
-                target_function = hex(function_starts[target_index]) if target_index >= 0 else None
+                target_start = function_starts[target_index] if target_index >= 0 else None
+                target_function = hex(target_start) if target_start is not None else None
+                target_is_function_start = target_start == target_address
+                target_offset = target_address - target_start if target_start is not None else None
             else:
                 target_function = None
+                target_is_function_start = False
+                target_offset = None
             if direct_call_functions is None or current_function in direct_call_functions or target_function in direct_call_functions:
                 direct_calls.append({
                     "instruction_address": hex(address),
@@ -205,6 +210,8 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
                     "caller_function": current_function,
                     "target_address": hex(target_address),
                     "target_function": target_function,
+                    "target_is_function_start": target_is_function_start,
+                    "target_offset_from_function_start": target_offset,
                 })
             # A direct function call has the same AAPCS64 caller-saved
             # clobbers; stale register values must not create false BLR hits.
