@@ -36,10 +36,19 @@ def classify_base_origin(instructions, before_index, base_register):
         match = BASE_WRITE_RE.match(assembly)
         if not match:
             continue
-        destination = match.group(1).strip().lower()
-        if destination.startswith("w") and destination[1:].isdigit():
-            destination = "x" + destination[1:]
-        if destination == canonical:
+        mnemonic = match.group("mnemonic").lower()
+        operands = match.group("operands")
+        # Loads and arithmetic instructions write their first destination;
+        # pair loads write both destination registers. Stores are excluded.
+        if mnemonic in {"ldp", "ldnp"}:
+            destinations = REGISTER_RE.findall(operands.split("[", 1)[0])
+        else:
+            destinations = REGISTER_RE.findall(operands.split(",", 1)[0])
+        normalized = {
+            ("x" + reg[1:] if reg.startswith("w") else reg)
+            for reg in (item.lower() for item in destinations)
+        }
+        if canonical in normalized:
             last_write = {"instruction": row.get("address"), "assembly": assembly}
     if last_write:
         return {"classification": "same_function_write", **last_write}
