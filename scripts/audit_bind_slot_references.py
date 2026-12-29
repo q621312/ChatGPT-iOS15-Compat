@@ -208,6 +208,28 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
                 registers.pop(dest, None)
             loaded_bindings.pop(dest, None)
             continue
+        pair_load = LDP_RE.match(assembly)
+        if pair_load:
+            _, dest1, dest2, base, displacement = pair_load.groups()
+            base_address = registers.get(base)
+            for dest, offset in ((dest1, 0), (dest2, 8)):
+                loaded_bindings.pop(dest, None)
+                registers.pop(dest, None)
+                if base_address is not None:
+                    slot = base_address + parse_int(displacement) + offset
+                    if slot in slot_metadata:
+                        loaded_bindings[dest] = slot
+                        for meta in slot_metadata[slot]:
+                            hits.append({
+                                "instruction_address": hex(address),
+                                "instruction": assembly,
+                                "function": current_function,
+                                "bind_slot_vm_address": hex(slot),
+                                "pair_register": dest,
+                                **meta,
+                            })
+            continue
+
         ldr = LDR_RE.match(assembly) or LDUR_RE.match(assembly)
         if ldr:
             dest, base, displacement = ldr.groups()
