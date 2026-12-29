@@ -41,7 +41,7 @@ def parse_call_sites(disassembly: str) -> dict:
                 direct.append(site)
             else:
                 # Context is retained for manual/backward-slice analysis, not treated as a resolved target.
-                site["context_before"] = list(recent_instructions[-6:])
+                site["context_before"] = list(recent_instructions[-24:])
                 indirect.append(site)
         decoded = instruction_re.match(line)
         if decoded:
