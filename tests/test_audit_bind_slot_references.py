@@ -55,3 +55,17 @@ def test_deduplicates_identical_metadata_for_reused_bind_slot():
         "symbol": "$sIntent",
         "weak_import": False,
     }]
+
+
+def test_deduplicates_identical_indirect_branch_observations():
+    metadata = {"framework": "AppIntents", "symbol": "$sIntentPolicy", "weak_import": False}
+    slots = {0x30002000: [metadata, dict(metadata)]}
+    lines = [
+        "30000000: adrp x8, 0x30002000",
+        "30000004: ldr x2, [x8]",
+        "30000008: br x2",
+    ]
+    result = parse_instruction_references(lines, slots)
+    assert result["indirect_call_count"] == 1
+    assert len(result["indirect_calls"]) == 1
+    assert result["indirect_calls"][0]["instruction_address"] == "0x30000008"
