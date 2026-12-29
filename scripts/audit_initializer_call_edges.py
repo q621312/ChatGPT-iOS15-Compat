@@ -111,9 +111,44 @@ def parse_symbol_names(raw: bytes) -> dict[int, str]:
     return names
 
 
-def classify_direct_call_targets(calls: list[dict], starts: list[int], symbols: dict[int, str]) -> list[dict]:
+def parse_macho_sections(raw: bytes) -> list[dict]:
+    """Return section address ranges and symbol-stub indexing metadata."""
+    if len(raw) < 32:
+        raise ValueError("file is too small for a Mach-O header")
+    magic, cpu_type, _, _, ncmds, sizeofcmds, _, _ = struct.unpack_from("<IiiIIIII", raw, 0)
+    if magic != 0xFEEDFACF or cpu_type != 0x0100000C:
+        raise ValueError("only thin little-endian arm64 Mach-O images are supported")
+    command_end = 32 + sizeofcmds
+    if command_end > len(raw):
+        raise ValueError("load-command region extends beyond file")
+    sections = []
+    cursor = 32
+    for _ in range(ncmds):
+        command, command_size = struct.unpack_from("<II", raw, cursor)
+        if command_size < 8 or cursor + command_size > command_end:
+            raise ValueError("malformed Mach-O load command")
+        if command == 0x19 and command_size >= 72:  # LC_SEGMENT_64
+            segment_name = raw[cursor + 8:cursor + 24].split(bytes([0]), 1)[0].decode("ascii", "replace")
+            nsects = struct.unpack_from("<I", raw, cursor + 64)[0]
+            section_cursor = cursor + 72
+            if section_cursor + nsects * 80 > cursor + command_size:
+                raise ValueError("section table exceeds LC_SEGMENT_64")
+            for _section in range(nsects):
+                values = struct.unpack_from("<16s16sQQIIIIIIII", raw, section_cursor)
+                sectname = values[0].split(bytes([0]), 1)[0].decode("ascii", "replace")
+                segname = values[1].split(bytes([0]), 1)[0].decode("ascii", "replace")
+                addr, size, offset, align, reloff, nreloc, flags, reserved1, reserved2, reserved3 = values[2:]
+                sections.append({"segment": segname or segment_name, "name": sectname,
+                                 "address": addr, "size": size, "flags": flags,
+                                 "reserved1": reserved1, "reserved2": reserved2})
+                section_cursor += 80
+        cursor += command_size
+    return sections
+
+def classify_direct_call_targets(calls: list[dict], starts: list[int], symbols: dict[int, str], sections: list[dict] | None = None) -> list[dict]:
     """Attach exact/containing function symbol evidence without guessing indirect BLR targets."""
     ordered = sorted(starts)
+    sections = sections or []
     classified = []
     for call in calls:
         row = dict(call)
@@ -124,6 +159,16 @@ def classify_direct_call_targets(calls: list[dict], starts: list[int], symbols: 
             continue
         target = int(target_text, 16)
         row["target_symbol"] = symbols.get(target)
+        section = next((item for item in sections if item["address"] <= target < item["address"] + item["size"]), None)
+        if section is not None:
+            row["target_section"] = section["segment"] + "," + section["name"]
+            row["target_section_offset"] = target - section["address"]
+            if (section["flags"] & 0xFF) == 0x8 and section["reserved2"]:
+                row["stub_index"] = section["reserved1"] + ((target - section["address"]) // section["reserved2"])
+                row["stub_size"] = section["reserved2"]
+                row["target_classification"] = "symbol_stub_section"
+                classified.append(row)
+                continue
         index = bisect.bisect_right(ordered, target) - 1
         if index < 0:
             row["target_classification"] = "no_containing_function"
@@ -151,6 +196,7 @@ def trace_image(label: str, image: Path, objdump: str) -> dict:
     raw, segments = parse_macho(image)
     starts = function_starts(objdump, image)
     symbols = parse_symbol_names(raw)
+    sections = parse_macho_sections(raw)
     traces = []
     with tempfile.TemporaryDirectory(prefix="initializer-calls-") as temp:
         for row in init_report["initializers"]:
@@ -173,7 +219,7 @@ def trace_image(label: str, image: Path, objdump: str) -> dict:
                 make_slice(raw, segments, start, end - start, sliced)
                 text = run([objdump, "--macho", "--disassemble", str(sliced)], 30)
                 calls = parse_call_sites(text)
-                calls["direct_bl"] = classify_direct_call_targets(calls["direct_bl"], starts, symbols)
+                calls["direct_bl"] = classify_direct_call_targets(calls["direct_bl"], starts, symbols, sections)
                 traces.append({"initializer": row["slot"], "target": row["target"],
                                "initializer_symbol": symbols.get(target),
                                "function": hex(start), "function_symbol": symbols.get(start),
