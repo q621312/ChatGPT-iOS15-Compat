@@ -69,3 +69,26 @@ def test_deduplicates_identical_indirect_branch_observations():
     assert result["indirect_call_count"] == 1
     assert len(result["indirect_calls"]) == 1
     assert result["indirect_calls"][0]["instruction_address"] == "0x30000008"
+
+
+def test_tracks_common_arm64_register_copy_aliases_to_indirect_branch():
+    metadata = {"framework": "Observation", "symbol": "$sObservable", "weak_import": False}
+    slots = {0x40002000: [metadata]}
+    cases = [
+        ["40000000: adrp x8, 0x40002000",
+         "40000004: ldr x9, [x8]",
+         "40000008: orr x10, xzr, x9",
+         "4000000c: blr x10"],
+        ["40000000: adrp x8, 0x40002000",
+         "40000004: ldr x9, [x8]",
+         "40000008: add x10, x9, #0",
+         "4000000c: blr x10"],
+        ["40000000: adrp x8, 0x40002000",
+         "40000004: ldr x9, [x8]",
+         "40000008: lsl x10, x9, #0",
+         "4000000c: blr x10"],
+    ]
+    for lines in cases:
+        result = parse_instruction_references(lines, slots)
+        assert result["indirect_call_count"] == 1
+        assert result["indirect_calls"][0]["instruction_address"] == "0x4000000c"
