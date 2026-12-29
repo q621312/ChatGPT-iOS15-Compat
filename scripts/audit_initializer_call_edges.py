@@ -69,7 +69,7 @@ def classify_indirect_call_origins(calls: list[dict]) -> list[dict]:
             continue
         origin = None
         for instruction in reversed(row.get("context_before", [])):
-            assembly = instruction.get("assembly", "").split("\t")[-1].strip().lower()
+            assembly = " ".join(instruction.get("assembly", "").split("\t")[-2:]).strip().lower()
             parts = assembly.split(None, 1)
             if len(parts) != 2:
                 continue
