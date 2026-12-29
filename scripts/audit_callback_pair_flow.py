@@ -23,6 +23,28 @@ BASE_WRITE_RE = re.compile(
 )
 REGISTER_RE = re.compile(r"\b([xw][0-9]+)\b", re.IGNORECASE)
 
+def written_registers(assembly):
+    """Return canonical X-registers written by a supported instruction form."""
+    match = BASE_WRITE_RE.match(assembly.strip())
+    if not match:
+        return set()
+    mnemonic = match.group("mnemonic").lower()
+    operands = match.group("operands")
+    if mnemonic in {"ldp", "ldnp"}:
+        pair_destinations = re.match(
+            r"^\s*([xw][0-9]+)\s*,\s*([xw][0-9]+)",
+            operands,
+            re.IGNORECASE,
+        )
+        destinations = list(pair_destinations.groups()) if pair_destinations else []
+    else:
+        destinations = REGISTER_RE.findall(operands.split(",", 1)[0])
+    return {
+        ("x" + reg[1:] if reg.startswith("w") else reg)
+        for reg in (item.lower() for item in destinations)
+    }
+
+
 def classify_base_origin(instructions, before_index, base_register):
     """Report the last visible same-function write to a pair's base register.
 
@@ -106,9 +128,14 @@ def analyze_callback_pairs(data):
                 continue
             next_calls = []
             for candidate in instructions[index + 1:index + 3]:
-                branch = BLR_RE.match(candidate.get("assembly", "").strip())
+                candidate_assembly = candidate.get("assembly", "").strip()
+                branch = BLR_RE.match(candidate_assembly)
                 if branch and branch.group(1).lower() == first:
                     next_calls.append(candidate.get("address"))
+                    break
+                # Do not attribute a later BLR to this loaded callback if the
+                # callback register was overwritten in between.
+                if first in written_registers(candidate_assembly):
                     break
             observations.append({
                 "function_address": function.get("function_address"),
