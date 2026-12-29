@@ -115,7 +115,7 @@ def parse_symbol_names(raw: bytes) -> dict[int, str]:
         # Keep defined section symbols only; omit STAB/debug and undefined imports.
         if value == 0 or (n_type & 0x0e) != 0x0e or strx == 0 or strx >= len(strings):
             continue
-        end = strings.find(b"\\0", strx)
+        end = strings.find(bytes([0]), strx)
         if end < 0:
             continue
         name = strings[strx:end].decode("utf-8", errors="replace")
