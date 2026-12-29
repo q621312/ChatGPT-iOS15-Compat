@@ -2,7 +2,7 @@ import unittest
 import struct
 
 from scripts.audit_initializer_call_edges import (
-    parse_call_sites, parse_symbol_names, classify_direct_call_targets, summarize_image_traces, summarize_report,
+    parse_call_sites, parse_symbol_names, parse_macho_sections, classify_direct_call_targets, summarize_image_traces, summarize_report,
 )
 
 
@@ -42,6 +42,14 @@ class InitializerCallEdgeTests(unittest.TestCase):
         self.assertEqual(result[1]["target_offset"], 8)
         self.assertEqual(result[2]["target_classification"], "function_start")
         self.assertEqual(result[3]["target_classification"], "unresolved_operand")
+
+    def test_maps_direct_call_into_symbol_stub_section(self):
+        section = {"segment": "__TEXT", "name": "__stubs", "address": 0x2000,
+                   "size": 0x30, "flags": 0x8, "reserved1": 12, "reserved2": 12}
+        result = classify_direct_call_targets([{"target": "0x2018"}], [0x1000], {}, [section])
+        self.assertEqual(result[0]["target_classification"], "symbol_stub_section")
+        self.assertEqual(result[0]["stub_index"], 14)
+        self.assertEqual(result[0]["stub_size"], 12)
 
     def test_ignores_non_call_instructions(self):
         result = parse_call_sites("""1000: d503201f nop
