@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.audit_initializer_call_edges import parse_call_sites
+from scripts.audit_initializer_call_edges import (\n    parse_call_sites, summarize_image_traces, summarize_report,\n)
 
 
 class InitializerCallEdgeTests(unittest.TestCase):
@@ -20,6 +20,41 @@ class InitializerCallEdgeTests(unittest.TestCase):
         result = parse_call_sites("1000: d503201f nop\n1004: 14000001 b 0x1008")
         self.assertEqual(result["direct_bl_count"], 0)
         self.assertEqual(result["indirect_blr_count"], 0)
+
+    def test_summarizes_initializer_coverage_and_call_edges(self):
+        report = {
+            "image": "core",
+            "initializer_count": 2,
+            "traces": [
+                {"status": "disassembled", "direct_bl_count": 3,
+                 "indirect_blr_count": 1},
+                {"status": "disassembly_failed"},
+            ],
+        }
+        self.assertEqual(summarize_image_traces(report), {
+            "initializer_count": 2,
+            "disassembled_initializer_count": 1,
+            "unresolved_initializer_count": 1,
+            "direct_bl_count": 3,
+            "indirect_blr_count": 1,
+        })
+
+    def test_aggregates_images_without_counting_unresolved_calls(self):
+        images = [
+            {"image": "core", "initializer_count": 1, "traces": [
+                {"status": "disassembled", "direct_bl_count": 2,
+                 "indirect_blr_count": 1}]},
+            {"image": "platform", "initializer_count": 1, "traces": [
+                {"status": "no_function_start"}]},
+        ]
+        totals = summarize_report(images)["summary"]["totals"]
+        self.assertEqual(totals, {
+            "initializer_count": 2,
+            "disassembled_initializer_count": 1,
+            "unresolved_initializer_count": 1,
+            "direct_bl_count": 2,
+            "indirect_blr_count": 1,
+        })
 
 
 if __name__ == "__main__":
