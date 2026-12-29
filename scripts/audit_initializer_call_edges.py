@@ -48,7 +48,7 @@ def parse_call_sites(disassembly: str) -> dict:
             address_text, assembly = decoded.groups()
             recent_instructions.append({"address": hex(int(address_text, 16)),
                                         "assembly": assembly.strip()})
-            recent_instructions = recent_instructions[-6:]
+            recent_instructions = recent_instructions[-24:]
     return {"direct_bl_count": len(direct), "direct_bl": direct,
             "indirect_blr_count": len(indirect), "indirect_blr": indirect}
 
@@ -67,8 +67,16 @@ def classify_indirect_call_origins(calls: list[dict]) -> list[dict]:
             row["target_origin_classification"] = "unsupported_target_operand"
             classified.append(row)
             continue
+        context = row.get("context_before", [])
+        definitions = []
+        for instruction in context:
+            assembly = " ".join(instruction.get("assembly", "").split("\t")[-2:]).strip().lower()
+            parts = assembly.split(None, 1)
+            if len(parts) == 2 and parts[1].split(",", 1)[0].strip() == register:
+                definitions.append({"address": instruction["address"], "assembly": instruction["assembly"]})
+        row["target_register_definitions"] = definitions
         origin = None
-        for instruction in reversed(row.get("context_before", [])):
+        for instruction in reversed(context):
             assembly = " ".join(instruction.get("assembly", "").split("\t")[-2:]).strip().lower()
             parts = assembly.split(None, 1)
             if len(parts) != 2:
