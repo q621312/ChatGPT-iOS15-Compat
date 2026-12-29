@@ -40,19 +40,14 @@ def parse_call_sites(disassembly: str) -> dict:
                     site["target"] = hex(int(target.group(1), 16))
                 direct.append(site)
             else:
-                # Preserve bounded instruction provenance for later BLR analysis.
-                # This is context only, not a resolved target or a proven data-flow edge.
+                # Context is retained for manual/backward-slice analysis, not treated as a resolved target.
                 site["context_before"] = list(recent_instructions[-6:])
                 indirect.append(site)
         decoded = instruction_re.match(line)
         if decoded:
             address_text, assembly = decoded.groups()
-            if re.search(r"\b(?:bl|blr)\b", assembly):
-                recent_instructions.append({"address": hex(int(address_text, 16)),
-                                            "assembly": assembly.strip()})
-            else:
-                recent_instructions.append({"address": hex(int(address_text, 16)),
-                                            "assembly": assembly.strip()})
+            recent_instructions.append({"address": hex(int(address_text, 16)),
+                                        "assembly": assembly.strip()})
             recent_instructions = recent_instructions[-6:]
     return {"direct_bl_count": len(direct), "direct_bl": direct,
             "indirect_blr_count": len(indirect), "indirect_blr": indirect}
