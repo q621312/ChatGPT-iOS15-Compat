@@ -29,7 +29,7 @@ ADD_RE = re.compile(r"^add\s+(x\d+),\s*(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s+
 LDR_RE = re.compile(r"^ldr\s+(x\d+),\s*\[\s*(x\d+)(?:\s*,\s*#?(0x[0-9a-fA-F]+|[0-9]+))?\s*\](?:\s+<[^>]+>)?$", re.I)
 MOV_RE = re.compile(r"^mov\s+(x\d+),\s*(x\d+)$", re.I)
 INDIRECT_BRANCH_RE = re.compile(r"^(blr|br)\s+(x\d+)$", re.I)
-DIRECT_CALL_RE = re.compile(r"^bl\s+(0x[0-9a-fA-F]+|[0-9a-fA-F]+)(?:\s+<[^>]+>)?$", re.I)
+DIRECT_CALL_RE = re.compile(r"^bl\s+(0x[0-9a-fA-F]+)(?:\s+<[^>]+>)?$", re.I)
 
 
 def split_assembly(line: str) -> str:
