@@ -29,6 +29,7 @@ ADR_RE = re.compile(r"^adr\s+(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s+<[^>]+>)?$
 ADD_RE = re.compile(r"^add\s+(x\d+),\s*(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s+<[^>]+>)?$", re.I)
 SUB_RE = re.compile(r"^sub\s+(x\d+),\s*(x\d+),\s*#?(0x[0-9a-fA-F]+|[0-9]+)(?:\s+<[^>]+>)?$", re.I)
 LDUR_RE = re.compile(r"^ldur\s+(x\d+),\s*\[\s*(x\d+),\s*#?(-?(?:0x[0-9a-fA-F]+|[0-9]+))\s*\](?:\s+<[^>]+>)?$", re.I)
+LDP_RE = re.compile(r"^(ldp|ldnp)\s+(x\d+),\s*(x\d+),\s*\[\s*(x\d+)(?:\s*,\s*#?(-?(?:0x[0-9a-fA-F]+|[0-9]+)))?\s*\](?:\s+<[^>]+>)?$", re.I)
 LDR_RE = re.compile(r"^ldr\s+(x\d+),\s*\[\s*(x\d+)(?:\s*,\s*#?(0x[0-9a-fA-F]+|[0-9]+))?\s*\](?:\s+<[^>]+>)?$", re.I)
 MOV_RE = re.compile(r"^mov\s+(x\d+),\s*(x\d+)$", re.I)
 COPY_ALIAS_RE = re.compile(r"^(?:orr\s+(x\d+),\s*xzr,\s*(x\d+)|add\s+(x\d+),\s*(x\d+),\s*#?(?:0x0+|0+)|lsl\s+(x\d+),\s*(x\d+),\s*#?(?:0x0+|0+))$", re.I)
