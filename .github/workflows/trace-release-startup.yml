@@ -16,6 +16,7 @@ on:
       - "scripts/audit_initializer_targets.py"
       - "tests/test_audit_initializer_targets.py"
       - "docs/compatibility-blocker-map-2026-12-29.md"
+      - "docs/run-87-startup-loader-findings-2026-12-29.md"
   workflow_dispatch:
 
 permissions:
