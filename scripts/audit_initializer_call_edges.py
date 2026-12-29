@@ -11,6 +11,7 @@ import bisect
 import json
 import re
 import subprocess
+import struct
 import tempfile
 import zipfile
 from pathlib import Path
@@ -73,7 +74,7 @@ def parse_symbol_names(raw: bytes) -> dict[int, str]:
     """Read defined arm64 nlist symbols, keyed by their exact VM address."""
     if len(raw) < 32:
         raise ValueError("file is too small for a Mach-O header")
-    magic, cpu_type, _, _, ncmds, sizeofcmds, _, _ = __import__("struct").unpack_from("<IiiIIIII", raw, 0)
+    magic, cpu_type, _, _, ncmds, sizeofcmds, _, _ = struct.unpack_from("<IiiIIIII", raw, 0)
     if magic != 0xFEEDFACF or cpu_type != 0x0100000C:
         raise ValueError("only thin little-endian arm64 Mach-O images are supported")
     command_end = 32 + sizeofcmds
@@ -82,11 +83,11 @@ def parse_symbol_names(raw: bytes) -> dict[int, str]:
     symtab = None
     cursor = 32
     for _ in range(ncmds):
-        command, command_size = __import__("struct").unpack_from("<II", raw, cursor)
+        command, command_size = struct.unpack_from("<II", raw, cursor)
         if command_size < 8 or cursor + command_size > command_end:
             raise ValueError("malformed Mach-O load command")
         if command == 0x2:  # LC_SYMTAB
-            symoff, nsyms, stroff, strsize = __import__("struct").unpack_from("<IIII", raw, cursor + 8)
+            symoff, nsyms, stroff, strsize = struct.unpack_from("<IIII", raw, cursor + 8)
             symtab = (symoff, nsyms, stroff, strsize)
         cursor += command_size
     if symtab is None:
@@ -97,7 +98,7 @@ def parse_symbol_names(raw: bytes) -> dict[int, str]:
     strings = raw[stroff:stroff + strsize]
     names = {}
     for index in range(nsyms):
-        strx, n_type, _, _, value = __import__("struct").unpack_from("<IBBHQ", raw, symoff + index * 16)
+        strx, n_type, _, _, value = struct.unpack_from("<IBBHQ", raw, symoff + index * 16)
         # N_STAB entries and undefined/non-section symbols are not code labels.
         if (n_type & 0xE0) or (n_type & 0x0E) != 0x0E or value == 0 or strx == 0 or strx >= len(strings):
             continue
