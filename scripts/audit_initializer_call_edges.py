@@ -44,6 +44,30 @@ def parse_call_sites(disassembly: str) -> dict:
             "indirect_blr_count": len(indirect), "indirect_blr": indirect}
 
 
+def summarize_image_traces(image_report: dict) -> dict:
+    """Return deterministic coverage and call-site totals for one image."""
+    traces = image_report.get("traces", [])
+    completed = [row for row in traces if row.get("status") == "disassembled"]
+    return {
+        "initializer_count": image_report.get("initializer_count", len(traces)),
+        "disassembled_initializer_count": len(completed),
+        "unresolved_initializer_count": len(traces) - len(completed),
+        "direct_bl_count": sum(row.get("direct_bl_count", 0) for row in completed),
+        "indirect_blr_count": sum(row.get("indirect_blr_count", 0) for row in completed),
+    }
+
+
+def summarize_report(images: list[dict]) -> dict:
+    """Aggregate per-image summaries without losing the detailed traces."""
+    summaries = {row["image"]: summarize_image_traces(row) for row in images}
+    totals = {
+        key: sum(item[key] for item in summaries.values())
+        for key in ("initializer_count", "disassembled_initializer_count",
+                    "unresolved_initializer_count", "direct_bl_count",
+                    "indirect_blr_count")
+    }
+    return {"summary": {"images": summaries, "totals": totals}}
+
 def trace_image(label: str, image: Path, objdump: str) -> dict:
     init_report = audit_image(label, image)
     raw, segments = parse_macho(image)
@@ -98,7 +122,7 @@ def main() -> int:
                 image.write_bytes(archive.read(member))
                 results.append(trace_image(label, image, args.objdump))
     report = {"scope": "initializer function call-site inventory; not runtime reachability proof",
-              "images": results}
+              **summarize_report(results), "images": results}
     output = json.dumps(report, indent=2) + "\n"
     print(output, end="")
     if args.json:
