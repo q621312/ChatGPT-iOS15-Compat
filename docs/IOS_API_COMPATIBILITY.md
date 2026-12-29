@@ -453,3 +453,51 @@ The main executable now reports exactly one indirect observation: `br x2` at `0x
 The new focused regression test supplies duplicate metadata entries for one bind slot and verifies that the same branch instruction is emitted once. Both the focused audit stage in the full IPA workflow and the independent repository static-check workflow passed.
 
 This is a static-analysis correctness improvement only. It does not establish runtime reachability, solve the unresolved eight OpenAIXPlat Observation slots, provide Swift ABI replacements, or change device compatibility status. No patched IPA has been produced or validated on iOS 15 or iOS 16.2.
+
+## Callback-pair base-register provenance (Run 52431186734)
+
+The callback-pair audit was extended to record the last visible same-function
+write to the base register used by each paired load/store. If no write is found
+before the observation, the report now labels the register as
+`inherited_at_function_entry`. This is deliberately weaker than claiming that
+two functions use the same object: the register may carry different values at
+different entries.
+
+- Scanner change: `dbdd5ec7d862b68f6ea96c0fba0fd38a4b77d62d`.
+- Regression tests: `0ded46b1caa5f09c85e4aa192147cac28fe8e6c3`.
+- Full pinned-IPA audit: [Run 52431186734](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52431186734), passed.
+- Static repository checks: [Run 52431186660](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52431186660), passed.
+- Artifact ID: `18106733561`; digest:
+  `sha256:be34e514a9c6d3a8d92b617b97d927f23f2963dc0aed04f6ab883d29b948a8a3`.
+
+### New callback-pair observations
+
+The new artifact reports 17 paired load/store observations across four selected
+ChatGPT.framework functions and two cross-function pair correlations:
+
+| Base register / offset | Register pair | Store function | Load function | Base origin |
+|---|---|---|---|---|
+| x22 + 0x198 | x8, x20 | 0x78eda2c | 0x78edf5c | inherited at each function entry |
+| x22 + 0x1a8 | x8, x20 | 0x78eda2c | 0x78edf5c | inherited at each function entry |
+
+In function `0x78eda2c`, the paired values are stored at
+`0x78edbc8` and `0x78edbd8`; in `0x78edf5c`, the corresponding pairs are
+loaded at `0x78edfa8` and `0x78edfb4`, then invoked through `blr x8`.
+Neither function writes x22 within its scanned body. The data therefore supports
+a matching field-layout/callback-pair pattern, but does not yet establish that
+the two functions receive the same context object or that the callback is
+reachable on a normal user path.
+
+The direct-BL caller report lists zero direct callers for these selected
+function-start addresses. That is compatible with compiler-generated async
+continuation or indirect dispatch, but does not prove either mechanism. A
+separate raw-pointer scan found one 4-byte aligned raw occurrence of
+`0x8ef07a4` inside `__TEXT,__unwind_info`; the scanner classifies it as an
+unwind-metadata candidate, explicitly not function-pointer evidence. No safe
+callback ownership or patch boundary can be inferred from that hit.
+
+The scanner now emits the base-origin evidence in the JSON artifact, and tests
+cover both inherited entry registers and a same-function reassignment
+(`mov x22, x0`). This improves the audit's ability to reject false cross-function
+object-identity assumptions. It does not resolve the missing Swift ABI symbols,
+provide compatibility shims, or change device compatibility status.
