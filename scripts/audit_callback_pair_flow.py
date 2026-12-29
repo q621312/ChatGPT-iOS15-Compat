@@ -75,7 +75,7 @@ def classify_register_entry_preservation(instructions, before_index, register):
             if mnemonic.lower() in {"stp"} and base.lower() == "sp" and canonical in {first.lower(), second.lower()}:
                 saved = {"instruction": row.get("address"), "assembly": assembly}
         else:
-            stack_store = re.match(r"^(?:str|stur)\\s+([xw][0-9]+)\\s*,\\s*\\[\\s*sp(?:\\s*,|\\s*\\])", assembly, re.IGNORECASE)
+            stack_store = re.match(r"^(?:str|stur)\s+([xw][0-9]+)\s*,\s*\[\s*sp(?:\s*,|\s*\])", assembly, re.IGNORECASE)
             if stack_store and stack_store.group(1).lower() == canonical:
                 saved = {"instruction": row.get("address"), "assembly": assembly}
     return {
