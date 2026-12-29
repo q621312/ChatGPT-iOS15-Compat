@@ -18,7 +18,7 @@ BLR_RE = re.compile(r"^blr\s+(x[0-9]+)\s*$", re.IGNORECASE)
 BASE_WRITE_RE = re.compile(
     r"^(?P<mnemonic>mov|movz|movn|movk|adr|adrp|add|adds|sub|subs|orr|eor|and|ands|"
     r"lsl|lsr|asr|ubfx|sbfx|sxtw|uxtw|ldr|ldur|ldrb|ldrh|ldrsb|ldrsh|"
-    r"ldrsw|ldp|ldnp|csel|csinc|csinv|csneg|cset|madd|msub|mul|mneg)\\s+"
+    r"ldrsw|ldp|ldnp|csel|csinc|csinv|csneg|cset|madd|msub|mul|mneg)\s+"
     r"(?P<operands>.+)$", re.IGNORECASE
 )
 REGISTER_RE = re.compile(r"\b([xw][0-9]+)\b", re.IGNORECASE)
