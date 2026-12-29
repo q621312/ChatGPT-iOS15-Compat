@@ -32,10 +32,10 @@ class InitializerCallEdgeTests(unittest.TestCase):
         calls = [
             {"operand": "x8", "context_before": [
                 {"address": "0x1000", "assembly": "bl 0x2000"},
-                {"address": "0x1004", "assembly": "e8 07 40 f9\\tldr\\tx8, [sp, #0x8]"},
+                {"address": "0x1004", "assembly": "e8 07 40 f9\tldr\tx8, [sp, #0x8]"},
             ]},
             {"operand": "x9", "context_before": [
-                {"address": "0x1010", "assembly": "e9 02 40 f9\\tldr\\tx9, [x19]"},
+                {"address": "0x1010", "assembly": "e9 02 40 f9\tldr\tx9, [x19]"},
             ]},
             {"operand": "x10", "context_before": [
                 {"address": "0x1020", "assembly": "mov x10, x0"},
