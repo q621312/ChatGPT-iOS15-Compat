@@ -108,7 +108,8 @@ def analyze_callback_pairs(data):
                 "register_pair": [first, second],
                 "base_register": base,
                 "field_offset": (offset or "0").strip().lower(),
-                "base_origin": classify_base_origin(instructions, index, base),\n                "base_register_abi": classify_register_entry_preservation(instructions, index, base),
+                "base_origin": classify_base_origin(instructions, index, base),
+                "base_register_abi": classify_register_entry_preservation(instructions, index, base),
                 "followed_by_indirect_call": bool(next_calls),
                 "indirect_call_instruction": next_calls[0] if next_calls else None,
             })
