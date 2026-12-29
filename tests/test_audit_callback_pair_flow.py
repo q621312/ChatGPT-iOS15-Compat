@@ -79,3 +79,30 @@ def test_detects_base_register_written_as_second_destination_of_pair_load():
         "instruction": "0x1004",
         "assembly": "ldp x21, x22, [sp, #0x20]",
     }
+
+
+def test_classifies_x22_as_callee_saved_and_records_stack_preservation():
+    data = {"functions": [{"function_address": "0x1000", "instructions": [
+        {"address": "0x1004", "assembly": "str x22, [sp, #0x68]"},
+        {"address": "0x1008", "assembly": "stp x8, x20, [x22, #0x198]"},
+    ]}]}
+    result = analyze_callback_pairs(data)
+    abi = result["observations"][0]["base_register_abi"]
+    assert abi == {
+        "abi_classification": "arm64_callee_saved",
+        "saved_to_stack_before_observation": True,
+        "stack_save": {
+            "instruction": "0x1004",
+            "assembly": "str x22, [sp, #0x68]",
+        },
+    }
+
+
+def test_does_not_classify_caller_saved_x8_as_callee_saved():
+    data = {"functions": [{"function_address": "0x1000", "instructions": [
+        {"address": "0x1004", "assembly": "stp x8, x20, [x22, #0x198]"},
+    ]}]}
+    result = analyze_callback_pairs(data)
+    abi = result["observations"][0]["base_register_abi"]
+    assert abi["abi_classification"] == "not_arm64_callee_saved"
+    assert abi["saved_to_stack_before_observation"] is False
