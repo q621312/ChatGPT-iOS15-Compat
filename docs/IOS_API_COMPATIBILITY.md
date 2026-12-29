@@ -428,3 +428,28 @@ This audit and deduplication improve static evidence quality only. They do not
 change the compatibility status: no patched IPA has yet passed iOS 15 or iOS
 16.2 device installation, cold launch, login, chat, streaming, attachments,
 voice, or background/foreground validation.
+
+
+## Indirect bind-slot observation deduplication (Run 52428542161)
+
+The follow-up scanner change deduplicates identical indirect-branch observations after bind-slot metadata has been expanded. This closes the remaining duplicate-count issue found in Run 52424524680: a single instruction could previously appear twice when duplicate metadata records referred to the same slot.
+
+- Scanner commit: `22ae0db90322200d1b55c25e5a3f254bef62e752`.
+- Regression-test commit: `292fed17ab66815d36dce43d709c3ddd13bbca67`.
+- Full IPA audit: [Run 52428542161](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52428542161), passed.
+- Static checks: [Run 52428542054](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52428542054), passed.
+- Artifact ID: `18107526048`; digest: `sha256:19616583bc217ebccf80c87ead707e419ffc2f39604b8e27739db9d22c369a6e`.
+
+### Re-audited reference counts
+
+| Image | Target bind slots | Instruction references | Referenced slots | Unreferenced slots | Unique indirect branch observations |
+|---|---:|---:|---:|---:|---:|
+| Main executable | 372 | 198 | 49 | 323 | 1 |
+| ChatGPT.framework | 341 | 154 | 34 | 307 | 0 |
+| OpenAIXPlat.framework | 8 | 0 | 0 | 8 | 0 |
+
+The main executable now reports exactly one indirect observation: `br x2` at `0x10006a450`, in function range `0x10006a448`, through bind slot `0x1000b8070`, for AppIntents symbol `IntentAuthenticationPolicy.requiresAuthentication`. This matches the semantic interpretation of the two duplicate records in the prior audit. The 198/154 instruction-reference totals and 49/34 referenced-slot totals are unchanged; only the duplicate indirect-branch observation count was corrected.
+
+The new focused regression test supplies duplicate metadata entries for one bind slot and verifies that the same branch instruction is emitted once. Both the focused audit stage in the full IPA workflow and the independent repository static-check workflow passed.
+
+This is a static-analysis correctness improvement only. It does not establish runtime reachability, solve the unresolved eight OpenAIXPlat Observation slots, provide Swift ABI replacements, or change device compatibility status. No patched IPA has been produced or validated on iOS 15 or iOS 16.2.
