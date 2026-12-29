@@ -54,6 +54,37 @@ def classify_base_origin(instructions, before_index, base_register):
         return {"classification": "same_function_write", **last_write}
     return {"classification": "inherited_at_function_entry", "instruction": None, "assembly": None}
 
+def classify_register_entry_preservation(instructions, before_index, register):
+    """Describe ARM64 callee-saved status and visible stack preservation.
+
+    This is ABI evidence only: a saved x19-x28 value is not proof of object
+    identity, nor does it identify the runtime's async-context convention.
+    """
+    canonical = register.lower()
+    try:
+        number = int(canonical[1:])
+    except (ValueError, IndexError):
+        number = -1
+    abi_class = "arm64_callee_saved" if canonical.startswith("x") and 19 <= number <= 28 else "not_arm64_callee_saved"
+    saved = None
+    for row in instructions[:before_index]:
+        assembly = row.get("assembly", "").strip()
+        match = PAIR_RE.match(assembly)
+        if match:
+            mnemonic, first, second, base, _offset = match.groups()
+            if mnemonic.lower() in {"stp"} and base.lower() == "sp" and canonical in {first.lower(), second.lower()}:
+                saved = {"instruction": row.get("address"), "assembly": assembly}
+        else:
+            stack_store = re.match(r"^(?:str|stur)\\s+([xw][0-9]+)\\s*,\\s*\\[\\s*sp(?:\\s*,|\\s*\\])", assembly, re.IGNORECASE)
+            if stack_store and stack_store.group(1).lower() == canonical:
+                saved = {"instruction": row.get("address"), "assembly": assembly}
+    return {
+        "abi_classification": abi_class,
+        "saved_to_stack_before_observation": saved is not None,
+        "stack_save": saved,
+    }
+
+
 def analyze_callback_pairs(data):
     observations = []
     for function in data.get("functions", []):
@@ -77,7 +108,7 @@ def analyze_callback_pairs(data):
                 "register_pair": [first, second],
                 "base_register": base,
                 "field_offset": (offset or "0").strip().lower(),
-                "base_origin": classify_base_origin(instructions, index, base),
+                "base_origin": classify_base_origin(instructions, index, base),\n                "base_register_abi": classify_register_entry_preservation(instructions, index, base),
                 "followed_by_indirect_call": bool(next_calls),
                 "indirect_call_instruction": next_calls[0] if next_calls else None,
             })
