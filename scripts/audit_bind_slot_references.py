@@ -267,6 +267,17 @@ def parse_instruction_references(lines, slot_metadata: dict[int, list[dict]], fu
             registers.pop(first.group(1), None)
             loaded_bindings.pop(first.group(1), None)
 
+    # A bind slot can be surfaced more than once by chained-fixup metadata.
+    # Collapse identical semantic branch observations before reporting counts.
+    unique_indirect_calls = []
+    seen_indirect_calls = set()
+    for call in indirect_calls:
+        key = tuple(sorted(call.items()))
+        if key not in seen_indirect_calls:
+            seen_indirect_calls.add(key)
+            unique_indirect_calls.append(call)
+    indirect_calls = unique_indirect_calls
+
     referenced = {int(hit["bind_slot_vm_address"], 16) for hit in hits}
     return {
         "instruction_count": instruction_count,
