@@ -548,3 +548,28 @@ runs complete.
 No compatibility shim or binary patch is justified by these findings. No
 patched IPA has passed installation, cold launch, login, chat, streaming, or
 other feature tests on iOS 15 or iOS 16.2.
+
+
+## Run 52443545151 — expanded ARM64 bind-slot reference scan (2026-12-29)
+
+The latest full-IPA workflow completed successfully against the pinned Release v1 IPA at commit `047fa70b3c2116c8d0712237a72b161e3885b7f7`. All workflow steps passed, including the instruction-reference trace and evidence upload. Artifact: `release-v1-legacy-import-strength`, artifact ID `18112834843`, SHA-256 `4bb9a4fbeca23b8374e7f7cf866ed73bc8041a15f8b37e5a550631bc2a91e7c4`.
+
+The scanner now carries bind-slot and loaded-binding provenance through three additional ARM64 register-copy aliases: `orr Xd, xzr, Xn`, `add Xd, Xn, #0`, and `lsl Xd, Xn, #0`. A regression test exercises all three aliases through an indirect branch. The zero-offset ADD case is intentionally recognized before generic ADD address arithmetic.
+
+### Measured instruction-reference results
+
+| Image | Selected bind slots | Instruction references | Unique referenced slots | Unreferenced slots | Indirect bind branches |
+|---|---:|---:|---:|---:|---:|
+| Main executable | 372 | 198 | 49 | 323 | 1 |
+| ChatGPT.framework | 341 | 154 | 34 | 307 | 0 |
+| OpenAIXPlat.framework | 8 | 0 | 0 | 8 | 0 |
+
+The main executable's 198 instruction references are all AppIntents references: 142 strong-import and 56 weak-import reference observations. The one recognized indirect bind branch is at `0x10006a450` (`br x2`), loading the AppIntents symbol `IntentAuthenticationPolicy.requiresAuthentication` from bind slot `0x1000b8070`; that import is strong.
+
+ChatGPT.framework's 154 references cover 34 unique bind slots: ActivityKit 110 observations (108 strong, 2 weak), FinanceKit 26 (18 strong, 8 weak), MarketplaceKit 12 (all strong), AppIntents 2 (both strong), and libswiftObservation 4 (all strong). OpenAIXPlat.framework's eight selected Observation bind slots still have no exact code reference found by this scanner.
+
+### Interpretation and limits
+
+The expanded scan provides more precise code-reference evidence, but the 323/307/8 unreferenced-slot counts are **not proof of dead code**. The scanner recognizes a bounded family of ADRP/ADD/LDR patterns and the newly added register-copy aliases; it is not a complete ARM64 data-flow engine. References through other instruction forms, data sections, pointer tables, runtime registration, async continuations, or dynamic dispatch may remain undetected. A bind-slot load is also not proof that the containing function is reachable during startup.
+
+The strong missing-framework load dependencies documented above remain unresolved. No IPA patch has been produced and no iOS 15 or iOS 16.2 device launch has been validated. This run is an audit milestone, not a compatibility milestone.
