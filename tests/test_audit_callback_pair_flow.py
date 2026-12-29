@@ -122,3 +122,27 @@ def test_detects_callee_saved_register_in_stack_pair_store():
             "assembly": "stp x21, x22, [sp, #0x20]",
         },
     }
+
+
+def test_does_not_attribute_blr_after_callback_register_is_overwritten():
+    data = {"functions": [{"function_address": "0x1000", "instructions": [
+        {"address": "0x1004", "assembly": "ldp x8, x20, [x22, #0x198]"},
+        {"address": "0x1008", "assembly": "mov x8, x0"},
+        {"address": "0x100c", "assembly": "blr x8"},
+    ]}]}
+    result = analyze_callback_pairs(data)
+    observation = result["observations"][0]
+    assert observation["followed_by_indirect_call"] is False
+    assert observation["indirect_call_instruction"] is None
+
+
+def test_keeps_blr_correlation_when_only_another_register_is_overwritten():
+    data = {"functions": [{"function_address": "0x1000", "instructions": [
+        {"address": "0x1004", "assembly": "ldp x8, x20, [x22, #0x198]"},
+        {"address": "0x1008", "assembly": "mov x9, x0"},
+        {"address": "0x100c", "assembly": "blr x8"},
+    ]}]}
+    result = analyze_callback_pairs(data)
+    observation = result["observations"][0]
+    assert observation["followed_by_indirect_call"] is True
+    assert observation["indirect_call_instruction"] == "0x100c"
