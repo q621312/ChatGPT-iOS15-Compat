@@ -150,3 +150,106 @@ def decode_chained_imports(raw, dataoff, datasize, dylibs):
                     "library_ordinal": ordinal, "library": ordinal_name(ordinal, dylibs),
                     "weak_import": weak, "addend": addend, "imports_format": fmt})
     return out
+
+
+# Mach-O load-command constants used by the read-only file walker.
+_LC_SEGMENT_64 = 0x19
+_LC_DYLD_INFO = {0x22, 0x80000022}
+_LC_CHAINED_FIXUPS = 0x80000034
+_DYLIB_COMMANDS = {
+    0x0C: "strong", 0x80000018: "weak", 0x8000001F: "reexport",
+    0x80000023: "upward", 0x20: "lazy",
+}
+
+
+def inspect_macho_bytes(raw):
+    """Enumerate classic binds and chained import records from a thin arm64 image."""
+    if len(raw) < 32:
+        raise ValueError("Mach-O header truncated")
+    magic, cpu, _, _, ncmds, command_bytes, _, _ = struct.unpack_from("<IiiIIIII", raw, 0)
+    if magic != 0xFEEDFACF or cpu != 0x0100000C:
+        raise ValueError("only thin little-endian arm64 Mach-O is supported")
+    command_end = 32 + command_bytes
+    if command_end > len(raw):
+        raise ValueError("load-command region exceeds file")
+    cursor, segments, dylibs = 32, [], []
+    dyld_info, chained = None, None
+    for _ in range(ncmds):
+        if cursor + 8 > command_end:
+            raise ValueError("truncated load command")
+        cmd, size = struct.unpack_from("<II", raw, cursor)
+        if size < 8 or cursor + size > command_end:
+            raise ValueError("invalid load-command size")
+        if cmd == _LC_SEGMENT_64:
+            if size < 72: raise ValueError("truncated segment command")
+            name = raw[cursor+8:cursor+24].split(b"\\0", 1)[0].decode("ascii", "replace")
+            vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", raw, cursor+24)
+            segments.append({"name": name, "vmaddr": vmaddr, "vmsize": vmsize,
+                             "fileoff": fileoff, "filesize": filesize})
+        elif cmd in _DYLIB_COMMANDS:
+            if size < 24: raise ValueError("truncated dylib command")
+            nameoff = struct.unpack_from("<I", raw, cursor+8)[0]
+            if nameoff >= size: raise ValueError("dylib name offset out of range")
+            end = raw.find(b"\\0", cursor+nameoff, cursor+size)
+            if end < 0: raise ValueError("unterminated dylib name")
+            dylibs.append({"name": raw[cursor+nameoff:end].decode("utf-8", "strict"),
+                           "kind": _DYLIB_COMMANDS[cmd]})
+        elif cmd in _LC_DYLD_INFO:
+            if size < 48: raise ValueError("truncated dyld info command")
+            dyld_info = struct.unpack_from("<8I", raw, cursor+8)
+        elif cmd == _LC_CHAINED_FIXUPS:
+            if size < 16: raise ValueError("truncated chained-fixups command")
+            chained = struct.unpack_from("<II", raw, cursor+8)
+        cursor += size
+    if cursor != command_end:
+        raise ValueError("load-command byte count mismatch")
+
+    dylib_names = [item["name"] for item in dylibs]
+    classic = []
+    if dyld_info:
+        _, _, bind_off, bind_size, weak_off, weak_size, lazy_off, lazy_size = dyld_info
+        for label, offset, size in (("bind", bind_off, bind_size),
+                                    ("weak_bind", weak_off, weak_size),
+                                    ("lazy_bind", lazy_off, lazy_size)):
+            if not size: continue
+            if offset + size > len(raw): raise ValueError(f"{label} stream out of file bounds")
+            classic.extend(decode_bind_stream(raw[offset:offset+size], segments,
+                                               dylib_names, label))
+    chained_rows = []
+    if chained:
+        offset, size = chained
+        chained_rows = decode_chained_imports(raw, offset, size, dylib_names)
+    return {
+        "architecture": "arm64",
+        "dylibs_in_ordinal_order": dylibs,
+        "classic_bind_count": len(classic),
+        "classic_binds": classic,
+        "chained_import_count": len(chained_rows),
+        "chained_imports": chained_rows,
+        "fixup_formats_seen": [
+            name for name, present in (("classic_dyld_bind", bool(dyld_info)),
+                                       ("chained_fixups", bool(chained))) if present
+        ],
+        "mutated": False,
+    }
+
+
+def main():
+    import argparse
+    import json
+    from pathlib import Path
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("macho", type=Path)
+    parser.add_argument("--json", dest="json_path", type=Path)
+    args = parser.parse_args()
+    report = inspect_macho_bytes(args.macho.read_bytes())
+    rendered = json.dumps(report, indent=2, sort_keys=True)
+    if args.json_path:
+        args.json_path.write_text(rendered + "\\n", encoding="utf-8")
+    print("Classic bind slots: {}; chained imports: {}; read-only".format(
+        report["classic_bind_count"], report["chained_import_count"]))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
