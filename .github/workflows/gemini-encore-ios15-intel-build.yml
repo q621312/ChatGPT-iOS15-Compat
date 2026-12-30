@@ -1,0 +1,135 @@
+name: Gemini Encore iOS 15.6 Intel build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/gemini-encore-ios15-intel-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios15-rootless-test-package:
+    # This runner was verified live by gemini-encore-ios15-host-probe.yml.
+    runs-on: macos-26-intel
+    timeout-minutes: 180
+    env:
+      ENCORE_OPUS_PREFIX: /usr/local/opt/opus
+    steps:
+      - name: Checkout Gemini compatibility project
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned Encore-Lite source
+        uses: actions/checkout@v4
+        with:
+          repository: px86-dev/Encore-Lite
+          ref: 5d5828a056efdaa74dcfa4b9a4fe28c8e27bea8a
+          path: Encore-Lite
+          persist-credentials: false
+
+      - name: Select Xcode 26
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          test "$(uname -m)" = x86_64
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install native build dependencies
+        run: |
+          set -euo pipefail
+          brew install opus ldid
+          brew --prefix opus
+          ldid -h >/dev/null 2>&1 || true
+          python -m pip install --upgrade numpy
+
+      - name: Restore iOS SDK declaration cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            Encore-Lite/build/ios15/19G71/tbds
+            Encore-Lite/build/sdk131/ios16_tbds
+          key: encore-ios15-tbds-19G71-20H19-${{ runner.os }}-xcode26-${{ hashFiles('Encore-Lite/scripts/build_ios16_tbds.py') }}
+
+      - name: Verify source regression tests and build inputs
+        working-directory: Encore-Lite
+        run: |
+          set -euo pipefail
+          python3 tests/ios15_baseline.py
+          python3 tests/ios15_cache.py
+          python3 tests/ios15_selectors.py
+          python3 tests/ios15_foundation.py
+          python3 scripts/build_mobile.py --check-inputs
+
+      - name: Generate iOS 15.6 and iOS 16.7 system declarations
+        working-directory: Encore-Lite
+        run: |
+          set -euo pipefail
+          if [ ! -s build/ios15/19G71/tbds/UIKit.tbd ]; then
+            bash scripts/ios15_baseline.sh 19G71
+          fi
+          if [ ! -s build/sdk131/ios16_tbds/SwiftUI.tbd ]; then
+            bash scripts/ios15_baseline.sh 20H19
+          fi
+          test -s build/ios15/19G71/tbds/Foundation.tbd
+          test -s build/sdk131/ios16_tbds/SwiftUI.tbd
+          du -sh build/ios15/19G71/tbds build/sdk131/ios16_tbds
+
+      - name: Build Encore iOS 15.6 compatibility library
+        working-directory: Encore-Lite
+        env:
+          ENCORE_OPUS_PREFIX: /usr/local/opt/opus
+        run: |
+          set -euo pipefail
+          python3 scripts/build_mobile.py --ios15
+          LIB=build/ios15/19G71/compat/EncoreApps16.dylib
+          test -s "$LIB"
+          file "$LIB"
+          lipo -info "$LIB"
+          shasum -a 256 "$LIB"
+
+      - name: Build RootHide device test package
+        working-directory: Encore-Lite
+        run: |
+          set -euo pipefail
+          python3 scripts/build_ios15_test_package.py --revision 1
+          find build/ios15-test -maxdepth 2 -type f -print
+          find build/ios15-test -type f -name '*.deb' -exec sh -c 'dpkg-deb -I "$1" | head -n 30' _ {} \;
+
+      - name: Collect build manifest
+        if: always()
+        working-directory: Encore-Lite
+        run: |
+          mkdir -p "$RUNNER_TEMP/gemini-encore-ios15-intel-build"
+          {
+            echo "runner_arch=$(uname -m)"
+            xcodebuild -version
+            xcrun --sdk iphoneos --show-sdk-version
+            echo "Encore commit: 5d5828a056efdaa74dcfa4b9a4fe28c8e27bea8a"
+            echo "Gemini IPA SHA256: 5f0f034f21adc8d381670fad20a637f17f51e13fe08ddb12aab95982a85d8114"
+            echo "Target: iOS 15.6+ RootHide test package; not a standalone TrollStore IPA"
+            if [ -s build/ios15/19G71/compat/EncoreApps16.dylib ]; then
+              shasum -a 256 build/ios15/19G71/compat/EncoreApps16.dylib
+              file build/ios15/19G71/compat/EncoreApps16.dylib
+            fi
+            find build/ios15-test -maxdepth 3 -type f -print 2>/dev/null || true
+          } | tee "$RUNNER_TEMP/gemini-encore-ios15-intel-build/manifest.txt"
+
+      - name: Upload iOS 15.6 build outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gemini-Encore-iOS15.6-Intel-build
+          path: |
+            Encore-Lite/build/ios15/19G71/compat/EncoreApps16.dylib
+            Encore-Lite/build/ios15-test
+            ${{ runner.temp }}/gemini-encore-ios15-intel-build/manifest.txt
+          if-no-files-found: warn
+          retention-days: 14
