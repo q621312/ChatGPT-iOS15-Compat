@@ -97,7 +97,7 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
         })
 
     def attempt_emit(opcode_offset, opcode):
-        nonlocal skipped_bind_operations
+        nonlocal skipped_bind_operations, seg_index, seg_offset
         if tolerate_invalid and seg_index is None:
             skipped_bind_operations += 1
             return
@@ -106,6 +106,9 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
         except ValueError as exc:
             if not tolerate_invalid: raise
             record_error(str(exc), opcode_offset, opcode)
+            # A bind that does not fit the selected segment invalidates the
+            # current address state; do not advance it or emit cascaded errors.
+            seg_index, seg_offset = None, 0
 
     def add_delta(delta, opcode_offset, opcode, **details):
         nonlocal seg_offset, seg_index
