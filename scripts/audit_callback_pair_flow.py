@@ -590,7 +590,9 @@ def analyze_callback_pairs(data):
         }
         for sequence in relay_sequences + dispatch_sequences:
             if sequence.get("function_address") == function_address:
+                sequence["_instructions"] = instructions
                 annotate_sequence_cfg(sequence, cfg, address_to_index)
+                sequence.pop("_instructions", None)
         control_flow_graphs.append({
             "function_address": function_address,
             **cfg,
