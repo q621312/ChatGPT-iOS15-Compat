@@ -65,9 +65,11 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
     skipped_bind_operations = 0
     errors = errors_out if errors_out is not None else []
 
-    def record_error(message, opcode_offset, opcode):
-        errors.append({"stream_kind": stream_kind, "stream_offset": opcode_offset,
-                       "opcode": opcode, "error": message})
+    def record_error(message, opcode_offset, opcode, **details):
+        row = {"stream_kind": stream_kind, "stream_offset": opcode_offset,
+               "opcode": opcode, "error": message}
+        row.update(details)
+        errors.append(row)
 
     def emit():
         if symbol is None or seg_index is None or seg_index >= len(segments):
@@ -179,6 +181,9 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
                 add_delta(pointer_size + skip, opcode_offset, byte)
         elif op == 0xd0: raise ValueError("threaded bind opcode unsupported")
         else: raise ValueError(f"unknown bind opcode {op:#x}")
+    if recovery_out is not None:
+        recovery_out.update({"skipped_bind_operations_after_invalid_offset": skipped_bind_operations,
+                             "recovered_bind_slots": len(out)})
     return out
 
 
