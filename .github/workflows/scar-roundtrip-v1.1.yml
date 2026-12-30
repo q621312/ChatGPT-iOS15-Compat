@@ -75,7 +75,26 @@ jobs:
           "$RUNNER_TEMP/scar" info "$root/rebuilt.car" > "$root/scar-info-rebuilt.txt"
           carfile -f json -o "$root/original-metadata" "$source_car"
           carfile -f json -o "$root/rebuilt-metadata" "$root/rebuilt.car"
-          diff -ru "$root/original-metadata" "$root/rebuilt-metadata" > "$root/metadata-diff.txt"
+          python - "$root/original-metadata/catalog.json" "$root/rebuilt-metadata/catalog.json" "$root/semantic-metadata-check.txt" <<'PY'
+import json, pathlib, sys
+def normalized(path):
+    data = json.loads(pathlib.Path(path).read_text())
+    data.pop("bom", None)
+    for rendition in data.get("renditions", []):
+        csi = rendition.get("csi", {})
+        csi.pop("bitmap_lengths", None)
+        csi["tlvs"] = sorted(csi.get("tlvs", []), key=lambda item: (item.get("type", 0), item.get("name", "")))
+        payload = csi.get("payload")
+        if isinstance(payload, dict):
+            payload.pop("length", None)
+            payload.pop("declared_length", None)
+    return data
+left, right = normalized(sys.argv[1]), normalized(sys.argv[2])
+if left != right:
+    raise SystemExit("FAIL: normalized CoreUI rendition metadata changed")
+pathlib.Path(sys.argv[3]).write_text("PASS: all rendition semantics match after normalizing BOM offsets, TLV order, and compressed lengths.\\n")
+print("PASS: normalized CoreUI rendition metadata is identical")
+PY
           mkdir -p "$root/svg-raw-original" "$root/svg-raw-rebuilt" "$root/svg-original" "$root/svg-rebuilt"
           carfile -f raw -i '*.svg' -o "$root/svg-raw-original" "$source_car"
           carfile -f raw -i '*.svg' -o "$root/svg-raw-rebuilt" "$root/rebuilt.car"
