@@ -8,6 +8,7 @@ reachability, indirect calls, Swift dispatch, or feature execution.
 from __future__ import annotations
 import argparse
 import json
+from collections import Counter
 import struct
 import zipfile
 from pathlib import PurePosixPath
@@ -33,7 +34,7 @@ def decode_bl_target(word: int, pc: int):
     return (pc + (imm26 << 2)) & 0xFFFFFFFFFFFFFFFF
 
 
-def parse_macho(raw: bytes, image_path: str):
+def parse_macho(raw: bytes, image_path: str, summary_only: bool = False):
     if len(raw) < 32:
         raise ValueError("truncated Mach-O header")
     magic, cpu, _, _, ncmds, sizeofcmds, _, _ = struct.unpack_from("<IiiIIIII", raw)
@@ -73,7 +74,9 @@ def parse_macho(raw: bytes, image_path: str):
     if pos != cmd_end:
         raise ValueError("load-command byte count mismatch")
     if not symtab or not dysymtab:
-        return {"image_path":image_path,"stub_count":0,"direct_bl_call_count":0,"matches":[],"status":"missing_symbol_tables"}
+        return {"image_path":image_path,"stub_count":0,"direct_bl_call_count":0,"matches":[],
+                "symbol_stub_counts":{},"symbol_call_counts":{},"summary_only":summary_only,
+                "status":"missing_symbol_tables"}
     symoff,nsyms,stroff,strsize = symtab
     if symoff + nsyms*16 > len(raw) or stroff + strsize > len(raw):
         raise ValueError("symbol/string table exceeds file")
@@ -110,7 +113,9 @@ def parse_macho(raw: bytes, image_path: str):
             stubs.append({"address":sec["addr"]+j*stride,"symbol":symbols[index],
                           "section":sec["name"],"file_offset":sec["offset"]+j*stride})
     stub_by_addr={x["address"]:x for x in stubs}
+    stub_counts=Counter(x["symbol"] for x in stubs)
     matches=[]
+    call_counts=Counter()
     bl_count=0
     for sec in sections:
         # Only executable instruction sections; S_ATTR_PURE_INSTRUCTIONS or SOME_INSTRUCTIONS.
@@ -125,14 +130,18 @@ def parse_macho(raw: bytes, image_path: str):
             bl_count += 1
             stub=stub_by_addr.get(target)
             if stub:
-                matches.append({"caller_address":sec["addr"]+off,"caller_file_offset":sec["offset"]+off,
-                    "target_stub_address":target,"symbol":stub["symbol"],"section":sec["name"]})
+                call_counts[stub["symbol"]] += 1
+                if not summary_only:
+                    matches.append({"caller_address":sec["addr"]+off,"caller_file_offset":sec["offset"]+off,
+                        "target_stub_address":target,"symbol":stub["symbol"],"section":sec["name"]})
     return {"image_path":image_path,"stub_count":len(stubs),"direct_bl_instruction_count":bl_count,
-            "direct_bl_call_count":len(matches),"matches":matches,
+            "direct_bl_call_count":sum(call_counts.values()),"matches":matches,
+            "symbol_stub_counts":dict(sorted(stub_counts.items())),
+            "symbol_call_counts":dict(sorted(call_counts.items())),"summary_only":summary_only,
             "status":"scanned_direct_bl_to_symbol_stubs"}
 
 
-def scan_ipa(path: str):
+def scan_ipa(path: str, summary_only: bool = False):
     rows=[]
     with zipfile.ZipFile(path) as z:
         for info in z.infolist():
@@ -144,14 +153,15 @@ def scan_ipa(path: str):
                     continue
                 raw=head+f.read()
             try:
-                row=parse_macho(raw,info.filename)
+                row=parse_macho(raw,info.filename,summary_only=summary_only)
                 if row["status"] != "missing_symbol_tables":
                     rows.append(row)
             except ValueError as exc:
                 rows.append({"image_path":info.filename,"status":"parse_error","error":str(exc)})
-    return {"schema_version":1,"scope":"read-only direct ARM64 BL-to-symbol-stub cross references",
+    return {"schema_version":2,"scope":"read-only direct ARM64 BL-to-symbol-stub cross references",
         "images_scanned":len(rows),"direct_bl_call_count":sum(x.get("direct_bl_call_count",0) for x in rows),
-        "matches":[{"image_path":x["image_path"],**m} for x in rows for m in x.get("matches",[])],
+        "summary_only":summary_only,
+        "matches":[] if summary_only else [{"image_path":x["image_path"],**m} for x in rows for m in x.get("matches",[])],
         "images":rows,"binary_mutated":False,"runtime_reachability_inferred":False,
         "coverage_limitations":["BLR/BR indirect calls are not resolved","ADRP/LDR/BR stub dispatch is not resolved",
         "Swift metadata/witness dispatch is not resolved","a static callsite does not prove runtime execution"]}
@@ -160,7 +170,9 @@ def scan_ipa(path: str):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--ipa",required=True); p.add_argument("--output",required=True)
-    a=p.parse_args(); report=scan_ipa(a.ipa)
+    p.add_argument("--summary-only",action="store_true",
+                   help="store per-image/per-symbol call counts instead of every callsite")
+    a=p.parse_args(); report=scan_ipa(a.ipa,summary_only=a.summary_only)
     with open(a.output,"w",encoding="utf-8") as f: json.dump(report,f,indent=2,sort_keys=True); f.write("\n")
     print(json.dumps({k:v for k,v in report.items() if k not in ("matches","images")},indent=2))
 if __name__=="__main__":
