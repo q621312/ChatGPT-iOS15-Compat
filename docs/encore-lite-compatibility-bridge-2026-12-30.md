@@ -118,3 +118,26 @@ Encore Lite is GPL-3.0. This branch records architectural findings and independe
 ## Status boundary
 
 This branch starts compatibility-layer engineering with an executable policy validator and regression tests. It does **not** yet contain a Mach-O rewriter, a ChatGPT shim dylib, a patched IPA or a device-tested build. Device-verified compatibility remains 0% for iOS 15 and 0% for iOS 16.2 until a modified IPA is installed and exercised on the respective device.
+
+
+## Run #208 direct-caller correlation (additional evidence)
+
+The caller-correlation artifacts were re-aggregated by provider rather than treating all framework references as equivalent. They match every xref-containing function record (92/92 main-executable records and 45/45 framework records); the provider-level results are:
+
+| Provider | Xref-containing functions | Functions with direct BL callers | Direct caller edges |
+|---|---:|---:|---:|
+| AppIntents | 92 | 34 | 141 |
+| ActivityKit | 34 | 14 | 30 |
+| FinanceKit | 7 | 3 | 5 |
+| MarketplaceKit | 2 | 1 | 1 |
+| libswiftObservation | 2 | 0 | 0 |
+
+This narrows the next analysis in several ways:
+
+- **AppIntents is not a single isolated import stub.** Its imported-symbol functions correlate with 141 direct caller edges across 34 functions. The caller list includes several repeated entity-query and foreground-continuation paths. That is evidence of a broad in-app intent implementation surface, but not proof that all those paths execute during normal launch.
+- **ActivityKit has 30 direct caller edges across 14 functions.** Some are state/iterator metadata paths and others relate to update/end async entrypoints. This supports isolating the Live Activity surface on iOS 15; it does not justify globally stubbing the framework.
+- **FinanceKit has only 5 direct caller edges across 3 functions.** Two xref-containing functions are direct callers of the financial-data enum case target, and the authorization async entrypoints remain import references with no direct BL callers in this artifact. This makes FinanceKit a narrower candidate for call-path and feature-gate analysis, but does not prove the async methods are unused: Swift async thunks and indirect dispatch require separate examination.
+- **MarketplaceKit has one direct caller edge**, associated with the AppDistributor enum-value function. Its current direct-call footprint is smaller than AppIntents/ActivityKit, but its enum/static-value ABI still cannot be treated as an ordinary zero-return function.
+- **Observation has no direct BL caller edges in these records.** The two references are metadata-accessor imports; absence of direct BL edges is not evidence that the Observation runtime can be removed, because metadata references and Swift runtime registration can be data-driven.
+
+All counts above are static BL caller correlations from Run #208, not dynamic traces. They do not establish entry-point reachability, launch-time execution, branch-condition meaning, or dominance of an OS-availability guard. The machine-readable policy now stores these counts under each dependency's `evidence.caller_analysis`, preserving the caveat with the numbers.
