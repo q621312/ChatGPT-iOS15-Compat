@@ -60,6 +60,10 @@ def build_inventory(main: dict[str, Any], frameworks: dict[str, Any],
                     "function_addresses": sorted({h["function_address"] for h in hits}),
                     "segments": sorted({h["segment"] for h in hits}),
                     "review_status": "requires_symbol_level_abi_and_use_classification",
+                    "symbol_policy": (
+                        dep.get("symbol_dispositions", {}).get(name)
+                        if dep else None
+                    ),
                 })
 
             images.append({
@@ -75,6 +79,10 @@ def build_inventory(main: dict[str, Any], frameworks: dict[str, Any],
                 "implementation_status": (
                     dep.get("implementation_status") if dep
                     else "unclassified_provider"
+                ),
+                "unmatched_symbol_count": sum(
+                    1 for name in symbols
+                    if not dep or name not in dep.get("symbol_dispositions", {})
                 ),
                 "symbols": symbol_rows,
             })
