@@ -1,0 +1,54 @@
+name: Resolve and trace Encore initializer code in patched v1.1 IPA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/audit-encore-v1.1-initializers.yml"
+      - "scripts/audit_encore_initializer_code.py"
+      - "scripts/audit_initializer_targets.py"
+      - "scripts/audit_initializer_code.py"
+      - "scripts/audit_initializer_call_edges.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  encore-initializers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm unzip
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run focused regression test
+        run: python -m unittest tests.test_audit_encore_initializer_code -v
+      - name: Download and verify Encore-Lite v1.1 patched IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.1/ChatGPT.ipa
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa" | sha256sum --check -
+      - name: Resolve and disassemble EncoreApps16 and EncoreUIKit16 initializers
+        run: |
+          set -euo pipefail
+          python scripts/audit_encore_initializer_code.py --ipa "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa" --objdump "$(command -v llvm-objdump)" --json "$RUNNER_TEMP/encore-v1.1-initializer-call-graph.json"
+          python -m json.tool "$RUNNER_TEMP/encore-v1.1-initializer-call-graph.json" > /dev/null
+      - name: Upload initializer call graph evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: encore-v1.1-initializer-call-graph
+          path: ${{ runner.temp }}/encore-v1.1-initializer-call-graph.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove downloaded patched IPA
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa"
