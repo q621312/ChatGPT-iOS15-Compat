@@ -11,7 +11,10 @@ import zipfile
 from collections import Counter
 from pathlib import PurePosixPath
 
-from scripts.dyld_bind_decoder import inspect_macho_bytes
+try:
+    from scripts.dyld_bind_decoder import inspect_macho_bytes
+except ModuleNotFoundError:  # direct execution from the scripts/ directory
+    from dyld_bind_decoder import inspect_macho_bytes
 
 ARM64 = 0x0100000C
 THIN64_LE = b"\xcf\xfa\xed\xfe"
