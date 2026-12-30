@@ -222,6 +222,42 @@ def test_records_nearby_conditional_branch_evidence_without_claiming_reachabilit
 
 
 
+
+def test_cfg_branch_provenance_resolves_definitions_across_join():
+    from scripts.audit_callback_pair_flow import build_control_flow_graph, trace_branch_condition_sources_cfg
+    instructions = [
+        {"address": "0x1000", "assembly": "cbz w0, 0x1010"},
+        {"address": "0x1004", "assembly": "ldr x21, [x22, #0x130]"},
+        {"address": "0x1008", "assembly": "b 0x1014"},
+        {"address": "0x1010", "assembly": "mov x21, x19"},
+        {"address": "0x1014", "assembly": "cbz x21, 0x1020"},
+        {"address": "0x1018", "assembly": "ret"},
+        {"address": "0x1020", "assembly": "ret"},
+    ]
+    cfg = build_control_flow_graph(instructions)
+    result = trace_branch_condition_sources_cfg(instructions, 4, cfg)
+    source = result["tested_register_sources"][0]
+    assert source["source_kind"] == "cfg_reaching_definitions_at_merge"
+    assert {row["assembly"] for row in source["definitions"]} == {
+        "ldr x21, [x22, #0x130]", "mov x21, x19"
+    }
+
+
+def test_cfg_branch_provenance_tracks_call_return_in_x0():
+    from scripts.audit_callback_pair_flow import build_control_flow_graph, trace_branch_condition_sources_cfg
+    instructions = [
+        {"address": "0x2000", "assembly": "bl 0x9000"},
+        {"address": "0x2004", "assembly": "cbz w0, 0x2010"},
+        {"address": "0x2008", "assembly": "ret"},
+        {"address": "0x2010", "assembly": "ret"},
+    ]
+    cfg = build_control_flow_graph(instructions)
+    result = trace_branch_condition_sources_cfg(instructions, 1, cfg)
+    source = result["tested_register_sources"][0]
+    assert source["definitions"][0]["source_kind"] == "call_return_value"
+    assert source["definitions"][0]["assembly"] == "bl 0x9000"
+
+
 def test_builds_bounded_cfg_with_conditional_taken_and_fallthrough_edges():
     from scripts.audit_callback_pair_flow import build_control_flow_graph
 
