@@ -42,19 +42,33 @@ jobs:
           set -euo pipefail
           APP="$RUNNER_TEMP/work/unpacked/Payload/ChatGPT.app"
           test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/assetutil-baseline" "$RUNNER_TEMP/assetutil-patched"
+          xcrun --find assetutil
+          # Capture warnings from the untouched source catalogs before replacement.
+          xcrun assetutil --info "$APP/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-baseline/app.stderr"
+          xcrun assetutil --info "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-baseline/framework.stderr"
+          xcrun assetutil --info "$APP/PlugIns/MessagesExtension.appex/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-baseline/messages.stderr"
+          xcrun assetutil --info "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-baseline/conversation.stderr"
           cp "$RUNNER_TEMP/patched-cars/app-Assets.car" "$APP/Assets.car"
           cp "$RUNNER_TEMP/patched-cars/framework-Assets.car" "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car"
           cp "$RUNNER_TEMP/patched-cars/messages-Assets.car" "$APP/PlugIns/MessagesExtension.appex/Assets.car"
           cp "$RUNNER_TEMP/patched-cars/conversation-Assets.car" "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car"
-          xcrun --find assetutil
-          for car in "$APP/Assets.car" "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car" "$APP/PlugIns/MessagesExtension.appex/Assets.car" "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car"; do
-            xcrun assetutil --info "$car" > /dev/null
+          xcrun assetutil --info "$APP/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-patched/app.stderr"
+          xcrun assetutil --info "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-patched/framework.stderr"
+          xcrun assetutil --info "$APP/PlugIns/MessagesExtension.appex/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-patched/messages.stderr"
+          xcrun assetutil --info "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-patched/conversation.stderr"
+          for name in app framework messages conversation; do
+            if ! cmp -s "$RUNNER_TEMP/assetutil-baseline/$name.stderr" "$RUNNER_TEMP/assetutil-patched/$name.stderr"; then
+              echo "assetutil warnings changed for $name; refusing to package an unverified catalog" >&2
+              diff -u "$RUNNER_TEMP/assetutil-baseline/$name.stderr" "$RUNNER_TEMP/assetutil-patched/$name.stderr" || true
+              exit 1
+            fi
           done
       - name: Ad-hoc re-sign modified app and nested code, preserving entitlements
         run: |
           set -euo pipefail
           APP="$RUNNER_TEMP/work/unpacked/Payload/ChatGPT.app"
-          codesign --force --deep --sign - --preserve-metadata=entitlements,requirements,flags,runtime --timestamp=none "$APP"
+          codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime --timestamp=none "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -Fx 'com.openai.chat'
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -Fx '1.2026.342'
