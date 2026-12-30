@@ -328,7 +328,7 @@ def build_control_flow_graph(instructions):
     }
 
 
-def trace_branch_condition_sources(instructions, branch_index, max_lookback=32):
+def trace_branch_condition_sources(instructions, branch_index, max_lookback=256):
     """Trace nearest visible branch-condition producers; not CFG dataflow."""
     assembly = instructions[branch_index].get("assembly", "").strip()
     match = re.match(
