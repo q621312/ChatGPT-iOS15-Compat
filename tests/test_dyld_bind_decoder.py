@@ -76,7 +76,7 @@ class ClassicBindDecoderTests(unittest.TestCase):
                   + bytes([0x80]) + encode_uleb(8)
                   + bytes([0x90, 0x70]) + encode_uleb(0x20)
                   + bytes([0x90, 0x00]))
-        segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x100,
+        segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": (1 << 64) - 1,
                      "fileoff": 0x200, "filesize": 0x100}]
         errors = []
         recovery = {}
@@ -87,6 +87,24 @@ class ClassicBindDecoderTests(unittest.TestCase):
         self.assertEqual(errors[0]["previous_segment_offset"], (1 << 64) - 4)
         self.assertEqual(errors[0]["delta"], 8)
         self.assertEqual(errors[0]["operand_hex"], encode_uleb(8).hex())
+        self.assertEqual(recovery["skipped_bind_operations_after_invalid_offset"], 1)
+
+    def test_address_delta_past_segment_invalidates_until_next_segment_reset(self):
+        stream = (bytes([0x40]) + b"_bounded\0"
+                  + bytes([0x70, 0x00, 0x90, 0x80, 0x78, 0x90])
+                  + bytes([0x70, 0x20, 0x90, 0x00]))
+        segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x100,
+                     "fileoff": 0x200, "filesize": 0x100}]
+        errors = []
+        recovery = {}
+        rows = decode_bind_stream(stream, segments, [], tolerate_invalid=True,
+                                   errors_out=errors, recovery_out=recovery)
+        self.assertEqual([row["segment_offset"] for row in rows], [0, 0x20])
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0]["error"], "bind segment offset exceeds segment")
+        self.assertEqual(errors[0]["previous_segment_offset"], 8)
+        self.assertEqual(errors[0]["delta"], 0xF8)
+        self.assertEqual(errors[0]["resulting_segment_offset"], 0x100)
         self.assertEqual(recovery["skipped_bind_operations_after_invalid_offset"], 1)
 
     def test_threaded_bind_is_rejected(self):
