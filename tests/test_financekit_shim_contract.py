@@ -33,6 +33,10 @@ class FinanceKitShimContractTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.source)
 
+    def test_declares_the_demangled_finance_store_type(self):
+        self.assertIn("public final class FinanceStore", self.source)
+        self.assertNotIn("public final class Store", self.source)
+
     def test_async_methods_match_observed_import_surface(self):
         self.assertIn(
             "public func authorizationStatus() async throws -> AuthorizationStatus",
