@@ -14,10 +14,12 @@ on:
       - "scripts/audit_ipa_machos.py"
       - "scripts/build_fixup_slot_inventory.py"
       - "scripts/build_provider_review_matrix.py"
+      - "scripts/build_stub_callsite_inventory.py"
       - "tests/test_dyld_bind_decoder.py"
       - "tests/test_audit_ipa_machos.py"
       - "tests/test_fixup_slot_inventory.py"
       - "tests/test_provider_review_matrix.py"
+      - "tests/test_stub_callsite_inventory.py"
       - "tests/test_plan_import_rewrites.py"
       - "tests/test_demangle_import_symbols.py"
       - "tests/test_compatibility_policy.py"
@@ -92,11 +94,11 @@ jobs:
           python3 scripts/audit_ipa_machos.py \
             --ipa /tmp/ChatGPT_1.2026.342.ipa \
             --output audit-output/chatgpt-v1-macho-fixup-audit.json
-      - name: Upload the read-only Mach-O audit report
+      - name: Scan direct ARM64 BL calls to imported symbol stubs\n        run: |\n          python3 scripts/build_stub_callsite_inventory.py \\\n            --ipa /tmp/ChatGPT_1.2026.342.ipa \\\n            --output audit-output/chatgpt-v1-stub-callsite-inventory.json\n      - name: Upload the read-only Mach-O audit report
         uses: actions/upload-artifact@v4
         with:
           name: chatgpt-v1-original-ipa-macho-fixup-audit
-          path: audit-output/chatgpt-v1-macho-fixup-audit.json
+          path: |\n            audit-output/chatgpt-v1-macho-fixup-audit.json\n            audit-output/chatgpt-v1-stub-callsite-inventory.json
           if-no-files-found: error
           retention-days: 14
       - name: Join exact fixup slots to the symbol-level policy
