@@ -40,11 +40,11 @@ The new machine-readable policy lives in `compat/compatibility-policy.json`. The
 
 The Run #208 xref artifact resolves the FinanceKit surface to **10 unique imported symbols, 13 instruction references and 10 slots**. The imported symbols are:
 
-- Enum/static values: `Store.UpdateFrequency.hourly`; `Store.BackgroundDataType.transactions`, `accountBalances`, `accounts`; `Store.DataType.financialData`.
-- Async entrypoints: `Store.authorizationStatus()` and `Store.requestAuthorization()`.
+- Enum/static values: `FinanceStore.UpdateFrequency.hourly`; `FinanceStore.BackgroundDataType.transactions`, `accountBalances`, `accounts`; `FinanceStore.DataType.financialData`.
+- Async entrypoints: `FinanceStore.authorizationStatus()` and `FinanceStore.requestAuthorization()`.
 - Authorization enum cases: `authorized`, `notDetermined`, and `denied`.
 
-Crucially, the ChatGPT binary does **not** import `Store.isDataAvailable`. Encore's documented false-`isDataAvailable` shim is therefore not a direct match for this binary and must not be transplanted as if it solved the observed dependency.
+Crucially, the ChatGPT binary does **not** import `FinanceStore.isDataAvailable`. Encore's documented false-`isDataAvailable` shim is therefore not a direct match for this binary and must not be transplanted as if it solved the observed dependency.
 
 The address-level xref grouping is more precise:
 - `0x78ee090` contains five FinanceKit enum-case references in one function-start bucket; this is not five separate API calls.
@@ -93,11 +93,11 @@ I downloaded artifact `18219948091` from Run #208 and ran Apple's `swift-demangl
 
 This matters because the old provider-level inventory hid the actual ABI shape. AppIntents has 26 metadata/conformance imports (17 protocol conformance descriptors and 9 type/opaque metadata entries) alongside 9 async entrypoints. Treating those as ordinary C functions or zero-return stubs would be unsafe. ActivityKit also contains async update/end methods and AsyncSequence/AsyncIterator conformances. MarketplaceKit is mostly distributor enum cases plus an async static current getter. Observation's imported symbol is the `ObservationRegistrar` type metadata accessor; the separate 207 bind-site count remains a distinct metric.
 
-The reusable tool `scripts/demangle_import_symbols.py` now demangles xref artifacts, groups references separately from slots, and classifies each symbol into ABI families. Every output row remains `unresolved_blocker`, `abi_review=required`, and `safe_to_stub=false`. It does not decide that a symbol can be rewritten.
+The reusable tool `scripts/demangle_import_symbols.py` now demangles xref artifacts, groups references separately from slots, classifies each symbol into ABI families, and records target-specific framework presence without treating framework presence as proof of individual API availability. Every output row remains `unresolved_blocker`, `abi_review=required`, and `safe_to_stub=false`. It does not decide that a symbol can be rewritten.
 
 ### FinanceKit type-name correction
 
-Demangling also exposed an implementation defect in the first Swift source prototype: the class imported by ChatGPT is **`FinanceKit.FinanceStore`**, not `FinanceKit.Store`. The source has been corrected to declare `FinanceStore`, and the contract tests now assert that exact demangled type identity. The async imported methods remain `FinanceStore.authorizationStatus()` and `FinanceStore.requestAuthorization()`; both still require compiler-emitted symbol comparison before the shim can be considered linkable.
+Demangling also exposed an implementation defect in the first Swift source prototype: the class imported by ChatGPT is **`FinanceKit.FinanceStore`**, not `FinanceKit.Store`. The source has been corrected to declare `FinanceStore`, and the contract tests now assert that exact demangled type identity. The async imported methods remain `FinanceFinanceStore.authorizationStatus()` and `FinanceFinanceStore.requestAuthorization()`; both still require compiler-emitted symbol comparison before the shim can be considered linkable.
 
 The local demangling pass validated all 82 inputs and produced the counts above. GitHub Actions Run #14 passed the policy validator, policy tests, import inventory tests, FinanceKit contract tests and the new demangle-classification regression tests:
 https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52703091213
