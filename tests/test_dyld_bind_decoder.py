@@ -105,10 +105,17 @@ class ChainedPointerWalkTests(unittest.TestCase):
 
         raw = bytearray(0x1400)
         # A 64-bit bind at __DATA+0, optionally followed by another bind at +8.
-        first = (1 << 63) | ((2 << 51) if second_pointer else 0)
+        if pointer_format in (1, 9, 12):
+            first = (1 << 62) | ((1 << 63) if pointer_format == 1 else 0)
+            if second_pointer:
+                first |= (1 << 51)
+            next_word = 1 << 62
+        else:
+            first = (1 << 63) | ((2 << 51) if second_pointer else 0)
+            next_word = 1 << 63
         struct.pack_into("<Q", raw, 0x200, first)
         if second_pointer or multi_start:
-            struct.pack_into("<Q", raw, 0x208, 1 << 63)
+            struct.pack_into("<Q", raw, 0x208, next_word)
 
         # starts_in_image: three LC_SEGMENT_64 entries; only __DATA has starts.
         starts_image = struct.pack("<I3I", 3, 0, 16, 0)
@@ -148,10 +155,32 @@ class ChainedPointerWalkTests(unittest.TestCase):
         self.assertEqual(report["bind_slots"][0]["library"],
                          "/System/Test.framework/Test")
 
-    def test_arm64e_pointer_format_fails_closed(self):
+    def test_arm64e_authenticated_bind_is_mapped(self):
         raw, fixups, segments, walk = self._fixture(pointer_format=1)
-        with self.assertRaisesRegex(ValueError, "unsupported chained pointer format 1"):
-            walk(raw, 0x1200, len(fixups), segments, ["/System/Test.framework/Test"])
+        report = walk(raw, 0x1200, len(fixups), segments, ["/System/Test.framework/Test"])
+        self.assertEqual(report["bind_slot_count"], 1)
+        slot = report["bind_slots"][0]
+        self.assertTrue(slot["authenticated"])
+        self.assertEqual(slot["pointer_addend"], 0)
+
+    def test_arm64e_non_authenticated_addend_is_sign_extended(self):
+        raw, fixups, segments, walk = self._fixture(pointer_format=9)
+        pointer = (1 << 62) | (0x7FFFF << 32)
+        mutable = bytearray(raw)
+        struct.pack_into("<Q", mutable, 0x200, pointer)
+        report = walk(bytes(mutable), 0x1200, len(fixups), segments,
+                      ["/System/Test.framework/Test"])
+        self.assertFalse(report["bind_slots"][0]["authenticated"])
+        self.assertEqual(report["bind_slots"][0]["pointer_addend"], -1)
+
+    def test_arm64e_userland24_bind_uses_24_bit_import_ordinal(self):
+        raw, fixups, segments, walk = self._fixture(pointer_format=12)
+        mutable = bytearray(raw)
+        struct.pack_into("<Q", mutable, 0x200, (1 << 62) | 0)
+        report = walk(bytes(mutable), 0x1200, len(fixups), segments,
+                      ["/System/Test.framework/Test"])
+        self.assertEqual(report["bind_slots"][0]["pointer_format"], 12)
+        self.assertEqual(report["bind_slots"][0]["import_index"], 0)
 
     def test_multi_start_overflow_entries_map_each_chain_start(self):
         raw, fixups, segments, walk = self._fixture(multi_start=True)
