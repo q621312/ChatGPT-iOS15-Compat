@@ -91,7 +91,7 @@ class ClassicBindDecoderTests(unittest.TestCase):
 
     def test_address_delta_past_segment_invalidates_until_next_segment_reset(self):
         stream = (bytes([0x40]) + b"_bounded\0"
-                  + bytes([0x70, 0x00, 0x90, 0x80, 0xF8, 0x01, 0x90])
+                  + bytes([0x70, 0x00, 0x90, 0x80, 0xF9, 0x01, 0x90])
                   + bytes([0x70, 0x20, 0x90, 0x00]))
         segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x100,
                      "fileoff": 0x200, "filesize": 0x100}]
@@ -103,8 +103,8 @@ class ClassicBindDecoderTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertEqual(errors[0]["error"], "bind segment offset exceeds segment")
         self.assertEqual(errors[0]["previous_segment_offset"], 8)
-        self.assertEqual(errors[0]["delta"], 0xF8)
-        self.assertEqual(errors[0]["resulting_segment_offset"], 0x100)
+        self.assertEqual(errors[0]["delta"], 0xF9)
+        self.assertEqual(errors[0]["resulting_segment_offset"], 0x101)
         self.assertEqual(recovery["skipped_bind_operations_after_invalid_offset"], 1)
 
     def test_threaded_bind_is_rejected(self):
