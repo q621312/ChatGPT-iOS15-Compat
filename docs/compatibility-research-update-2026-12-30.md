@@ -341,3 +341,14 @@ The new CFG pass is designed to address path joins, not to infer semantics. Rema
 | iOS 15 and iOS 16.2 installation/cold-launch/feature validation | Not performed |
 
 **Device-verified compatibility remains 0% for iOS 15 and 0% for iOS 16.2.** The work completed here advances static reverse-engineering coverage; it does not yet constitute a compatible app build.
+
+
+### CFG provenance regression correction
+
+The first end-to-end regression attempt exposed an escaping defect in the newly added branch-instruction regular expressions: the two added pytest cases failed because the parser did not recognize the branch form. The failure was not treated as a successful audit. The regex escaping was corrected in commit `a6ecf2e0978c49a375f6b2c7df3705b9ebc28e64`.
+
+- Full-IPA Run #207: failed at the static audit-test step (2 new tests failed; the IPA analysis stage was skipped): https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52699345977
+- Corrective commit static repository checks Run #600: passed: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52699497169
+- Corrective commit Full-IPA Run #208: pytest passed and IPA audit was running when this correction note was added: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52699497105
+
+Run #206 was triggered by the earlier implementation-only commit and was still running; Run #208 is the authoritative rerun because it includes the regression tests and the corrected parser. No claim of CFG-dataflow full-IPA success is made until Run #208 completes.
