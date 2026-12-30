@@ -61,6 +61,7 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
     if pointer_size not in (4, 8): raise ValueError("invalid pointer size")
     ordinal, symbol, flags, bind_type, addend = 0, None, 0, 1, 0
     seg_index, seg_offset = None, 0
+    last_segment_set_opcode_offset = None
     out, pos, steps = [], 0, 0
     skipped_bind_operations = 0
     errors = errors_out if errors_out is not None else []
@@ -106,13 +107,18 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
             if not tolerate_invalid: raise
             record_error(str(exc), opcode_offset, opcode)
 
-    def add_delta(delta, opcode_offset, opcode):
+    def add_delta(delta, opcode_offset, opcode, **details):
         nonlocal seg_offset, seg_index
         if delta < 0 or seg_offset + delta > 0xffffffffffffffff:
             if not tolerate_invalid:
                 raise ValueError("bind segment offset exceeds unsigned 64-bit range")
+            row_details = {"segment_index": seg_index,
+                           "previous_segment_offset": seg_offset,
+                           "delta": delta,
+                           "last_segment_set_stream_offset": last_segment_set_opcode_offset}
+            row_details.update(details)
             record_error("bind segment offset exceeds unsigned 64-bit range",
-                         opcode_offset, opcode)
+                         opcode_offset, opcode, **row_details)
             seg_index, seg_offset = None, 0
         else:
             seg_offset += delta
@@ -140,6 +146,7 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
         elif op == 0x50: bind_type = imm
         elif op == 0x60: addend, pos = sleb(data, pos)
         elif op == 0x70:
+            last_segment_set_opcode_offset = opcode_offset
             seg_index = imm
             operand_offset = pos
             try:
@@ -167,7 +174,9 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
                 record_error(str(exc), opcode_offset, byte, operand_offset=operand_offset, operand_hex=data[operand_offset:pos].hex(), decoded_operand=delta)
                 seg_index, seg_offset = None, 0
                 continue
-            add_delta(delta, opcode_offset, byte)
+            add_delta(delta, opcode_offset, byte,
+                      operand_offset=operand_offset,
+                      operand_hex=data[operand_offset:pos].hex())
         elif op == 0x90:
             attempt_emit(opcode_offset, byte); add_delta(pointer_size, opcode_offset, byte)
         elif op == 0xa0:
