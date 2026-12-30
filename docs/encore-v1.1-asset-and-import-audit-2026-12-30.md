@@ -83,6 +83,20 @@ This is a validated disposable `Assets.car` edit, not a device rendering test an
 
 Apple's `assetutil` successfully parsed both original CoreUI 1011 catalogs on a macOS GitHub runner ([run 52761997473](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52761997473)). It returned 100 records for the app-level catalog and 9,555 for ChatGPT.framework, with `CoreUIVersion = 1011` and `PlatformVersion = 18.0`. All five target symbol names were present. The patched-catalog check also passed in [run 52762206842](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52762206842): Apple assetutil parsed the modified app and framework catalogs with 100 and 9,555 records respectively, CoreUI 1011/platform 18.0, and retained 45 and 4,743 Vector Glyph records. The two smaller catalogs are being added to a final all-catalog Apple-parser run.
 
+## 2D. Full Encore SVG candidate distribution
+
+The exact-pattern transform candidates are concentrated in four catalogs:
+
+| Catalog | Encore transform candidates | Total SVG payloads |
+|---|---:|---:|
+| App-level `Assets.car` | 45 | 46 |
+| ChatGPT.framework `Assets_Assets.bundle/Assets.car` | 4,743 | 4,892 |
+| MessagesExtension `Assets.car` | 54 | 54 |
+| ChatGPTConversation `Assets.car` | 18 | 18 |
+| **Total** | **4,860** | **5,010** |
+
+The two smaller catalogs passed no-edit scar round-trip, semantic metadata comparison, and decoded-SVG byte comparison before their 54 and 18 candidate edits. Their individual patch validations also passed. The full four-catalog combined build plus Apple assetutil check is running in [run 52763521103](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52763521103).
+
 ## 3. iOS 15 versus iOS 16.2 import-strength boundary
 
 The legacy chained-import audit succeeded for the main executable, ChatGPT.framework, and OpenAIXPlat.framework:
