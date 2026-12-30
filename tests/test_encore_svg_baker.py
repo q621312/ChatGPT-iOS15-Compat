@@ -11,7 +11,7 @@ from encore_svg_baker import bake_svg, process_directory
 class EncoreSVGBakerTests(unittest.TestCase):
     def svg(self, matrix='matrix(1 0 0 1 0 0)', viewbox='0 0 30 30', marker='-sfsymbols-'):
         return (
-            f'<svg><metadata>{marker}</metadata><g id="s" transform="{matrix}">'
+            f'<svg viewBox="{viewbox}"><metadata>{marker}</metadata><g id="s" transform="{matrix}">'
             f'<path d="M1 2 L3 4 H5 V6 A2 3 0 0 1 7 8"/></g></svg>'
         ).encode()
 
