@@ -380,7 +380,9 @@ def trace_branch_condition_sources(instructions, branch_index, max_lookback=32):
 
 
 def sequence["_instructions"] = instructions
+                sequence["_instructions"] = instructions
                 annotate_sequence_cfg(sequence, cfg, address_to_index)
+                sequence.pop("_instructions", None)
                 sequence.pop("_instructions", None):
     """Attach the bounded CFG block containing a call-site observation."""
     call_index = address_to_index.get(str(sequence.get("call_instruction", "")).lower())
