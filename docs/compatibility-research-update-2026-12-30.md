@@ -297,3 +297,47 @@ Compatibility implication:
 - For iOS 16.2, the framework exists, but this inventory alone does not establish that every referenced API is available in 16.2. Individual symbol availability and Swift ABI/metadata dependencies still need to be mapped before treating the AppIntents dependency as safe.
 
 The next AppIntents analysis should group references by feature family and correlate their containing functions with callers and metadata/conformance records. This should precede any weak-linking or stub work.
+
+
+## CFG reaching-definition analysis for framework callback gates — 2026-12-30
+
+The callback-flow analyzer now includes a second-stage, bounded intraprocedural reaching-definition pass for the conditional branches that control identified callback relay/dispatch call blocks.
+
+Implementation:
+- Builds on the existing bounded direct-branch CFG and iterates block input/output states to a fixed point.
+- Preserves multiple reaching definitions at control-flow joins rather than selecting the nearest textual instruction.
+- Tracks tested GPRs for `cbz/cbnz/tbz/tbnz` and NZCV-producing instructions for conditional `b.*`.
+- Treats `BL/BLR` as caller-saved register and NZCV clobber boundaries, with an explicit call-return pseudo-definition for x0.
+- Labels merged values as reaching-definition sets; it does not evaluate branch predicates or claim runtime execution.
+
+Regression coverage includes a two-path join where x21 is defined independently on each path, and a call-return-to-x0 followed by a conditional zero test.
+
+Commits:
+- `60ceea036825d0821717d8b5d1466689a8800ca4` — CFG reaching-definition implementation.
+- `e0ec372d94c7e8354e03690c66fbc894cf9dd33e` — merge and call-return regression tests.
+
+Validation:
+- Static repository checks Run #598: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52699346129 — passed.
+- Full IPA audits Run #206 and #207 were still running when this section was written:
+  - https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52699340531
+  - https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52699345977
+
+The prior Run #205 full-IPA artifact independently confirms that the long-range linear scan now recovers the x21 definition at `0x78eda54: ldr x21, [x22, #0x130]` for the controlling `cbz x21` at `0x78edb90`. This is stronger register provenance than the earlier 32-instruction look-back, but it remains a single reaching textual definition; it does not establish what the loaded pointer represents or whether the branch is an OS-availability gate.
+
+The new CFG pass is designed to address path joins, not to infer semantics. Remaining limitations include conservative partial-register/alias handling, unresolved indirect edges, and no path-condition evaluation.
+
+## Current completion boundary
+
+| Milestone | Status |
+|---|---|
+| Full-IPA static evidence collection and initializer/import inventory | Complete for pinned IPA |
+| Framework xref/caller correlation and callback relay/dispatch patterns | Implemented; static evidence available |
+| Long-range branch-condition source tracing | Implemented; Run #205 full-IPA audit passed |
+| CFG reaching-definition analysis and join/call-return regression tests | Implemented; Run #598 static checks passed; full-IPA reruns pending |
+| Full Swift/Objective-C dynamic dispatch and runtime reachability | Incomplete |
+| Image-by-image ABI-safe dependency disposition | Incomplete |
+| ABI-safe compatibility patch | Not started |
+| Modified IPA build/signing | Not started |
+| iOS 15 and iOS 16.2 installation/cold-launch/feature validation | Not performed |
+
+**Device-verified compatibility remains 0% for iOS 15 and 0% for iOS 16.2.** The work completed here advances static reverse-engineering coverage; it does not yet constitute a compatible app build.
