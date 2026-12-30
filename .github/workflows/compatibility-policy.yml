@@ -13,9 +13,11 @@ on:
       - "scripts/dyld_bind_decoder.py"
       - "scripts/audit_ipa_machos.py"
       - "scripts/build_fixup_slot_inventory.py"
+      - "scripts/build_provider_review_matrix.py"
       - "tests/test_dyld_bind_decoder.py"
       - "tests/test_audit_ipa_machos.py"
       - "tests/test_fixup_slot_inventory.py"
+      - "tests/test_provider_review_matrix.py"
       - "tests/test_plan_import_rewrites.py"
       - "tests/test_demangle_import_symbols.py"
       - "tests/test_compatibility_policy.py"
@@ -64,6 +66,8 @@ jobs:
         run: python3 -m unittest discover -s tests -p "test_dyld_bind_decoder.py" -v
       - name: Run real fixup slot policy-join regression tests
         run: python3 -m unittest discover -s tests -p "test_fixup_slot_inventory.py" -v
+      - name: Run provider review matrix regression tests
+        run: python3 -m unittest discover -s tests -p "test_provider_review_matrix.py" -v
       - name: Run FAT/FAT64 ARM64 slice selection regression tests
         run: python3 -m unittest discover -s tests -p "test_audit_ipa_machos.py" -v
 
@@ -107,12 +111,21 @@ jobs:
             --policy compat/compatibility-policy.json \
             --target ios16_2 \
             --out audit-output/fixup-slot-inventory-ios16_2.json
-      - name: Upload policy-linked fixup slot inventories
+      - name: Build AppIntents per-image and per-symbol review matrix
+        run: |
+          python3 scripts/build_provider_review_matrix.py \\
+            --ios15 audit-output/fixup-slot-inventory-ios15.json \\
+            --ios16-2 audit-output/fixup-slot-inventory-ios16_2.json \\
+            --json-out audit-output/appintents-review-matrix.json \\
+            --markdown-out audit-output/appintents-review-matrix.md
+      - name: Upload policy-linked inventories and AppIntents review matrix
         uses: actions/upload-artifact@v4
         with:
           name: chatgpt-v1-policy-linked-fixup-slots
           path: |
             audit-output/fixup-slot-inventory-ios15.json
             audit-output/fixup-slot-inventory-ios16_2.json
+            audit-output/appintents-review-matrix.json
+            audit-output/appintents-review-matrix.md
           if-no-files-found: error
           retention-days: 14
