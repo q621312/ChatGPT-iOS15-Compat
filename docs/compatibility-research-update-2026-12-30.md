@@ -88,3 +88,27 @@ Run #560 passed static repository checks. Run #178's full IPA audit was still ru
 | iOS 16.2 device install, cold launch, and feature validation | Not performed |
 
 **Device-verified compatibility remains 0% for iOS 15 and 0% for iOS 16.2.** Static analysis progress must not be presented as device compatibility.
+
+
+## Follow-up callback-layout candidate analysis
+
+A further conservative pass was added to `scripts/audit_callback_pair_flow.py`:
+
+- The existing strict cross-function correlation still requires the same base-register name, field offset, and register pair.
+- A separate offset-only pass now reports store/load pairs that share a field offset and pair width even when register allocation differs.
+- These weaker matches are explicitly labelled `offset_only_layout_candidate_not_identity`; they do not establish a shared object instance, common field type, or callback/context meaning.
+- The output includes the producer and consumer function-address sets and explicit limitations.
+
+Regression coverage includes a store through `x22` and a load through `x24` at the same offset. The test verifies that this becomes only an offset-layout candidate, not a strict cross-function correlation.
+
+Commits:
+- `01b10b10b59258eb0595229087018dd72a84e730` — add register-agnostic layout candidates.
+- `4745228e951181bf8680cbb5539b0f6bdd377e24` — add regression test.
+
+Static repository checks for the analysis change passed: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52656786633
+
+Full IPA audit runs for the new analyzer and preceding provenance changes were still running at the time of this update:
+- https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52656786684
+- https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52656803787
+
+No IPA compatibility patch, signing, or device validation is claimed.
