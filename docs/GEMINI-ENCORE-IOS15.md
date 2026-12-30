@@ -18,6 +18,14 @@ The current upstream `docs/IOS15.md` states:
 
 Source: https://github.com/px86-dev/Encore-Lite/blob/5d5828a056efdaa74dcfa4b9a4fe28c8e27bea8a/docs/IOS15.md
 
+## Offline app-rewrite scope (important distinction)
+
+The pinned upstream tree also contains `scripts/patch_app_ios15.py`, an offline bundle rewriter. It requires the built iOS 15.6 provider declarations and `EncoreApps16.dylib`, runs the import rewriter, lowers every thin arm64 Mach-O and Info.plist in the app bundle to iOS 15.6, can embed the compatibility dylib at an `@loader_path` location, re-signs the rewritten main executable, and audits mandatory imports and strong loads.
+
+This gives us a technically concrete route to produce and inspect a rewritten **.app bundle for iOS 15.6+ testing**, but it does not override the upstream deployment limitation: an offline rewritten bundle is not an officially supported standalone iOS 15 IPA export. The package builder remains a jailbreak RootHide test package. The patcher's declared minimum is 15.6, so do not claim that this particular offline route covers iOS 15.0–15.5.
+
+The patcher's audit is centered on the selected app executable and provider map. Our Gemini-specific post-audit must additionally inspect every embedded Mach-O/extension, each extension's dylib load paths and entitlements, nested code signatures, and launch-time behavior before treating the whole app as testable.
+
 ## Important packaging limitation
 
 The same upstream document explicitly says **exporting a standalone IPA is not available on iOS 15**. Its tested deployment is the on-device Encore jailbreak package and requires ElleKit 1.2+, AppSync Unified, ldid and launchctl.
