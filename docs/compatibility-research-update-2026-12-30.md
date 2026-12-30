@@ -112,3 +112,39 @@ Full IPA audit runs for the new analyzer and preceding provenance changes were s
 - https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52656803787
 
 No IPA compatibility patch, signing, or device validation is claimed.
+
+
+## Verified follow-up audit results — 2026-12-30
+
+The previously pending full-IPA jobs have now completed successfully:
+
+- Base-register provenance audit Run #179: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52655010166 — passed.
+- Follow-up provenance audit Run #180: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52655014756 — passed.
+- Callback-layout audit Run #181: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52656786684 — passed.
+- Callback-layout audit Run #182: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52656803787 — passed.
+- Latest static repository checks Run #566: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52656854519 — passed.
+
+Run #182's address-level artifact (artifact ID `18203290168`) was inspected. The callback-pair output contains 17 pair observations, two strict cross-function correlations, and two offset-layout candidates. The two offset candidates are at `0x198` and `0x1a8`; each records a store in function `0x78eda2c` and a load in function `0x78edf5c`. Both the store and corresponding load are immediately followed by an indirect call through `x8`. Both bases are `x22`, and the bounded same-function scan classifies the base as inherited at function entry.
+
+This is a stronger, concrete callback/context-flow lead than an offset-only match across unrelated register names: the two functions reuse the same base register, pair registers, offsets, and adjacent indirect-call pattern. It still does **not** prove that the two functions operate on the same object instance, that the stored pair is a callback/context pair, or that either indirect call reaches an unavailable framework API. The ABI and caller data-flow into `x22` remain to be resolved.
+
+The main executable xref artifact continues to show one AppIntents bind xref in function `0x100056c60` and 90 indirect branch sites in that function. Its single bind xref is to `_$s10AppIntents0A19ShortcutPhraseTokenO15applicationNameyA2CmFWC`; proximity alone is not evidence that any of the 90 indirect branches calls that symbol. The four selected framework functions contain six object-field indirect sites, including the two callback-pair sites described above.
+
+The earlier “full IPA audit pending” statements above describe the state when that section was first written. They are superseded by the completed Run #179–#182 results recorded here.
+
+## Updated compatibility status
+
+| Milestone | Status |
+|---|---|
+| Static tests for base-register provenance and callback-layout analysis | Passed |
+| Full pinned-IPA audit for base-register provenance | Passed (Runs #179–#180) |
+| Full pinned-IPA audit for callback-layout candidates | Passed (Runs #181–#182) |
+| Two callback/context field-layout leads identified for further tracing | Identified; runtime identity unresolved |
+| Full Swift/Objective-C dynamic dispatch reachability | Incomplete |
+| Per-image ABI-safe dependency disposition | Incomplete |
+| ABI-safe compatibility patch | Not started |
+| Modified IPA build/signing | Not started |
+| iOS 15 device install, cold launch, and feature validation | Not performed |
+| iOS 16.2 device install, cold launch, and feature validation | Not performed |
+
+**Device-verified compatibility remains iOS 15: 0%; iOS 16.2: 0%.** No compatibility percentage is increased based on static analysis or CI-only success.
