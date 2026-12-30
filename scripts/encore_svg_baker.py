@@ -100,6 +100,10 @@ def bake_svg(data: bytes) -> tuple[bytes | None, str]:
         return None, "invalid_matrix"
     if values[1] != 0 or values[2] != 0:
         return None, "non_axis_aligned_matrix"
+    # Arc radii and rotation semantics are only handled safely for positive,
+    # uniform scale plus translation. The current ChatGPT candidates satisfy it.
+    if values[0] <= 0 or values[3] <= 0 or abs(values[0] - values[3]) > 1e-9:
+        return None, "non_uniform_or_reflective_scale_unsupported"
     viewbox = _VIEWBOX.search(svg)
     if not viewbox:
         return None, "missing_viewbox"
