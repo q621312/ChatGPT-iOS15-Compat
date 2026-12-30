@@ -251,10 +251,6 @@ def main():
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
 
 def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
     """Map supported PTR_64/PTR_64_OFFSET chains to concrete file/VM slots.
@@ -403,3 +399,7 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
         "supported_pointer_formats": [1, 2, 6, 9, 12],
         "unsupported_pointer_formats_fail_closed": True,
     }
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
