@@ -48,6 +48,20 @@ The current policy inventory contains 379 AppIntents symbols. This is the larges
 
 On iOS 16.2, keep the native framework where present and audit each imported symbol's individual availability. Framework presence alone is insufficient.
 
+
+### AppIntents image-level split (Run #102, measured from the real IPA)
+
+The 379 unique AppIntents symbols occupy **589 fixup slots**. They are not concentrated in one optional extension:
+
+| Mach-O image | Unique symbols | Slots | Strong slots | Weak slots |
+|---|---:|---:|---:|---:|
+| `Payload/ChatGPT.app/ChatGPT` | 357 | 360 | 315 | 45 |
+| `Payload/ChatGPT.app/PlugIns/Widgets.appex/Widgets` | 221 | 222 | 196 | 26 |
+| `Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPT` | 7 | 7 | 7 | 0 |
+| **Total** | **379** | **589** | **518** | **71** |
+
+This changes the isolation strategy: disabling or replacing only the Widgets extension cannot resolve the main executable's AppIntents dependency. The main executable itself carries 360 slots across 357 symbols. The next analysis must therefore map the main executable's AppIntents references to concrete functions, startup/registration paths and feature checks before any compatibility dylib or import rewrite is considered. These counts are fixup-slot ownership, not proof that each symbol is called at runtime.
+
 ### ActivityKit — second priority
 
 There are 68 symbols. Determine whether Live Activity and widget entry points are isolated and gated. On iOS 15, do not claim Live Activities work. On iOS 16.2, preserve native ActivityKit and check symbol-level availability.
