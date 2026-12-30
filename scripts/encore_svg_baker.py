@@ -6,9 +6,29 @@ import re
 from typing import Any
 
 _GROUP = re.compile(r'(<g id="s")\s+transform="matrix\(([^)"]+)\)"')
+_GROUP_TAG = re.compile(r"</?g\b[^>]*>")
 _VIEWBOX = re.compile(r'viewBox="0 0 ([^"]+)"')
 _PATH_D = re.compile(r'\sd="([^"]*)"')
 _NUMBER = re.compile(r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?')
+
+
+def _matching_group_end(svg: str, start: int) -> tuple[int | None, int | None]:
+    """Return the opening-tag end and matching closing-tag start for a <g>."""
+    first = _GROUP_TAG.search(svg, start)
+    if first is None or first.start() != start or first.group(0).startswith("</"):
+        return None, None
+    if first.group(0).rstrip().endswith("/>"):
+        return first.end(), first.end()
+    depth = 1
+    for token in _GROUP_TAG.finditer(svg, first.end()):
+        tag = token.group(0)
+        if tag.startswith("</"):
+            depth -= 1
+            if depth == 0:
+                return first.end(), token.start()
+        elif not tag.rstrip().endswith("/>"):
+            depth += 1
+    return None, None
 
 
 def _bake_path_data(path_data: str, matrix: list[float]) -> str:
@@ -69,9 +89,12 @@ def bake_svg(data: bytes) -> tuple[bytes | None, str]:
         return None, "not_utf8"
     if "-sfsymbols-" not in svg:
         return None, "missing_sfsymbols_marker"
-    group = _GROUP.search(svg)
-    if not group:
+    groups = list(_GROUP.finditer(svg))
+    if not groups:
         return None, "no_matching_group"
+    if len(groups) != 1:
+        return None, "multiple_matching_groups"
+    group = groups[0]
     values = [float(token) for token in _NUMBER.findall(group.group(2))]
     if len(values) != 6:
         return None, "invalid_matrix"
@@ -85,15 +108,28 @@ def bake_svg(data: bytes) -> tuple[bytes | None, str]:
         return None, "invalid_viewbox"
     height = float(dimensions[1])
     values[5] += 0.09 * height
-    result = svg
-    for path in reversed(list(_PATH_D.finditer(svg))):
-        if path.start() < group.start():
-            continue
-        baked = _bake_path_data(path.group(1), values)
+
+    opening_end, closing_start = _matching_group_end(svg, group.start())
+    if opening_end is None or closing_start is None:
+        return None, "unbalanced_group"
+    inner = svg[opening_end:closing_start]
+    # Do not partially bake a group containing nested transforms: outer and inner
+    # transforms do not generally commute for non-uniform scale/translation.
+    if _GROUP_TAG.search(inner):
+        return None, "nested_groups_unsupported"
+    for path in reversed(list(_PATH_D.finditer(inner))):
         start, end = path.span(1)
-        result = result[:start] + baked + result[end:]
-    # The group transform is no longer needed after its path coordinates are baked.
-    result = result[:group.start()] + '<g id="s"' + result[group.end():]
+        baked = _bake_path_data(path.group(1), values)
+        inner = inner[:start] + baked + inner[end:]
+
+    # Keep any other opening-tag attributes, but remove the baked transform.
+    result = (
+        svg[:group.start()]
+        + '<g id="s"'
+        + svg[group.end():opening_end]
+        + inner
+        + svg[closing_start:]
+    )
     return result.encode("utf-8"), "baked"
 
 
@@ -137,7 +173,7 @@ def process_directory(source: str, destination: str) -> dict[str, Any]:
             "This reproduces the supported Encore SVG path-transform subset for offline asset preparation.",
             "It does not rewrite Assets.car or integrate the transformed files back into an IPA.",
             "It does not visually verify rendering or prove a target UI consumes each SVG.",
-            "Only axis-aligned scale/translation matrices are transformed; unsupported files are copied unchanged.",
+            "Only one matching group with an axis-aligned scale/translation matrix and no nested groups is transformed; unsupported files are copied unchanged.",
         ],
     }
     (dst / "svg-bake-manifest.json").write_text(
@@ -145,3 +181,14 @@ def process_directory(source: str, destination: str) -> dict[str, Any]:
         encoding="utf-8",
     )
     return manifest
+
+
+if __name__ == "__main__":
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source")
+    parser.add_argument("destination")
+    args = parser.parse_args()
+    print(json.dumps(process_directory(args.source, args.destination), indent=2))
