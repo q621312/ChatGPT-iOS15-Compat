@@ -98,7 +98,7 @@ class ClassicBindDecoderTests(unittest.TestCase):
         stream = (bytes([0x40]) + b"_back_into_range\0"
                   + bytes([0x70, 0x00]) + encode_uleb(0xF0)
                   + bytes([0x80]) + encode_uleb(0x30)
-                  + bytes([0x80]) + encode_uleb((1 << 64) - 0x120)
+                  + bytes([0x80]) + encode_uleb((1 << 64) - 0x100)
                   + bytes([0x90, 0x00]))
         segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x100,
                      "fileoff": 0x200, "filesize": 0x100}]
