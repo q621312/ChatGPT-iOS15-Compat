@@ -57,6 +57,33 @@ A section-level comparison of `ChatGPT.framework/ChatGPT`'s `__objc_methname` st
 
 This is stronger than merely finding the plug-in file: the ChatGPT framework contains selector names for methods that EncoreUIKit16 supplies. It is still static selector evidence, not a dynamic call trace.
 
+## Finding 4 — the custom SVG transform is hook-gated and may be inactive in a standalone install
+
+The v1.1 IPA's EncoreApps16 initializer table contains `_EncoreInstallSymbolTransforms` at `0x1d4828`. The actual ARM64 initializer was disassembled:
+
+1. It opens CoreSVG and resolves `CGSVGDocumentCreateFromData`.
+2. It calls the embedded `_encoreHookFunction` resolver.
+3. It installs `EncoreSymbolDocument` only if both the target function and a hook function are non-null.
+
+The same binary contains the no-hook resolver markers `/private/var/tmp/encore-no-hooks`, `MSHookFunction`, `libellekit.dylib`, `libsubstrate.dylib`, and the rootful/rootless library paths. The resolver searches for ElleKit/Substrate (including `/var/jb`) and returns no hook when no usable hook runtime is available. This matches Encore-Lite's upstream `ElleKit.h` and `SymbolTransforms.m`; its `TWEAK.md` explicitly lists some SVG repairs among the remaining hook-dependent features in no-jailbreak mode.
+
+Consequently, the initializer being present does **not** mean the SVG transform is active. If the non-jailbroken TrollStore process cannot access a working ElleKit/Substrate hook runtime, the transform is skipped. This is a strong explanation for the reported incomplete ChatGPT menu/settings/widget icons, but the device's actual hook-library availability still needs confirmation (a disabled jailbreak can leave files under `/var/jb`).
+
+The separate `_EncoreInstallSymbolNames` initializer uses Objective-C `method_setImplementation`, and `_installMissingUIKitSelectors` adds absent methods; those paths do not use the same ElleKit function-hook resolver. The audit now reports all three initializer-presence flags and the hook-probe strings.
+
+### No-hook repair direction
+
+Two possible routes remain, neither claimed as implemented:
+
+- **Dyld interposing experiment:** a bundled `__DATA,__interpose` tuple could potentially replace the CoreSVG function without ElleKit. Apple dyld applies interposing only when AMFI's `allowInterposing` policy permits it, so this must be tested on the actual iOS 16.2/TrollStore signing state before adding it to a release. See [Apple dyld Loader.cpp](https://github.com/apple-oss-distributions/dyld/blob/main/dyld/Loader.cpp) and [DyldProcessConfig.cpp](https://github.com/apple-oss-distributions/dyld/blob/main/dyld/DyldProcessConfig.cpp).
+- **Offline asset rewrite:** transform the SVG paths inside the relevant CoreUI asset catalogs before packaging. The affected assets are in `.car` archives, so this needs a reliable extract/rebuild path; a loose SVG replacement alone would not repair the catalog assets.
+
+No hook or interpose patch has been applied to the IPA.
+
+## Font-shim cross-check
+
+The embedded EncoreApps16 defines the SwiftUI `Font.scaled(by:)` compatibility symbol. Encore-Lite's upstream `Text26.swift` implements it by resolving a CoreText font and returning a scaled copy, rather than a zero/empty Font. The ChatGPT.framework Mach-O symbol table does not directly import that mangled symbol. This makes that particular missing-font regression less likely, but does not prove all app font assets or typography APIs are compatible.
+
 ## What this does and does not explain
 
 The plug-in's input-related compatibility surface supplies stand-ins for newer text-input properties such as inline prediction and writing-tools behavior, and for keyboard-layout-guide properties such as bottom-safe-area use and keyboard-dismiss padding. The methods are deliberately conservative: several setters are no-ops, and unsupported features return neutral/disabled values.
@@ -76,7 +103,10 @@ The `EncoreApps16` initializer table also contains `_installMissingUIKitSelector
 - [x] Identify ten ChatGPT-framework selector-name overlaps with the plug-in.
 - [ ] Confirm successful `dlopen` and initializer completion on iOS 16.2 hardware.
 - [ ] Trace the actual keyboard/composer call path and diagnose long-conversation stalls.
-- [ ] Audit symbol/font resource coverage and UI rendering differences.
+- [x] Identify the hook-gated custom SVG transform and the standalone no-hook gap.
+- [ ] Confirm hook-runtime availability on the user's non-jailbroken device.
+- [ ] Prototype and device-test a no-hook custom-symbol repair.
+- [ ] Complete font/resource and UI rendering audit.
 - [ ] Complete separate iOS 15 validation.
 
 ## Reproduction
