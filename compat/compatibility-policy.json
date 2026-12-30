@@ -65,7 +65,14 @@
           "IntentAuthenticationPolicy",
           "IntentExecutionTargets",
           "InputConnectionBehavior"
-        ]
+        ],
+        "caller_analysis": {
+          "xref_functions": 92,
+          "functions_with_direct_callers": 34,
+          "direct_caller_edges": 141,
+          "source_artifacts": "main-xref-callers.json",
+          "interpretation": "Direct BL caller correlation to xref-containing function starts only; does not establish runtime reachability, launch criticality, or feature-gate dominance."
+        }
       },
       "availability": {
         "ios15": "absent",
@@ -88,7 +95,14 @@
       "provider": "/System/Library/Frameworks/ActivityKit.framework/ActivityKit",
       "evidence": {
         "framework_references": 55,
-        "framework_slots": 16
+        "framework_slots": 16,
+        "caller_analysis": {
+          "xref_functions": 34,
+          "functions_with_direct_callers": 14,
+          "direct_caller_edges": 30,
+          "source_artifacts": "framework-xref-callers.json",
+          "interpretation": "Direct BL caller correlation to xref-containing function starts only; does not establish runtime reachability, launch criticality, or feature-gate dominance."
+        }
       },
       "availability": {
         "ios15": "absent",
@@ -174,7 +188,14 @@
           ]
         },
         "demangled_type_name": "FinanceKit.FinanceStore",
-        "demangling_tool": "swift-demangle (Apple Swift toolchain)"
+        "demangling_tool": "swift-demangle (Apple Swift toolchain)",
+        "caller_analysis": {
+          "xref_functions": 7,
+          "functions_with_direct_callers": 3,
+          "direct_caller_edges": 5,
+          "source_artifacts": "framework-xref-callers.json",
+          "interpretation": "Direct BL caller correlation to xref-containing function starts only; does not establish runtime reachability, launch criticality, or feature-gate dominance."
+        }
       },
       "availability": {
         "ios15": "absent",
@@ -280,7 +301,14 @@
       "provider": "/System/Library/Frameworks/MarketplaceKit.framework/MarketplaceKit",
       "evidence": {
         "framework_references": 6,
-        "framework_slots": 6
+        "framework_slots": 6,
+        "caller_analysis": {
+          "xref_functions": 2,
+          "functions_with_direct_callers": 1,
+          "direct_caller_edges": 1,
+          "source_artifacts": "framework-xref-callers.json",
+          "interpretation": "Direct BL caller correlation to xref-containing function starts only; does not establish runtime reachability, launch criticality, or feature-gate dominance."
+        }
       },
       "availability": {
         "ios15": "absent",
@@ -304,7 +332,14 @@
         "framework_references": 2,
         "framework_slots": 1,
         "reported_observation_bind_sites": 207,
-        "caveat": "Bind-site count is not a count of independently reachable calls."
+        "caveat": "Bind-site count is not a count of independently reachable calls.",
+        "caller_analysis": {
+          "xref_functions": 2,
+          "functions_with_direct_callers": 0,
+          "direct_caller_edges": 0,
+          "source_artifacts": "framework-xref-callers.json",
+          "interpretation": "Direct BL caller correlation to xref-containing function starts only; does not establish runtime reachability, launch criticality, or feature-gate dominance."
+        }
       },
       "availability": {
         "ios15": "absent",
