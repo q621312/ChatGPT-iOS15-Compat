@@ -73,7 +73,7 @@ jobs:
             source_car="$2"
             expected="$3"
             root="$RUNNER_TEMP/$name"
-            mkdir -p "$root/decompiled" "$root/svg-raw-original" "$root/svg-raw-roundtrip" "$root/svg-original" "$root/svg-roundtrip" "$root/svg-raw-patched" "$root/svg-patched"
+            mkdir -p "$root" "$root/svg-raw-original" "$root/svg-raw-roundtrip" "$root/svg-original" "$root/svg-roundtrip" "$root/svg-raw-patched" "$root/svg-patched"
             "$RUNNER_TEMP/scar" info "$source_car" > "$RUNNER_TEMP/results/$name-scar-original.txt"
             "$RUNNER_TEMP/scar" decompile "$source_car" --out "$root/decompiled"
             carfile -f raw -i '*.svg' -o "$root/svg-raw-original" "$source_car"
