@@ -27,6 +27,37 @@ class ClassicBindDecoderTests(unittest.TestCase):
         rows = decode_bind_stream(stream, seg, ["/A"])
         self.assertEqual([r["segment_offset"] for r in rows], [0, 16])
 
+    def test_uleb_rejects_values_outside_unsigned_64_bit_range(self):
+        from scripts.dyld_bind_decoder import uleb
+
+        encoded = bytes([0x80] * 9 + [0x02])
+        with self.assertRaisesRegex(ValueError, "unsigned 64-bit"):
+            uleb(encoded, 0)
+
+    def test_tolerant_mode_keeps_valid_slots_and_resumes_after_bad_segment_offset(self):
+        def encode_uleb(value):
+            out = bytearray()
+            while value >= 0x80:
+                out.append((value & 0x7f) | 0x80)
+                value >>= 7
+            out.append(value)
+            return bytes(out)
+
+        stream = (bytes([0x40]) + b"_retained\0"
+                  + bytes([0x70, 0x00, 0x00, 0x90])
+                  + bytes([0x70, 0x00]) + encode_uleb((1 << 64) + 0x30)
+                  + bytes([0x90, 0x70, 0x00, 0x20, 0x90, 0x00]))
+        segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x100,
+                     "fileoff": 0x200, "filesize": 0x100}]
+        errors = []
+        rows = decode_bind_stream(stream, segments, [], tolerate_invalid=True,
+                                   errors_out=errors)
+        self.assertEqual([row["segment_offset"] for row in rows], [0, 0x20])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("unsigned 64-bit", errors[0]["error"])
+        self.assertEqual(errors[0]["stream_offset"], 7)
+        self.assertFalse(errors[0]["opcode"] is None)
+
     def test_threaded_bind_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "threaded bind opcode unsupported"):
             decode_bind_stream(bytes([0xD0]), [], [])
