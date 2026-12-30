@@ -121,10 +121,20 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
         if delta < 0 or seg_offset + delta > 0xffffffffffffffff:
             if not tolerate_invalid:
                 raise ValueError("bind segment offset exceeds unsigned 64-bit range")
+            context_start = max(0, opcode_offset - 12)
+            operand_size = len(details.get("operand_hex", "")) // 2
+            context_end = min(len(data), opcode_offset + 1 + operand_size + 12)
             row_details = {"segment_index": seg_index,
                            "previous_segment_offset": seg_offset,
                            "delta": delta,
-                           "last_segment_set_stream_offset": last_segment_set_opcode_offset}
+                           "last_segment_set_stream_offset": last_segment_set_opcode_offset,
+                           "stream_context_start": context_start,
+                           "stream_context_hex": data[context_start:context_end].hex()}
+            if last_segment_set_opcode_offset is not None:
+                reset_start = max(0, last_segment_set_opcode_offset - 8)
+                reset_end = min(len(data), last_segment_set_opcode_offset + 18)
+                row_details["last_segment_set_context_start"] = reset_start
+                row_details["last_segment_set_context_hex"] = data[reset_start:reset_end].hex()
             row_details.update(details)
             record_error("bind segment offset exceeds unsigned 64-bit range",
                          opcode_offset, opcode, **row_details)
