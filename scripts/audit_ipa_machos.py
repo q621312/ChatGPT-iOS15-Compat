@@ -39,9 +39,9 @@ def fat_arm64_slices(data: bytes) -> list[tuple[int, bytes, str]]:
 
     if magic not in FAT_MAGICS:
         return []
-    little = magic in (b"\\xbe\\xba\\xfe\\xca", b"\\xbf\\xba\\xfe\\xca")
+    little = magic in (b"\xbe\xba\xfe\xca", b"\xbf\xba\xfe\xca")
     endian = "<" if little else ">"
-    is_64 = magic in (b"\\xca\\xfe\\xba\\xbf", b"\\xbf\\xba\\xfe\\xca")
+    is_64 = magic in (b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca")
     _, count = struct.unpack_from(endian + "II", data, 0)
     entry_size = 32 if is_64 else 20
     table_end = 8 + count * entry_size
