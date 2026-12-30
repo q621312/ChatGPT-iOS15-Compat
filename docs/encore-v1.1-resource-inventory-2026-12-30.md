@@ -83,3 +83,27 @@ The first GitHub-hosted run installed the pinned `carfile-go v0.8.0` decoder and
 - `OpenAI/Symbols/voice/voice.svg`
 
 This is stronger evidence than the earlier `strings` scan: the decoder's rendition walk actually enumerated these named SVG resources. The 76 count is the number of matched rendition entries reported for the catalog, not the number of unique logical symbol names. The first run stopped later when a small catalog had no matching SVG rendition; the workflow now treats an empty per-catalog SVG match as a warning and continues. The rerun is queued, and its artifact is still needed to inspect the SVG XML bytes, transform matrices and rendition metadata before selecting a fix.
+
+
+## Decoded CoreUI metadata — compatibility risk identified
+
+The hosted `carfile-go` metadata export now gives a more specific compatibility lead:
+
+- Across all 40 catalogs, CoreUI versions are: `1011` in 38 catalogs, `1010` in one, and `916` in one.
+- The catalog-level deployment platform version is `18.0` in 39 catalogs and `14.0` in one. The main app catalog and ChatGPT framework's large `Assets_Assets.bundle` catalog are both CoreUI `1011` / deployment platform `18.0`.
+- The app Info.plist still declares `MinimumOSVersion=16.2`.
+- In both the app-level catalog and the main ChatGPT framework catalog, each of the five `OpenAI/Symbols/{codex,dot-blossie,microphone,square-and-pencil,voice}` facets has 15 rendition entries: 9 use layout ID `1017` with pixel format `GVS`, and 6 are `Internal Reference` renditions with pixel format `GA8 `.
+- The rendition key's `Deployment Target` field is value `5` for these symbol entries. This is retained as a raw enum value; its exact OS-version mapping has not been established.
+
+The current CoreUI format reference identifies layout `1017` as a vector-glyph rendition. The `carfile-go` parser labels this numeric layout as unknown in its own JSON output, but still exposes the layout ID, pixel format and rendition key. The 15-per-symbol pattern suggests the new vector-glyph representation coexists with internal-reference bitmap renditions.
+
+This is a second, independent compatibility risk beyond the SVG transform hook: iOS 16.2's CoreUI may not understand a newer vector-glyph layout or the associated rendition selection rules. It is not yet proven that layout 1017 is rejected on iOS 16.2, and the six internal-reference entries may provide fallback paths. The `18.0` catalog deployment metadata and `MinimumOSVersion=16.2` mismatch is suspicious but does not by itself prove runtime incompatibility.
+
+The raw SVG export also showed that the extracted `.svg`-named payloads are still compressed: 4,921 begin with the LZVN stream marker `bvxn` and 250 with the LZFSE marker `bvx2` (5,171 total). Therefore, raw extraction alone is not XML extraction. The hosted workflow now builds Apple's reference LZFSE/LZVN decoder, decompresses the SVG payloads, and runs `scripts/audit_svg_directory.py` over the resulting XML. A repeatable metadata summary is provided by `scripts/audit_car_metadata.py`.
+
+### Next compatibility tests
+
+1. Inspect decompressed XML for the five named symbols and check for Encore's `-sfsymbols-` marker, `id="s"` group and matrix transform.
+2. Determine whether the SVG transform shim actually matches these new vector-glyph assets or whether CoreUI's layout 1017 path bypasses it.
+3. Compare the 9 vector-glyph and 6 internal-reference renditions on iOS 16.2 against a newer supported iOS runtime.
+4. If the vector glyph path is unsupported on iOS 16.2, test a narrowly scoped asset-level fallback using the existing GA8 internal-reference renditions or a generated PNG fallback. Do not change all 40 catalogs or rewrite unrelated assets.
