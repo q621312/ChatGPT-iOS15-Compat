@@ -107,13 +107,18 @@ class ChainedPointerWalkTests(unittest.TestCase):
         # A 64-bit bind at __DATA+0, optionally followed by another bind at +8.
         first = (1 << 63) | ((2 << 51) if second_pointer else 0)
         struct.pack_into("<Q", raw, 0x200, first)
-        if second_pointer:
+        if second_pointer or multi_start:
             struct.pack_into("<Q", raw, 0x208, 1 << 63)
 
         # starts_in_image: three LC_SEGMENT_64 entries; only __DATA has starts.
         starts_image = struct.pack("<I3I", 3, 0, 16, 0)
-        starts_segment = struct.pack("<IHHQIH", 24, 0x1000, pointer_format,
-                                     0x200, 0, 1) + struct.pack("<H", 0)
+        if multi_start:
+            starts_segment = (struct.pack("<IHHQIH", 28, 0x1000, pointer_format,
+                                          0x200, 0, 1)
+                              + struct.pack("<3H", 0x8001, 0, 0x8008))
+        else:
+            starts_segment = struct.pack("<IHHQIH", 24, 0x1000, pointer_format,
+                                         0x200, 0, 1) + struct.pack("<H", 0)
         imports_offset = 28 + len(starts_image) + len(starts_segment)
         symbols_offset = imports_offset + 4
         fixups = (struct.pack("<7I", 0, 28, imports_offset, symbols_offset,
