@@ -113,10 +113,10 @@ jobs:
             --out audit-output/fixup-slot-inventory-ios16_2.json
       - name: Build AppIntents per-image and per-symbol review matrix
         run: |
-          python3 scripts/build_provider_review_matrix.py \\
-            --ios15 audit-output/fixup-slot-inventory-ios15.json \\
-            --ios16-2 audit-output/fixup-slot-inventory-ios16_2.json \\
-            --json-out audit-output/appintents-review-matrix.json \\
+          python3 scripts/build_provider_review_matrix.py \
+            --ios15 audit-output/fixup-slot-inventory-ios15.json \
+            --ios16-2 audit-output/fixup-slot-inventory-ios16_2.json \
+            --json-out audit-output/appintents-review-matrix.json \
             --markdown-out audit-output/appintents-review-matrix.md
       - name: Upload policy-linked inventories and AppIntents review matrix
         uses: actions/upload-artifact@v4
