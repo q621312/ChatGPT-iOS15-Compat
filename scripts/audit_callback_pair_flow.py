@@ -226,7 +226,10 @@ def build_control_flow_graph(instructions):
         end = (starts[block_id + 1] - 1) if block_id + 1 < len(starts) else len(instructions) - 1
         block = {"block_index": block_id, "start_index": start, "end_index": end,
                  "start_address": instructions[start].get("address"),
-                 "end_address": instructions[end].get("address")}
+                 "end_address": instructions[end].get("address"),
+                 "terminator_assembly": parsed[end]["assembly"],
+                 "terminator_branch_kind": parsed[end]["branch_kind"],
+                 "terminator_target_index": parsed[end]["target_index"]}
         blocks.append(block)
         for instruction_index in range(start, end + 1):
             index_to_block[instruction_index] = block_id
@@ -336,12 +339,52 @@ def annotate_sequence_cfg(sequence, cfg, address_to_index):
     if block is None:
         sequence["cfg_location"] = {"classification": "call_site_not_mapped"}
     else:
+        adjacency = {}
+        for edge in cfg["edges"]:
+            adjacency.setdefault(edge["from"], []).append(edge["to"])
+
+        def can_reach(start_block, target_block):
+            pending = [start_block]
+            visited = set()
+            while pending:
+                current = pending.pop()
+                if current == target_block:
+                    return True
+                if current in visited:
+                    continue
+                visited.add(current)
+                pending.extend(adjacency.get(current, []))
+            return False
+
+        controlling_branches = []
+        for candidate in cfg["basic_blocks"]:
+            if candidate["terminator_branch_kind"] != "conditional":
+                continue
+            if candidate["block_index"] == block["block_index"]:
+                continue
+            successors = candidate["successors"]
+            reachability = [
+                {"successor_block": successor,
+                 "can_reach_call_block": can_reach(successor, block["block_index"])}
+                for successor in successors
+            ]
+            outcomes = {item["can_reach_call_block"] for item in reachability}
+            if len(outcomes) > 1:
+                controlling_branches.append({
+                    "branch_block_index": candidate["block_index"],
+                    "branch_instruction": candidate["end_address"],
+                    "branch_assembly": candidate["terminator_assembly"],
+                    "successor_reachability": reachability,
+                    "classification": "conditional_branch_controls_call_in_bounded_cfg",
+                })
+
         sequence["cfg_location"] = {
             "block_index": block["block_index"],
             "block_start_address": block["start_address"],
             "block_end_address": block["end_address"],
             "reachable_from_entry": block["reachable_from_entry"],
             "successors": block["successors"],
+            "conditional_branch_controls": controlling_branches,
             "classification": "bounded_cfg_block_membership_not_runtime_reachability",
         }
 
