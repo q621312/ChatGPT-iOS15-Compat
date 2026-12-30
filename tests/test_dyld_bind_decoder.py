@@ -96,3 +96,54 @@ class MachOWalkerTests(unittest.TestCase):
         from scripts.dyld_bind_decoder import inspect_macho_bytes
         with self.assertRaisesRegex(ValueError, "only thin little-endian arm64"):
             inspect_macho_bytes(b"\0" * 64)
+
+
+
+class ChainedPointerWalkTests(unittest.TestCase):
+    def _fixture(self, pointer_format=2, second_pointer=False):
+        from scripts.dyld_bind_decoder import walk_chained_pointer_slots
+
+        raw = bytearray(0x1400)
+        # A 64-bit bind at __DATA+0, optionally followed by another bind at +8.
+        first = (1 << 63) | ((2 << 51) if second_pointer else 0)
+        struct.pack_into("<Q", raw, 0x200, first)
+        if second_pointer:
+            struct.pack_into("<Q", raw, 0x208, 1 << 63)
+
+        # starts_in_image: three LC_SEGMENT_64 entries; only __DATA has starts.
+        starts_image = struct.pack("<I3I", 3, 0, 16, 0)
+        starts_segment = struct.pack("<IHHQIH", 24, 0x1000, pointer_format,
+                                     0x200, 0, 1) + struct.pack("<H", 0)
+        imports_offset = 28 + len(starts_image) + len(starts_segment)
+        symbols_offset = imports_offset + 4
+        fixups = (struct.pack("<7I", 0, 28, imports_offset, symbols_offset,
+                              1, 1, 0)
+                  + starts_image + starts_segment
+                  + struct.pack("<I", 1) + b"_chained_slot_symbol\\0")
+        raw[0x1200:0x1200 + len(fixups)] = fixups
+        segments = [
+            {"name": "__TEXT", "vmaddr": 0x100000000, "vmsize": 0x200,
+             "fileoff": 0, "filesize": 0x200},
+            {"name": "__DATA", "vmaddr": 0x100000200, "vmsize": 0x1000,
+             "fileoff": 0x200, "filesize": 0x1000},
+            {"name": "__LINKEDIT", "vmaddr": 0x100001200, "vmsize": 0x200,
+             "fileoff": 0x1200, "filesize": 0x200},
+        ]
+        return bytes(raw), fixups, segments, walk_chained_pointer_slots
+
+    def test_maps_chained_bind_import_to_real_file_and_vm_slots(self):
+        raw, fixups, segments, walk = self._fixture(second_pointer=True)
+        report = walk(raw, 0x1200, len(fixups), segments, ["/System/Test.framework/Test"])
+        self.assertEqual(report["chain_pointer_count"], 2)
+        self.assertEqual(report["bind_slot_count"], 2)
+        self.assertEqual([slot["file_offset"] for slot in report["bind_slots"]],
+                         ["0x200", "0x208"])
+        self.assertEqual(report["bind_slots"][0]["vm_address"], "0x100000200")
+        self.assertEqual(report["bind_slots"][1]["symbol"], "_chained_slot_symbol")
+        self.assertEqual(report["bind_slots"][0]["library"],
+                         "/System/Test.framework/Test")
+
+    def test_arm64e_pointer_format_fails_closed(self):
+        raw, fixups, segments, walk = self._fixture(pointer_format=1)
+        with self.assertRaisesRegex(ValueError, "unsupported chained pointer format 1"):
+            walk(raw, 0x1200, len(fixups), segments, ["/System/Test.framework/Test"])
