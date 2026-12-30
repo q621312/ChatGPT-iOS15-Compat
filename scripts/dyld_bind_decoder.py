@@ -291,7 +291,7 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
         )
         if info_size < 22 or info + info_size > end or page_size == 0:
             raise ValueError("invalid starts-in-segment bounds")
-        if pointer_format not in (2, 6):
+        if pointer_format not in (1, 2, 6, 9, 12):
             raise ValueError(f"unsupported chained pointer format {pointer_format}")
         if page_count > (info_size - 22) // 2:
             raise ValueError("page-start array exceeds starts-in-segment record")
@@ -343,9 +343,19 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
                     if file_offset + 8 > len(raw):
                         raise ValueError("chained pointer exceeds file bounds")
                     word = struct.unpack_from("<Q", raw, file_offset)[0]
-                    is_bind = bool(word >> 63)
-                    next_delta = (word >> 51) & 0xFFF
-                    if is_bind:
+                    arm64e = pointer_format in (1, 9, 12)
+                    if arm64e:
+                        authenticated = bool((word >> 63) & 1)
+                        is_bind = bool((word >> 62) & 1)
+                        next_delta = (word >> 51) & 0x7FF
+                        ordinal_bits = 24 if pointer_format == 12 else 16
+                        import_index = word & ((1 << ordinal_bits) - 1)
+                        pointer_addend = (0 if authenticated else
+                                           signed((word >> 32) & 0x7FFFF, 19))
+                    else:
+                        authenticated = False
+                        is_bind = bool(word >> 63)
+                        next_delta = (word >> 51) & 0xFFF
                         import_index = word & 0xFFFFFF
                         pointer_addend = signed((word >> 24) & 0xFF, 8)
                         if import_index >= len(imports):
@@ -366,15 +376,16 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
                             "pointer_addend": pointer_addend,
                             "combined_addend": imported["addend"] + pointer_addend,
                             "pointer_format": pointer_format,
+                            "authenticated": authenticated,
                         })
                     if next_delta == 0:
                         break
-                    chain_vm += next_delta * 4
+                    chain_vm += next_delta * (8 if arm64e else 4)
 
     return {
         "chain_pointer_count": pointer_count,
         "bind_slot_count": len(bind_slots),
         "bind_slots": bind_slots,
-        "supported_pointer_formats": [2, 6],
+        "supported_pointer_formats": [1, 2, 6, 9, 12],
         "unsupported_pointer_formats_fail_closed": True,
     }
