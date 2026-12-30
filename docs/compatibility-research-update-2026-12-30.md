@@ -188,3 +188,42 @@ For the two producer sequences in function `0x78eda2c`, nearby conditional branc
 The branch-target indexer has explicit regression coverage for resolving destinations before and after a call. It does not yet build basic blocks, resolve all unconditional/indirect branches, compute dominance, or prove call reachability. The next static-analysis step is to build a bounded per-function control-flow graph and trace the x22 entry value through caller/callee boundaries, rather than infer callback identity from matching offsets.
 
 **Compatibility status is unchanged:** no ABI-safe patch has been made, no modified IPA has been installed, and no iOS 15 / iOS 16.2 device validation has been performed. Device-verified compatibility remains iOS 15: 0%; iOS 16.2: 0%.
+
+
+## CFG branch-to-callback control mapping — full IPA verified
+
+The callback-flow analyzer now maps each conditional basic-block terminator to its successor paths and checks whether those paths can reach a selected callback call block. A conditional branch is reported as controlling a call only when one successor can reach the call block and another cannot, within the bounded CFG. This is path evidence, not proof that the branch condition has a particular runtime value.
+
+Implementation commits:
+- `8a1f0af58a78413f1647e66c4412c44ed89f47fc` — add conditional CFG branch-to-dispatch mapping.
+- `27326366337c9eb61638e0ee88dba33fa2f0620e` — add regression test for a conditional branch that skips a callback dispatch.
+
+Validation:
+- Static checks Run #585: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52672244002 — passed.
+- Full IPA audit Run #197: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52672243971 — passed.
+- Static checks Run #586: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52672260384 — passed.
+- Full IPA audit Run #198: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52672260422 — passed.
+- Run #198 address-level artifact: `release-v1-symbol-xref-caller-audit`, artifact ID `18208436760`.
+
+Run #198's callback-flow artifact retains 17 pair observations, two producer relay sequences, three consumer dispatch sequences, and two cross-function relay/dispatch shape matches. The new CFG mapping yields the following concrete observations:
+
+- In producer function `0x78eda2c`, the first callback relay call at `0x78edbcc` is gated in the bounded CFG by a chain of conditional blocks beginning at `0x78edb8c`. The path includes checks at `0x78edb90`, `0x78edba4`, `0x78edbb4`, and `0x78edbc0`; each has an alternate successor that cannot reach that callback block within this CFG.
+- The second producer callback at `0x78edbdc` is additionally preceded by the conditional at `0x78edbd0`, whose alternate successor skips that second call.
+- In consumer function `0x78edf5c`, the dispatch at `0x78edf98` is controlled by the initial `tbz` at `0x78edf80`. The dispatch at `0x78edfac` is in a later gated region, with conditional branches at `0x78edf9c` and `0x78edfa4` controlling entry into the call block. The subsequent dispatch at `0x78edfb8` is additionally gated by `0x78edfb0`.
+
+This materially narrows the investigation: the paired callback paths are not unconditional straight-line operations. However, the current analysis does not yet resolve the semantic meaning of the tested bits/registers (for example, feature state, object validity, or OS availability), nor does it trace those values to their producers across all callers. The branch targets and reachability are limited to the selected function windows; unresolved external or indirect control flow remains a limitation. It would be unsafe to label these checks as iOS availability guards without further evidence.
+
+## Compatibility status after Run #198
+
+| Milestone | Status |
+|---|---|
+| Conditional branch-to-callback path mapping | Implemented; static checks and full IPA audit passed |
+| Callback relay/dispatch control-flow gates | Identified in producer and consumer functions; condition semantics unresolved |
+| Cross-function identity of the x22 context/object | Unresolved |
+| FinanceKit-related caller/target semantics and availability guard mapping | Incomplete |
+| Complete Swift/Objective-C dynamic dispatch reachability | Incomplete |
+| ABI-safe handling of missing frameworks and Swift runtime metadata | Incomplete |
+| Compatibility patch / modified IPA | Not produced |
+| iOS 15 and iOS 16.2 device installation and feature validation | Not performed |
+
+**Device-verified compatibility remains iOS 15: 0%; iOS 16.2: 0%.** These audit passes establish repeatable static-analysis evidence only; they do not establish launch compatibility.
