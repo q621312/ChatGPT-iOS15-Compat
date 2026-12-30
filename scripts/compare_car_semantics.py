@@ -10,11 +10,9 @@ from typing import Any
 
 def normalize_catalog(data: dict[str, Any]) -> dict[str, Any]:
     result = json.loads(json.dumps(data))
-    # scar reconstructs the BOM, so block indexes/offsets are not rendition semantics.
     result.pop("bom", None)
     for rendition in result.get("renditions", []):
         csi = rendition.get("csi", {})
-        # LZFSE re-encoding can change compressed sizes without changing decoded SVG.
         csi.pop("bitmap_lengths", None)
         csi["tlvs"] = sorted(
             csi.get("tlvs", []),
@@ -27,17 +25,42 @@ def normalize_catalog(data: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def _rendition_identity(row: dict[str, Any], index: int) -> str:
+    name = row.get("asset_name") or row.get("csi", {}).get("name") or "unnamed"
+    key = json.dumps(row.get("key", []), sort_keys=True, separators=(",", ":"))
+    return f"{index}:{name}:{key}"
+
+
 def compare_catalogs(original_path: str, rebuilt_path: str) -> dict[str, Any]:
     original = json.loads(Path(original_path).read_text(encoding="utf-8"))
     rebuilt = json.loads(Path(rebuilt_path).read_text(encoding="utf-8"))
     left = normalize_catalog(original)
     right = normalize_catalog(rebuilt)
+    changed_sections = [key for key in sorted(set(left) | set(right)) if left.get(key) != right.get(key)]
+    changed_renditions = []
+    left_rows, right_rows = left.get("renditions", []), right.get("renditions", [])
+    for index, (a, b) in enumerate(zip(left_rows, right_rows)):
+        if a != b:
+            changed_renditions.append({
+                "identity": _rendition_identity(a, index),
+                "different_top_level_fields": [
+                    key for key in sorted(set(a) | set(b)) if a.get(key) != b.get(key)
+                ],
+                "different_csi_fields": [
+                    key for key in sorted(set(a.get("csi", {})) | set(b.get("csi", {})))
+                    if a.get("csi", {}).get(key) != b.get("csi", {}).get(key)
+                ],
+            })
+            if len(changed_renditions) >= 12:
+                break
     summary = {
         "original_rendition_count": len(original.get("renditions", [])),
         "rebuilt_rendition_count": len(rebuilt.get("renditions", [])),
         "original_header_rendition_count": original.get("header", {}).get("rendition_count"),
         "rebuilt_header_rendition_count": rebuilt.get("header", {}).get("rendition_count"),
         "semantic_metadata_equal": left == right,
+        "changed_sections": changed_sections,
+        "first_changed_renditions": changed_renditions,
         "normalizations": [
             "BOM storage offsets and block table",
             "TLV ordering (sorted by type/name)",
