@@ -60,6 +60,8 @@ jobs:
         run: python3 -m unittest discover -s tests -p "test_plan_import_rewrites.py" -v
       - name: Run dyld bind and chained-import decoder regression tests
         run: python3 -m unittest discover -s tests -p "test_dyld_bind_decoder.py" -v
+      - name: Run real fixup slot policy-join regression tests
+        run: python3 -m unittest discover -s tests -p "test_fixup_slot_inventory.py" -v
       - name: Run FAT/FAT64 ARM64 slice selection regression tests
         run: python3 -m unittest discover -s tests -p "test_audit_ipa_machos.py" -v
 
