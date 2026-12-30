@@ -344,14 +344,24 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
                         raise ValueError("chained pointer exceeds file bounds")
                     word = struct.unpack_from("<Q", raw, file_offset)[0]
                     arm64e = pointer_format in (1, 9, 12)
+                    auth_diversity = None
+                    auth_addr_div = None
+                    auth_key = None
                     if arm64e:
                         authenticated = bool((word >> 63) & 1)
                         is_bind = bool((word >> 62) & 1)
                         next_delta = (word >> 51) & 0x7FF
                         ordinal_bits = 24 if pointer_format == 12 else 16
                         import_index = word & ((1 << ordinal_bits) - 1)
-                        pointer_addend = (0 if authenticated else
-                                           signed((word >> 32) & 0x7FFFF, 19))
+                        if authenticated:
+                            # ARM64e authenticated bind metadata is part of the
+                            # pointer's signing contract; preserve it verbatim.
+                            auth_diversity = (word >> 32) & 0xFFFF
+                            auth_addr_div = bool((word >> 48) & 1)
+                            auth_key = (word >> 49) & 0x3
+                            pointer_addend = 0
+                        else:
+                            pointer_addend = signed((word >> 32) & 0x7FFFF, 19)
                     else:
                         authenticated = False
                         is_bind = bool(word >> 63)
@@ -378,6 +388,9 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
                             "combined_addend": imported["addend"] + pointer_addend,
                             "pointer_format": pointer_format,
                             "authenticated": authenticated,
+                            "auth_diversity": auth_diversity,
+                            "auth_addr_div": auth_addr_div,
+                            "auth_key": auth_key,
                         })
                     if next_delta == 0:
                         break
