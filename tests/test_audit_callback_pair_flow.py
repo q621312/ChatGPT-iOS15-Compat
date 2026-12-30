@@ -281,3 +281,24 @@ def test_callback_relay_and_dispatch_report_cfg_block_membership():
     assert relay["cfg_location"]["reachable_from_entry"] is True
     assert dispatch["cfg_location"]["reachable_from_entry"] is True
     assert len(result["control_flow_graphs"]) == 2
+
+
+
+def test_bounded_cfg_computes_dominators_across_branch_join():
+    from scripts.audit_callback_pair_flow import build_control_flow_graph
+
+    instructions = [
+        {"address": "0x5000", "assembly": "cbz w0, 0x500c"},
+        {"address": "0x5004", "assembly": "mov x1, x2"},
+        {"address": "0x5008", "assembly": "b 0x5010"},
+        {"address": "0x500c", "assembly": "mov x1, x3"},
+        {"address": "0x5010", "assembly": "blr x8"},
+        {"address": "0x5014", "assembly": "ret"},
+    ]
+    cfg = build_control_flow_graph(instructions)
+    blocks = {b["start_address"]: b for b in cfg["basic_blocks"]}
+    join = blocks["0x5010"]
+    assert join["dominator_block_indices"] == [0, 3]
+    assert join["immediate_dominator"] == 3
+    assert blocks["0x5004"]["dominator_block_indices"] == [0, 1]
+    assert blocks["0x500c"]["dominator_block_indices"] == [0, 2]
