@@ -21,9 +21,9 @@ records the OS version, architecture, and app bundle identifier.
 
 ## Important interpretation limits
 
-A positive result does not prove the ChatGPT app calls that symbol; it is evidence that the current process can resolve that
-symbol through `RTLD_DEFAULT`; it is not proof that the ChatGPT app actually
-calls it or that its ABI is safe to redirect.
+A positive result is evidence that the current process can resolve that symbol
+through `RTLD_DEFAULT`; it does not prove the ChatGPT app calls it or that its
+ABI is safe to redirect.
 
 A negative result does not prove the OS lacks the symbol. The owning library
 may not be loaded, the symbol may not be globally visible, or the name supplied
