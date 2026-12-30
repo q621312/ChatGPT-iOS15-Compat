@@ -15,12 +15,14 @@ on:
       - "scripts/build_fixup_slot_inventory.py"
       - "scripts/build_provider_review_matrix.py"
       - "scripts/build_stub_callsite_inventory.py"
+      - "scripts/build_provider_callsite_summary.py"
       - "tests/test_dyld_bind_decoder.py"
       - "tests/test_audit_ipa_machos.py"
       - "tests/test_fixup_slot_inventory.py"
       - "tests/test_provider_review_matrix.py"
       - "tests/test_stub_callsite_inventory.py"
       - "tests/test_stub_callsite_macho.py"
+      - "tests/test_provider_callsite_summary.py"
       - "tests/test_plan_import_rewrites.py"
       - "tests/test_demangle_import_symbols.py"
       - "tests/test_compatibility_policy.py"
@@ -64,7 +66,7 @@ jobs:
       - name: Run dry-run import rewrite planner regression tests
         run: python3 -m unittest discover -s tests -p "test_plan_import_rewrites.py" -v
       - name: Compile Mach-O audit and fixup inventory tools
-        run: python3 -m py_compile scripts/dyld_bind_decoder.py scripts/audit_ipa_machos.py scripts/build_fixup_slot_inventory.py scripts/build_stub_callsite_inventory.py
+        run: python3 -m py_compile scripts/dyld_bind_decoder.py scripts/audit_ipa_machos.py scripts/build_fixup_slot_inventory.py scripts/build_stub_callsite_inventory.py scripts/build_provider_callsite_summary.py
       - name: Run dyld bind and chained-import decoder regression tests
         run: python3 -m unittest discover -s tests -p "test_dyld_bind_decoder.py" -v
       - name: Run real fixup slot policy-join regression tests
@@ -73,6 +75,8 @@ jobs:
         run: python3 -m unittest discover -s tests -p "test_provider_review_matrix.py" -v
       - name: Run ARM64 stub callsite Mach-O regression tests
         run: python3 -m unittest discover -s tests -p "test_stub_callsite_macho.py" -v
+      - name: Run provider callsite summary regression tests
+        run: python3 -m unittest discover -s tests -p "test_provider_callsite_summary.py" -v
       - name: Run FAT/FAT64 ARM64 slice selection regression tests
         run: python3 -m unittest discover -s tests -p "test_audit_ipa_machos.py" -v
 
@@ -101,6 +105,7 @@ jobs:
         run: |
           python3 scripts/build_stub_callsite_inventory.py \
             --ipa /tmp/ChatGPT_1.2026.342.ipa \
+            --summary-only \
             --output audit-output/chatgpt-v1-stub-callsite-inventory.json
       - name: Upload the read-only Mach-O audit report
         uses: actions/upload-artifact@v4
@@ -109,6 +114,7 @@ jobs:
           path: |
             audit-output/chatgpt-v1-macho-fixup-audit.json
             audit-output/chatgpt-v1-stub-callsite-inventory.json
+            audit-output/appintents-callsite-summary.json
           if-no-files-found: error
           retention-days: 14
       - name: Join exact fixup slots to the symbol-level policy
@@ -130,6 +136,12 @@ jobs:
             --ios16-2 audit-output/fixup-slot-inventory-ios16_2.json \
             --json-out audit-output/appintents-review-matrix.json \
             --markdown-out audit-output/appintents-review-matrix.md
+      - name: Join provider imports to direct callsite counts
+        run: |
+          python3 scripts/build_provider_callsite_summary.py \
+            --matrix audit-output/appintents-review-matrix.json \
+            --callsites audit-output/chatgpt-v1-stub-callsite-inventory.json \
+            --output audit-output/appintents-callsite-summary.json
       - name: Upload policy-linked inventories and AppIntents review matrix
         uses: actions/upload-artifact@v4
         with:
