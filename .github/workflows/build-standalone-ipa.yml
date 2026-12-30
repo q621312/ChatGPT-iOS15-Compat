@@ -1,4 +1,4 @@
-name: Build single standalone TrollStore IPA (Encore v1.1 + SVG asset fix)
+name: Build standalone TrollStore diagnostic IPA (Encore v1.1 + SVG fix)
 
 on:
   push:
@@ -83,6 +83,43 @@ jobs:
           PY
           done
 
+      - name: Compile read-only iOS keyboard diagnostics dylib
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/work/source/Payload/ChatGPT.app"
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          mkdir -p "$APP/Frameworks/e"
+          xcrun --sdk iphoneos clang \
+            -fobjc-arc -dynamiclib -arch arm64 \
+            -isysroot "$SDK" -miphoneos-version-min=15.0 \
+            -framework UIKit -framework Foundation \
+            -Wl,-install_name,@rpath/ChatGPTInputDiagnostics.dylib \
+            "$GITHUB_WORKSPACE/runtime/ChatGPTInputDiagnostics.m" \
+            -o "$APP/Frameworks/e/ChatGPTInputDiagnostics.dylib"
+          test -s "$APP/Frameworks/e/ChatGPTInputDiagnostics.dylib"
+          EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+          python3 scripts/patch_load_dylib.py \
+            "$APP/$EXECUTABLE" \
+            "@loader_path/Frameworks/e/ChatGPTInputDiagnostics.dylib" \
+            --output "$RUNNER_TEMP/work/ChatGPT-diagnostic-executable"
+          cp "$RUNNER_TEMP/work/ChatGPT-diagnostic-executable" "$APP/$EXECUTABLE"
+          python3 - "$APP/Info.plist" <<'PY'
+          import plistlib, sys
+          path = sys.argv[1]
+          with open(path, "rb") as f:
+              info = plistlib.load(f)
+          info["UIFileSharingEnabled"] = True
+          info["LSSupportsOpeningDocumentsInPlace"] = True
+          with open(path, "wb") as f:
+              plistlib.dump(info, f, fmt=plistlib.FMT_XML, sort_keys=False)
+          print("Enabled Files app access to the app Documents directory")
+          PY
+          python3 scripts/patch_load_dylib.py \
+            "$APP/$EXECUTABLE" \
+            "@loader_path/Frameworks/e/ChatGPTInputDiagnostics.dylib" \
+            --dry-run
+          plutil -lint "$APP/Info.plist"
+
       - name: Package one IPA and verify archive integrity
         run: |
           set -euo pipefail
@@ -97,16 +134,16 @@ jobs:
           Source SHA-256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
           Asset patch: prevalidated Encore SVG transform baking, 4,860 candidates across four CoreUI catalogs
           Target: iOS 16.2 standalone IPA for TrollStore device testing
-          Output: one IPA only; no TIPA duplicate
+          Output: one diagnostic IPA only; no TIPA duplicate
           Signing: no new developer signing performed; test installation is intended through TrollStore
-          Runtime status: static catalog validation does not guarantee launch or UI correctness; device test required
+          Runtime diagnostics: keyboard responder/accessory metadata is appended to Documents/ChatGPTInputDiagnostics.log; chat contents and typed text are not recorded. Files app document sharing is enabled. This build is diagnostic, not a Done-button or history-crash fix. Device test required.
           EOF
           shasum -a 256 "$RUNNER_TEMP/output/ChatGPT-1.2026.342-encore-v1.1-svgfix.ipa" > "$RUNNER_TEMP/output/SHA256SUMS.txt"
 
       - name: Upload the single IPA and its verification manifest
         uses: actions/upload-artifact@v4
         with:
-          name: ChatGPT-1.2026.342-encore-v1.1-svgfix-IPA
+          name: ChatGPT-1.2026.342-encore-v1.1-svgfix-DIAGNOSTIC-IPA
           path: ${{ runner.temp }}/output/*
           if-no-files-found: error
           compression-level: 0
