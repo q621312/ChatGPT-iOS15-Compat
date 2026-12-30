@@ -353,3 +353,21 @@ def test_traces_object_field_loaded_into_tested_register():
     source = result["tested_register_sources"][0]
     assert source["instruction"] == "0x3000"
     assert source["source_kind"] == "nearest_visible_same_function_definition"
+
+
+
+def test_branch_condition_provenance_reaches_early_callee_saved_load():
+    from scripts.audit_callback_pair_flow import trace_branch_condition_sources
+
+    instructions = [
+        {"address": "0x4000", "assembly": "ldr x21, [x22, #0x130]"},
+    ]
+    instructions.extend(
+        {"address": hex(0x4004 + index * 4), "assembly": "nop"}
+        for index in range(40)
+    )
+    instructions.append({"address": "0x40a8", "assembly": "cbz x21, 0x40b0"})
+    result = trace_branch_condition_sources(instructions, len(instructions) - 1)
+    source = result["tested_register_sources"][0]
+    assert source["instruction"] == "0x4000"
+    assert source["assembly"] == "ldr x21, [x22, #0x130]"
