@@ -161,6 +161,7 @@ def audit(ipa_path: str) -> dict:
                         "cpu_subtype": subtype,
                         "classic_bind_count": report["classic_bind_count"],
                         "classic_bind_errors": report.get("classic_bind_errors", []),
+                        "classic_bind_recovery": report.get("classic_bind_recovery", {}),
                         "chained_import_count": report["chained_import_count"],
                         "chained_pointer_count": report["chained_pointer_count"],
                         "chained_bind_slot_count": report["chained_bind_slot_count"],
@@ -168,6 +169,7 @@ def audit(ipa_path: str) -> dict:
                         "chained_pointer_walk_error": report.get("chained_pointer_walk_error"),
                         "fixup_slot_count": report["fixup_slot_count"],
                         "duplicate_slot_count": report["duplicate_slot_count"],
+                        "duplicate_slot_file_offsets": report.get("duplicate_slot_file_offsets", []),
                         "dylibs_in_ordinal_order": report["dylibs_in_ordinal_order"],
                         "fixup_formats_seen": report["fixup_formats_seen"],
                         "fixup_slots": slots,
@@ -194,6 +196,7 @@ def audit(ipa_path: str) -> dict:
         "chained_bind_slots": sum(row["chained_bind_slot_count"] for row in images),
         "chained_rebase_slots": sum(row["chained_rebase_slot_count"] for row in images),
         "all_fixup_slots": sum(row["fixup_slot_count"] for row in images),
+        "unique_physical_fixup_slots": sum(len({slot.get("file_offset") for slot in row.get("fixup_slots", []) if slot.get("file_offset") is not None}) for row in images),
         "duplicate_slot_entries": sum(row["duplicate_slot_count"] for row in images),
         "unique_import_library_symbol_pairs": len(symbol_totals),
     }
