@@ -1,0 +1,96 @@
+name: Trace startup paths in Encore-Lite v1.1 patched IPA
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/trace-encore-v1.1.yml"
+      - "scripts/trace_release_startup.py"
+      - "scripts/audit_startup_metadata.py"
+      - "scripts/audit_objc_load_methods.py"
+      - "scripts/disassemble_macho_functions.py"
+      - "scripts/compat_loader_graph.py"
+      - "scripts/inspect_macho.py"
+      - "scripts/audit_chained_imports.py"
+      - "scripts/audit_legacy_import_strength.py"
+      - "scripts/audit_initializer_targets.py"
+      - "scripts/audit_initializer_call_edges.py"
+      - "tests/test_audit_initializer_targets.py"
+      - "tests/test_audit_initializer_call_edges.py"
+      - "docs/compatibility-blocker-map-2026-12-29.md"
+      - "docs/run-87-startup-loader-findings-2026-12-29.md"
+      - "docs/run-89-initializer-call-edge-findings-2026-12-29.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm unzip
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download and verify pinned Encore-Lite v1.1 patched IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.1/ChatGPT.ipa
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa" | sha256sum --check -
+      - name: Validate analysis scripts
+        run: |
+          python -m compileall -q scripts
+      - name: Run sanitized startup trace
+        run: |
+          set -euo pipefail
+          python scripts/trace_release_startup.py --ipa "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa"
+      - name: Build target-specific iOS 15/16 loader-risk graph
+        run: |
+          set -euo pipefail
+          python scripts/compat_loader_graph.py "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa" --json "$RUNNER_TEMP/loader-graph.json"
+      - name: Audit symbol imports from missing system frameworks
+        run: |
+          set -euo pipefail
+          IPA="$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa"
+          unzip -p "$IPA" Payload/ChatGPT.app/ChatGPT > "$RUNNER_TEMP/main-executable"
+          unzip -p "$IPA" Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPT > "$RUNNER_TEMP/chatgpt-framework"
+          for target in main-executable chatgpt-framework; do
+            echo "===== $target chained dyld imports ====="
+            python scripts/audit_chained_imports.py "$RUNNER_TEMP/$target" --show-library AppIntents --show-library ActivityKit --show-library FinanceKit --show-library MarketplaceKit --show-library libswiftObservation.dylib --symbol-limit 120 || status=$?
+            if [ "${status:-0}" -ne 0 ] && [ "${status:-0}" -ne 3 ]; then
+              exit "${status}"
+            fi
+            unset status
+          done
+      - name: Resolve initializer slots and chained targets
+        run: |
+          set -euo pipefail
+          python scripts/audit_initializer_targets.py --ipa "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa" --json "$RUNNER_TEMP/startup-initializers.json"
+          python scripts/audit_initializer_call_edges.py --ipa "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa" --json "$RUNNER_TEMP/startup-initializer-call-edges.json" --objdump "$(command -v llvm-objdump)"
+      - name: Disassemble initializer targets and summarize calls
+        run: |
+          set -euo pipefail
+          python scripts/audit_initializer_code.py --ipa "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa" --initializer-json "$RUNNER_TEMP/startup-initializers.json" --objdump "$(command -v llvm-objdump)" --json "$RUNNER_TEMP/initializer-code.json"
+      - name: Audit legacy iOS strong and weak imports
+        run: |
+          set -euo pipefail
+          python scripts/audit_legacy_import_strength.py "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa" --json "$RUNNER_TEMP/legacy-import-strength.json"
+          cat "$RUNNER_TEMP/legacy-import-strength.json"
+      - name: Upload legacy import strength evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: encore-v1.1-legacy-import-strength
+          path: ${{ runner.temp }}/*.json
+          retention-days: 14
+      - name: Remove downloaded patched IPA
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa"
