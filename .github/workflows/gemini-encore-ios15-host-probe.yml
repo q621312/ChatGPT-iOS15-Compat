@@ -1,0 +1,86 @@
+name: Gemini Encore iOS 15 Apple Silicon host probe
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/gemini-encore-ios15-host-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apple-silicon-probe:
+    # macos-26 is the Apple Silicon runner; macos-26-intel is the separate Intel pool.
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - name: Probe architecture and build tools (no large downloads)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gemini-host-probe"
+          OUT="$RUNNER_TEMP/gemini-host-probe/host-manifest.txt"
+          {
+            echo "date_utc=$(date -u +%FT%TZ)"
+            echo "runner_os=$RUNNER_OS"
+            echo "runner_arch=$RUNNER_ARCH"
+            echo "uname=$(uname -a)"
+            echo "machine=$(uname -m)"
+            echo
+            echo "[xcode]"
+            if command -v xcodebuild >/dev/null 2>&1; then
+              xcodebuild -version
+            else
+              echo "xcodebuild=MISSING"
+            fi
+            echo
+            echo "[iphoneos_sdk]"
+            if xcrun --sdk iphoneos --show-sdk-version 2>/dev/null; then
+              xcrun --sdk iphoneos --show-sdk-path
+            else
+              echo "iphoneos_sdk=MISSING"
+            fi
+            echo
+            echo "[clang]"
+            clang --version | head -n 3
+            echo
+            echo "[tools]"
+            for tool in brew ipsw ldid python3 git; do
+              if command -v "$tool" >/dev/null 2>&1; then
+                echo "$tool=$(command -v "$tool")"
+                case "$tool" in
+                  brew) brew --version | head -n 1 ;;
+                  ipsw) ipsw version 2>&1 | head -n 2 || true ;;
+                  ldid) ldid -h 2>&1 | head -n 2 || true ;;
+                  python3) python3 --version ;;
+                  git) git --version ;;
+                esac
+              else
+                echo "$tool=MISSING"
+              fi
+            done
+            echo
+            echo "[disk]"
+            df -h /
+            echo
+            echo "[limits]"
+            sysctl hw.ncpu hw.memsize 2>/dev/null || true
+          } | tee "$OUT"
+          grep -Eq '^machine=arm64$' "$OUT" || {
+            echo "This runner is not Apple Silicon; stop before expensive iOS 15 build inputs." >&2
+            exit 1
+          }
+          grep -q 'Xcode' "$OUT" || {
+            echo "Xcode is unavailable; stop before expensive iOS 15 build inputs." >&2
+            exit 1
+          }
+      - name: Upload host probe manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gemini-Encore-iOS15-AppleSilicon-host-probe
+          path: ${{ runner.temp }}/gemini-host-probe/host-manifest.txt
+          if-no-files-found: error
+          retention-days: 14
