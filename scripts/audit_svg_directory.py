@@ -40,7 +40,7 @@ def main() -> None:
     result = audit_directory(args.directory)
     output = json.dumps(result, indent=2, sort_keys=True)
     if args.json_path:
-        Path(args.json_path).write_text(output + "\\n", encoding="utf-8")
+        Path(args.json_path).write_text(output + "\n", encoding="utf-8")
     print(f"SVG files: {result['svg_count']}")
     print("Statuses:")
     for status, count in result["status_counts"].items():
