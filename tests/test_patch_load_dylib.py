@@ -12,14 +12,14 @@ def synthetic_arm64_macho():
     struct.pack_into("<I", section, 48, 0x4000)
     segment = struct.pack("<II16sQQQQiiII", 0x19, 72 + 80, b"__TEXT",
                           0x100000000, 0x4000, 0, 0x4000, 7, 5, 1, 0) + section
-    rpath_string = b"@executable_path/Frameworks\\0"
+    rpath_string = b"@executable_path/Frameworks\0"
     rpath_size = (12 + len(rpath_string) + 7) & ~7
     rpath = struct.pack("<III", 0x8000001C, rpath_size, 12) + rpath_string
-    rpath += b"\\0" * (rpath_size - len(rpath))
+    rpath += b"\0" * (rpath_size - len(rpath))
     commands = segment + rpath
     header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 2,
                          len(commands), 0, 0)
-    return header + commands + b"\\0" * (0x4000 - 32 - len(commands)) + b"X" * 64
+    return header + commands + b"\0" * (0x4000 - 32 - len(commands)) + b"X" * 64
 
 class LoadDylibPatchTests(unittest.TestCase):
     def test_adds_load_command_without_moving_sections(self):
