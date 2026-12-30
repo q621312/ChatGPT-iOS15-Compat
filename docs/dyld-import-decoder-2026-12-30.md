@@ -11,7 +11,7 @@ The thin-arm64 Mach-O walker reads load commands, preserves dylib load-command o
 
 ## What is not implemented
 
-This is not a Mach-O rewriter and does not mutate any bytes. In particular, the chained import table is not itself a list of pointer locations: a subsequent chained-pointer walk is still required to map each import ordinal to every concrete slot. The existing `trace_release_startup.py` contains an address-targeted chained-fixup walk; it has not yet been generalized into a full-image slot enumerator here.
+This is not a Mach-O rewriter and does not mutate any bytes. The chained import table is not itself a list of pointer locations; the walker now follows page starts and multi-start overflow entries to map each bind import ordinal to concrete slots. It remains a read-only inventory tool.
 
 The current walker enumerates classic bind slots and maps chained bind imports to concrete slots for pointer formats 1, 2, 6, 9 and 12. For authenticated ARM64e binds it preserves diversity, address-diversity and key metadata in the inventory; this is metadata extraction only, not PAC signing or pointer rewriting. Rebase targets are traversed but are not yet emitted as decoded rebase records. A complete production IPA run has not been performed. The IPA itself is not present in this repository or the CI runner, and no claim is made that this decoder has parsed the user's private ChatGPT binary.
 
