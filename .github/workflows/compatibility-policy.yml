@@ -94,7 +94,12 @@ jobs:
           python3 scripts/audit_ipa_machos.py \
             --ipa /tmp/ChatGPT_1.2026.342.ipa \
             --output audit-output/chatgpt-v1-macho-fixup-audit.json
-      - name: Scan direct ARM64 BL calls to imported symbol stubs\n        run: |\n          python3 scripts/build_stub_callsite_inventory.py \\\n            --ipa /tmp/ChatGPT_1.2026.342.ipa \\\n            --output audit-output/chatgpt-v1-stub-callsite-inventory.json\n      - name: Upload the read-only Mach-O audit report
+      - name: Scan direct ARM64 BL calls to imported symbol stubs
+        run: |
+          python3 scripts/build_stub_callsite_inventory.py \
+            --ipa /tmp/ChatGPT_1.2026.342.ipa \
+            --output audit-output/chatgpt-v1-stub-callsite-inventory.json
+      - name: Upload the read-only Mach-O audit report
         uses: actions/upload-artifact@v4
         with:
           name: chatgpt-v1-original-ipa-macho-fixup-audit
