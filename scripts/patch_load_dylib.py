@@ -66,7 +66,7 @@ def inspect(data: bytes) -> dict:
             name_offset = struct.unpack_from("<I", data, cursor + 8)[0]
             if name_offset >= cmdsize:
                 raise ValueError("string offset outside load command")
-            name = data[cursor + name_offset:cursor + cmdsize].split(b"\\0", 1)[0].decode(
+            name = data[cursor + name_offset:cursor + cmdsize].split(b"\0", 1)[0].decode(
                 "utf-8", "strict"
             )
             (dylibs if cmd == LC_LOAD_DYLIB else rpaths).append(name)
@@ -93,7 +93,7 @@ def add_load_command(data: bytes, install_name: str) -> tuple[bytes, dict]:
         raise ValueError(f"load command already exists: {install_name}")
     if not install_name.startswith("@loader_path/"):
         raise ValueError("only an explicit @loader_path/ install name is accepted")
-    encoded = install_name.encode("utf-8") + b"\\0"
+    encoded = install_name.encode("utf-8") + b"\0"
     cmdsize = (24 + len(encoded) + 7) & ~7
     if cmdsize > info["header_padding"]:
         raise ValueError(
@@ -102,7 +102,7 @@ def add_load_command(data: bytes, install_name: str) -> tuple[bytes, dict]:
 
     command = struct.pack("<IIIIII", LC_LOAD_DYLIB, cmdsize, 24, 0, 0, 0)
     command += encoded
-    command += b"\\0" * (cmdsize - len(command))
+    command += b"\0" * (cmdsize - len(command))
 
     patched = bytearray(data)
     insert_at = info["commands_end"]
