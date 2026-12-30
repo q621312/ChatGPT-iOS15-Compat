@@ -6,13 +6,17 @@ on:
     paths:
       - "scripts/patch_load_dylib.py"
       - "tests/test_patch_load_dylib.py"
+      - "tests/test_done_accessory_source.py"
       - "runtime/ChatGPTInputDiagnostics.m"
+      - "runtime/ChatGPTDoneAccessory.m"
       - ".github/workflows/validate-runtime-tools.yml"
   pull_request:
     paths:
       - "scripts/patch_load_dylib.py"
       - "tests/test_patch_load_dylib.py"
+      - "tests/test_done_accessory_source.py"
       - "runtime/ChatGPTInputDiagnostics.m"
+      - "runtime/ChatGPTDoneAccessory.m"
       - ".github/workflows/validate-runtime-tools.yml"
   workflow_dispatch:
 
@@ -29,7 +33,31 @@ jobs:
           python-version: "3.12"
       - name: Compile Python sources
         run: |
-          python -m py_compile scripts/patch_load_dylib.py tests/test_patch_load_dylib.py
+          python -m py_compile scripts/patch_load_dylib.py tests/test_patch_load_dylib.py tests/test_done_accessory_source.py
       - name: Run Mach-O patcher unit tests
         run: |
           python -m unittest discover -s tests -p 'test_patch_load_dylib.py' -v
+      - name: Run Done accessory safety tests
+        run: |
+          python -m unittest discover -s tests -p 'test_done_accessory_source.py' -v
+
+  ios-runtime-module-compile:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile arm64 iOS 16+ Done accessory module (no IPA build)
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          OUT="$RUNNER_TEMP/ChatGPTDoneAccessory.dylib"
+          xcrun --sdk iphoneos clang \
+            -fobjc-arc -dynamiclib -arch arm64 \
+            -isysroot "$SDK" -miphoneos-version-min=16.0 \
+            -framework UIKit -framework Foundation \
+            -Wl,-install_name,@rpath/ChatGPTDoneAccessory.dylib \
+            runtime/ChatGPTDoneAccessory.m -o "$OUT"
+          test -s "$OUT"
+          file "$OUT"
+          xcrun lipo -info "$OUT"
+          xcrun otool -L "$OUT"
+          xcrun otool -l "$OUT" | grep -A5 -E 'LC_BUILD_VERSION|LC_VERSION_MIN_IPHONEOS'
