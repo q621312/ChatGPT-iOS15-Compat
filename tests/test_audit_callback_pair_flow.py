@@ -219,3 +219,65 @@ def test_records_nearby_conditional_branch_evidence_without_claiming_reachabilit
     assert dispatch["branch_evidence"]["preceding_conditional_branches"][-1]["assembly"] == "tbz w8, #0x0, 0x2020"
     assert dispatch["branch_evidence"]["following_conditional_branches"][0]["assembly"] == "cbz w0, 0x2020"
     assert dispatch["branch_evidence"]["following_conditional_branches"][0]["target_relation_to_call"] == "target_at_or_after_call"
+
+
+
+def test_builds_bounded_cfg_with_conditional_taken_and_fallthrough_edges():
+    from scripts.audit_callback_pair_flow import build_control_flow_graph
+
+    instructions = [
+        {"address": "0x1000", "assembly": "cmp w8, #0x0"},
+        {"address": "0x1004", "assembly": "b.eq 0x1010"},
+        {"address": "0x1008", "assembly": "blr x8"},
+        {"address": "0x100c", "assembly": "b 0x1014"},
+        {"address": "0x1010", "assembly": "mov x0, x1"},
+        {"address": "0x1014", "assembly": "ret"},
+    ]
+    cfg = build_control_flow_graph(instructions)
+    assert len(cfg["basic_blocks"]) == 4
+    assert {"from": 0, "to": 2, "kind": "conditional_taken"} in cfg["edges"]
+    assert {"from": 0, "to": 1, "kind": "conditional_fallthrough"} in cfg["edges"]
+    assert {"from": 1, "to": 3, "kind": "unconditional"} in cfg["edges"]
+    assert cfg["reachable_block_indices"] == [0, 1, 2, 3]
+
+
+def test_bounded_cfg_marks_out_of_window_targets_and_dead_fallthrough():
+    from scripts.audit_callback_pair_flow import build_control_flow_graph
+
+    instructions = [
+        {"address": "0x2000", "assembly": "b 0x9000"},
+        {"address": "0x2004", "assembly": "ret"},
+    ]
+    cfg = build_control_flow_graph(instructions)
+    assert cfg["reachable_block_indices"] == [0]
+    assert cfg["unresolved_branch_targets"] == [{
+        "instruction": "0x2000",
+        "target": "0x9000",
+        "branch_kind": "unconditional",
+        "reason": "target_not_in_function_window",
+    }]
+    assert cfg["classification"] == "bounded_intraprocedural_cfg_direct_branches_only"
+
+
+def test_callback_relay_and_dispatch_report_cfg_block_membership():
+    data = {"functions": [
+        {"function_address": "0x3000", "instructions": [
+            {"address": "0x3000", "assembly": "cbz w0, 0x3010"},
+            {"address": "0x3004", "assembly": "ldp x8, x20, [x22, #0x60]"},
+            {"address": "0x3008", "assembly": "stp x8, x20, [x22, #0x198]"},
+            {"address": "0x300c", "assembly": "blr x8"},
+            {"address": "0x3010", "assembly": "ret"},
+        ]},
+        {"function_address": "0x4000", "instructions": [
+            {"address": "0x4000", "assembly": "ldp x8, x20, [x22, #0x198]"},
+            {"address": "0x4004", "assembly": "blr x8"},
+            {"address": "0x4008", "assembly": "ret"},
+        ]},
+    ]}
+    result = analyze_callback_pairs(data)
+    relay = result["callback_pair_relay_sequences"][0]
+    dispatch = result["callback_pair_dispatch_sequences"][0]
+    assert relay["cfg_location"]["classification"] == "bounded_cfg_block_membership_not_runtime_reachability"
+    assert relay["cfg_location"]["reachable_from_entry"] is True
+    assert dispatch["cfg_location"]["reachable_from_entry"] is True
+    assert len(result["control_flow_graphs"]) == 2
