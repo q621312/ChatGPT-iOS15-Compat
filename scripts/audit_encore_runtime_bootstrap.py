@@ -141,6 +141,20 @@ def audit(ipa_path: str, host_version: str = "16.2") -> dict[str, Any]:
                         | parsed["uikit"]["strings"].get("__cstring", set()))
     app_selectors = parsed["chatgpt_framework"]["strings"].get("__objc_methname", set())
     overlap = sorted(INPUT_SELECTORS & app_selectors & plugin_selectors)
+    app_init_symbols = {name for entry in parsed["apps"]["initializers"] for name in entry["symbols"]}
+    app_defined_symbols = {name for values in parsed["apps"]["symbols"].values() for name in values}
+    app_cstrings = parsed["apps"]["strings"].get("__cstring", set())
+    hook_probe_markers = {
+        "/private/var/tmp/encore-no-hooks", "MSHookFunction",
+        "libellekit.dylib", "libsubstrate.dylib", "/usr/lib/libellekit*",
+        "/usr/lib/libsubstrate*",
+    }
+    hook_probe_strings = sorted(hook_probe_markers & app_cstrings)
+    font_scaled_symbol = any("FontV6scaled2by" in name for name in app_defined_symbols)
+    app_framework_font_scaled_import = any(
+        "FontV6scaled2by" in name
+        for values in parsed["chatgpt_framework"]["symbols"].values() for name in values
+    )
     def named_initializers(key: str) -> list[dict[str, Any]]:
         return [{"offset": hex(entry["offset"]), "symbols": entry["symbols"]}
                 for entry in parsed[key]["initializers"]]
@@ -155,7 +169,13 @@ def audit(ipa_path: str, host_version: str = "16.2") -> dict[str, Any]:
             "EncoreApps16": {"min_os": parsed["apps"]["min_os"],
                              "initializers": named_initializers("apps"),
                              "standalone_loader_initializer_present": any(
-                                 "_encoreLoadBeside" in x["symbols"] for x in parsed["apps"]["initializers"])},
+                                 "_encoreLoadBeside" in x["symbols"] for x in parsed["apps"]["initializers"]),
+                             "symbol_names_initializer_present": "_EncoreInstallSymbolNames" in app_init_symbols,
+                             "symbol_transforms_initializer_present": "_EncoreInstallSymbolTransforms" in app_init_symbols,
+                             "missing_uikit_selectors_initializer_present": "_installMissingUIKitSelectors" in app_init_symbols,
+                             "hook_probe_strings": hook_probe_strings,
+                             "font_scaled_implementation_present": font_scaled_symbol,
+                             "chatgpt_framework_imports_font_scaled": app_framework_font_scaled_import},
             "EncoreUIKit16": {"min_os": parsed["uikit"]["min_os"],
                              "initializers": named_initializers("uikit"),
                              "activation_initializer_present": any(
