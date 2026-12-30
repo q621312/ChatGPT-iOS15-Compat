@@ -59,11 +59,13 @@ This is materially different from the original IPA's strong system-path Observat
 
 These are load-graph facts only; symbol-level ABI and behavior still need validation.
 
-### EncoreUIKit16 is present, but no direct load edge was found
+### EncoreUIKit16 is loaded dynamically from an EncoreApps16 initializer
 
-EncoreUIKit16.dylib is embedded and has install name @rpath/EncoreUIKit16.dylib. However, none of the 22 parsed images has a direct LC_LOAD_DYLIB, weak-load, re-export, lazy-load or upward-load command naming it.
+EncoreUIKit16.dylib is embedded and has install name @rpath/EncoreUIKit16.dylib. None of the 22 parsed images has a direct LC_LOAD_DYLIB, weak-load, re-export, lazy-load or upward-load command naming it.
 
-The string EncoreUIKit16 occurs in EncoreApps16.dylib, and dlopen occurs in ChatGPT.framework and EncoreApps16.dylib. This makes dynamic loading a concrete investigation lead, not a proven loading path: the string and imported function name do not prove that a call is reached or that the library successfully loads. The next pass should resolve the dlopen call sites and their string/data-flow arguments.
+The follow-up audit resolved the missing edge: EncoreApps16.dylib has an __init_offsets entry at 0x1bf5b4 for _encoreLoadBeside. The function was extracted and disassembled from this IPA. It calls dladdr on its own address, constructs a sibling path ending in /EncoreUIKit16.dylib, requires the path to contain .app/, checks the file with access(F_OK), and then calls dlopen(path, RTLD_LAZY). The embedded UIKit plug-in also has its own __init_offsets entry at 0x4228 for _activate.
+
+This is a statically confirmed dynamic-loading path, matching Encore-Lite's standalone loader design. It does not prove that dlopen succeeded or that the plug-in initializer completed on a specific device. See docs/encore-v1.1-runtime-bootstrap-2026-12-30.md for the full disassembly, metadata gate and selector overlap.
 
 ## Deployment-target mismatch remains
 
@@ -81,7 +83,7 @@ These are device observations, not conclusions derived from the static Mach-O pa
 
 ## Next engineering gates
 
-1. Resolve the dlopen call sites and prove whether/when EncoreUIKit16 is requested.
+1. [x] Resolve the dlopen call sites and prove the static request path for EncoreUIKit16; confirm runtime load success on device.
 2. Inspect the exported dylibs' symbol exports and initializer sections; map the actual UIKit hooks to the ChatGPT call paths.
 3. Compare the original and patched import ordinals for the main executable, ChatGPT.framework, OpenAIXPlat.framework and all extensions. Preserve strong/weak semantics and chained-fixup metadata in the comparison.
 4. Review the embedded Observation and Synchronization exports against the exact imports and ABI requirements. Do not treat weak loading as proof of semantic compatibility.
@@ -95,7 +97,7 @@ These are device observations, not conclusions derived from the static Mach-O pa
 - [x] Embedded Encore/runtime dylib inventory recorded.
 - [x] Direct EncoreApps16 and embedded Observation load edges mapped.
 - [x] EncoreUIKit16 direct-load absence recorded as an open investigation item.
-- [ ] EncoreUIKit16 dynamic call-site resolution.
+- [x] EncoreUIKit16 dynamic loader call-site and initializer resolution.
 - [ ] Full original-vs-patched import/fixup diff.
 - [ ] Runtime trace for long-conversation input/keyboard failures.
 - [ ] ABI-complete compatibility review and device validation.
