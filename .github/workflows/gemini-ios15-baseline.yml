@@ -1,0 +1,96 @@
+name: Gemini iOS 15 baseline inspection and repackaging
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/gemini-ios15-baseline.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout compatibility tools
+        uses: actions/checkout@v4
+
+      - name: Download the pinned Gemini source IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v2026/Gemini.ipa
+          EXPECTED_SHA256: 5f0f034f21adc8d381670fad20a637f17f51e13fe08ddb12aab95982a85d8114
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gemini/input" "$RUNNER_TEMP/gemini/work" "$RUNNER_TEMP/gemini/output"
+          curl --fail --location --retry 3 --retry-delay 3 "$IPA_URL" -o "$RUNNER_TEMP/gemini/input/Gemini-original.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/gemini/input/Gemini-original.ipa" | shasum -a 256 --check -
+
+      - name: Validate archive and inspect Mach-O deployment targets
+        run: |
+          set -euo pipefail
+          IPA="$RUNNER_TEMP/gemini/input/Gemini-original.ipa"
+          unzip -t "$IPA"
+          python3 scripts/inspect_macho.py "$IPA" --json "$RUNNER_TEMP/gemini/output/Gemini-macho-inventory.json" | tee "$RUNNER_TEMP/gemini/output/Gemini-macho-summary.txt"
+          unzip -Z1 "$IPA" | grep -m1 '^Payload/[^/]\+\.app/Info.plist$' > "$RUNNER_TEMP/gemini/work/info-path.txt"
+          INFO_PATH="$(cat "$RUNNER_TEMP/gemini/work/info-path.txt")"
+          unzip -p "$IPA" "$INFO_PATH" > "$RUNNER_TEMP/gemini/work/Info.plist"
+          plutil -lint "$RUNNER_TEMP/gemini/work/Info.plist"
+          EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$RUNNER_TEMP/gemini/work/Info.plist")"
+          APP_DIR="${INFO_PATH%/Info.plist}"
+          unzip -p "$IPA" "$APP_DIR/$EXECUTABLE" > "$RUNNER_TEMP/gemini/work/main-executable"
+          xcrun otool -l "$RUNNER_TEMP/gemini/work/main-executable" > "$RUNNER_TEMP/gemini/output/Gemini-main-otool-load-commands.txt"
+          python3 - "$RUNNER_TEMP/gemini/work/main-executable" "$RUNNER_TEMP/gemini/output/Gemini-encryption-report.txt" <<'PY'
+          import struct, sys
+          data = open(sys.argv[1], "rb").read()
+          out = []
+          if len(data) >= 32 and struct.unpack_from("<I", data, 0)[0] == 0xFEEDFACF:
+              ncmds = struct.unpack_from("<I", data, 16)[0]
+              off = 32
+              for _ in range(ncmds):
+                  if off + 8 > len(data): break
+                  cmd, size = struct.unpack_from("<II", data, off)
+                  if size < 8 or off + size > len(data): break
+                  if cmd in (0x21, 0x2C) and size >= 20:
+                      cryptid = struct.unpack_from("<I", data, off + 16)[0]
+                      out.append(f"LC_ENCRYPTION_INFO cryptid={cryptid}")
+                  off += size
+          if not out:
+              out.append("No 64-bit thin-slice LC_ENCRYPTION_INFO found by this basic parser; inspect otool output and fat slices.")
+          open(sys.argv[2], "w").write("\n".join(out) + "\n")
+          print("\n".join(out))
+          PY
+
+      - name: Repackage an unchanged baseline IPA
+        run: |
+          set -euo pipefail
+          IPA="$RUNNER_TEMP/gemini/input/Gemini-original.ipa"
+          mkdir -p "$RUNNER_TEMP/gemini/work/unpacked"
+          ditto -x -k "$IPA" "$RUNNER_TEMP/gemini/work/unpacked"
+          cd "$RUNNER_TEMP/gemini/work/unpacked"
+          ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/gemini/output/Gemini-baseline-repacked.ipa"
+          unzip -t "$RUNNER_TEMP/gemini/output/Gemini-baseline-repacked.ipa"
+          shasum -a 256 "$IPA" "$RUNNER_TEMP/gemini/output/Gemini-baseline-repacked.ipa" > "$RUNNER_TEMP/gemini/output/SHA256SUMS.txt"
+          cat > "$RUNNER_TEMP/gemini/output/BUILD-MANIFEST.txt" <<'EOF'
+          Project: Gemini iOS 15 compatibility research
+          Source: q621312/ChatGPT-iOS15-Compat release v2026 / Gemini.ipa
+          Source SHA-256: 5f0f034f21adc8d381670fad20a637f17f51e13fe08ddb12aab95982a85d8114
+          This is an unchanged baseline repackaging and diagnostic inventory, not an iOS 15 compatibility patch.
+          No signing or runtime compatibility changes were applied.
+          Next step: classify every bundled Mach-O deployment target and imported iOS API before selecting safe patches.
+          EOF
+
+      - name: Upload baseline IPA and analysis reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gemini-iOS15-baseline-diagnostic
+          path: ${{ runner.temp }}/gemini/output/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Clean temporary source files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/gemini"
