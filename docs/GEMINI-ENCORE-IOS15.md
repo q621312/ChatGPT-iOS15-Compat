@@ -51,13 +51,14 @@ The main executable strongly links newer framework families including AppIntents
 
 ## Next implementation stages
 
-1. Pass the pinned Encore preflight first.
-2. Build or obtain the iOS 15.6 (19G71) compatibility library and provider declarations required by the upstream rewriter.
-3. Run the upstream import-rewrite logic against a disposable copy of the pinned Gemini IPA, retaining the original unchanged.
-4. Audit all six Mach-O images after rewriting: mandatory unresolved imports, strong loads, Swift runtime imports, extension handling, minimum OS commands, entitlements and code signatures.
-5. Prefer the main app's launch-critical binaries first; treat widgets, share, notification and broadcast extensions separately.
-6. For the supported jailbreak route, install/test through Encore on iPhone 6s iOS 15.8.8. Verify launch, sign-in, a new chat, response streaming, keyboard interaction and memory stability.
-7. Do not label the result compatible until these device tests pass. A separate TrollStore-only route remains unproven.
+1. Pinned Encore source regression preflight has passed.
+2. Validate an Apple Silicon/Xcode host before any multi-gigabyte IPSW or SDK work; the lightweight host probe is now queued as GitHub Actions run `52792026785`.
+3. Build or obtain the iOS 15.6 (19G71) compatibility library and provider declarations required by the upstream rewriter, preserving caches for repeat runs.
+4. Run the upstream import-rewrite logic against a disposable copy of the pinned Gemini IPA, retaining the original unchanged.
+5. Audit all six Mach-O images after rewriting: mandatory unresolved imports, strong loads, Swift runtime imports, extension handling, minimum OS commands, entitlements and code signatures.
+6. Prefer the main app's launch-critical binaries first; treat widgets, share, notification and broadcast extensions separately.
+7. For the supported jailbreak route, install/test through Encore on an iOS 15.8.8 device. Verify launch, sign-in, a new chat, response streaming, keyboard interaction and memory stability.
+8. Do not label the result compatible until these device tests pass. A separate TrollStore-only route remains unproven.
 
 ## Current status
 
@@ -79,4 +80,4 @@ The upstream full iOS 15 build is materially larger than the passing preflight. 
 
 The upstream build guide specifically describes an Apple-silicon Mac for this stage. The Intel runner successfully validated source-level tests but is not yet proven suitable for the full binary build. Do not start a long multi-IPSW build on it until architecture/toolchain requirements are checked.
 
-The next safe milestone is to validate the build host and acquire/cache the three exact OS inputs, then build the iOS 15-only package. Only after its package-level audits pass should the Gemini bundle be rewritten or a device test be scheduled. The pinned original IPA remains immutable.
+The next safe milestone is the no-download Apple Silicon host probe (run `52792026785`). It records architecture, Xcode/iPhoneOS SDK, Clang, tool availability, disk space, CPU and RAM, and stops if the host is not Apple Silicon or lacks Xcode. It deliberately downloads no IPSW. If it passes, the following stage is a cached, staged acquisition of the three exact OS inputs and a package build; if it fails or queues indefinitely, do not start expensive downloads on Intel. The pinned original IPA remains immutable.
