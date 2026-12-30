@@ -140,7 +140,8 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
                 if not tolerate_invalid: raise
                 seg_offset, pos = _read_uleb_unbounded(data, pos)
                 record_error(str(exc), opcode_offset, byte)
-                seg_index = None
+                # The operand is intentionally not trusted after overflow.
+                seg_index, seg_offset = None, 0
             if seg_index is not None and seg_index >= len(segments):
                 if not tolerate_invalid: raise ValueError("segment index out of range")
                 record_error("segment index out of range", opcode_offset, byte)
