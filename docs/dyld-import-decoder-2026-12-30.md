@@ -25,4 +25,4 @@ The current walker enumerates classic bind slots and maps chained bind imports t
 
 ## Validation
 
-GitHub Actions run #27 passed all compatibility policy, inventory, FinanceKit contract, Swift demangling, dry-run planner and dyld decoder test steps. The dyld suite includes synthetic chained pointer fixtures, concrete file/VM slot mapping, and fail-closed ARM64e handling. A passing CI run validates synthetic decoder contracts only; it does not establish target-device compatibility or authorize a rewrite.
+GitHub Actions run #33 passed all compatibility policy, inventory, FinanceKit contract, Swift demangling, dry-run planner and dyld decoder test steps. The dyld suite includes synthetic chained pointer fixtures, concrete file/VM slot mapping, multi-start overflow traversal, and fail-closed ARM64e handling. A passing CI run validates synthetic decoder contracts only; it does not establish target-device compatibility or authorize a rewrite.
