@@ -282,6 +282,7 @@ def inspect_macho_bytes(raw):
     dylib_names = [item["name"] for item in dylibs]
     classic = []
     classic_bind_errors = []
+    classic_bind_recovery = {}
     if dyld_info:
         _, _, bind_off, bind_size, weak_off, weak_size, lazy_off, lazy_size = dyld_info
         for label, offset, size in (("bind", bind_off, bind_size),
@@ -294,12 +295,15 @@ def inspect_macho_bytes(raw):
                 })
                 continue
             stream_errors = []
+            stream_recovery = {}
             try:
                 classic.extend(decode_bind_stream(
                     raw[offset:offset+size], segments, dylib_names, label,
-                    tolerate_invalid=True, errors_out=stream_errors
+                    tolerate_invalid=True, errors_out=stream_errors,
+                    recovery_out=stream_recovery
                 ))
                 classic_bind_errors.extend(stream_errors)
+                classic_bind_recovery[label] = stream_recovery
             except ValueError as exc:
                 classic_bind_errors.append({
                     "stream_kind": label, "stream_offset": None,
@@ -366,6 +370,7 @@ def inspect_macho_bytes(raw):
         "classic_bind_count": len(classic),
         "classic_binds": classic,
         "classic_bind_errors": classic_bind_errors,
+        "classic_bind_recovery": classic_bind_recovery,
         "chained_import_count": len(chained_rows),
         "chained_imports": chained_rows,
         "chained_pointer_count": chained_pointer_report["chain_pointer_count"],
