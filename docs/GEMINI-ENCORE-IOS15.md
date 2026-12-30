@@ -64,6 +64,19 @@ The main executable strongly links newer framework families including AppIntents
 - Original Gemini IPA and Mach-O inventory: complete.
 - Gemini dependency/API inventory: complete.
 - Upstream Encore iOS 15 Gemini evidence: confirmed.
-- Pinned Encore regression preflight: added; awaiting GitHub Actions result.
+- Pinned Encore regression preflight: **passed** on 2026-12-31. GitHub Actions run `52791361586` used `macos-26-intel`; checkout, Python setup, NumPy installation, upstream evidence checks, all four iOS 15 regression scripts and `build_mobile.py --check-inputs` completed successfully. Artifact: `Gemini-Encore-iOS15-preflight` (manifest only).
 - Gemini binary rewrite: not yet performed.
 - Gemini iOS 15 runtime test in our project: not yet performed.
+
+## Build feasibility findings after preflight
+
+The upstream full iOS 15 build is materially larger than the passing preflight. Its documented sequence requires:
+- iOS 15.6 (19G71) provider declarations extracted from an Apple restore image;
+- iOS 15.0 (19A346) dyld-cache-derived provider declarations;
+- iOS 16.7 (20H19) declarations used to link the compatibility library;
+- Xcode/Clang, `ldid`, `ipsw`, Homebrew Opus and the seven companion libraries;
+- the final iOS 15-only RootHide test package, not an exported standalone IPA.
+
+The upstream build guide specifically describes an Apple-silicon Mac for this stage. The Intel runner successfully validated source-level tests but is not yet proven suitable for the full binary build. Do not start a long multi-IPSW build on it until architecture/toolchain requirements are checked.
+
+The next safe milestone is to validate the build host and acquire/cache the three exact OS inputs, then build the iOS 15-only package. Only after its package-level audits pass should the Gemini bundle be rewritten or a device test be scheduled. The pinned original IPA remains immutable.
