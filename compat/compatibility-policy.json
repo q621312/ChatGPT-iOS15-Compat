@@ -189,7 +189,89 @@
         "zero_returning_arbitrary_FinanceKit_symbols",
         "assuming_the_two_tbz_sites_prove_a_complete_guard",
         "assuming_Encore_isDataAvailable_shim_matches_this_binary"
-      ]
+      ],
+      "symbol_dispositions": {
+        "_$s10FinanceKit0A5StoreC15UpdateFrequencyO6hourlyyA2EmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Swift enum case reference; must match enum metadata and case representation."
+        },
+        "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO12transactionsyA2EmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Swift enum case reference; must match enum metadata and case representation."
+        },
+        "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO15accountBalancesyA2EmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Swift enum case reference; must match enum metadata and case representation."
+        },
+        "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO8accountsyA2EmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Swift enum case reference; must match enum metadata and case representation."
+        },
+        "_$s10FinanceKit0A5StoreC19authorizationStatusAA013AuthorizationE0OyYaKFTu": {
+          "kind": "swift_async_throwing_method",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Async throwing method; verify resume function, continuation ABI, error convention and enum result layout."
+        },
+        "_$s10FinanceKit0A5StoreC20requestAuthorizationAA0E6StatusOyYaKFTu": {
+          "kind": "swift_async_throwing_method",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Async throwing method; verify resume function, continuation ABI, error convention and enum result layout."
+        },
+        "_$s10FinanceKit0A5StoreC8DataTypeO09financialD0yA2EmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Feature discriminator; prove all consumers are gated before representing financialData as unavailable."
+        },
+        "_$s10FinanceKit19AuthorizationStatusO10authorizedyA2CmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Authorization enum case; representation and exhaustive-switch behavior must be checked."
+        },
+        "_$s10FinanceKit19AuthorizationStatusO13notDeterminedyA2CmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Authorization enum case; representation and exhaustive-switch behavior must be checked."
+        },
+        "_$s10FinanceKit19AuthorizationStatusO6deniedyA2CmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Authorization enum case; representation and exhaustive-switch behavior must be checked."
+        }
+      }
     },
     {
       "name": "MarketplaceKit",
