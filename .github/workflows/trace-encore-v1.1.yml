@@ -20,6 +20,11 @@ on:
       - "docs/compatibility-blocker-map-2026-12-29.md"
       - "docs/run-87-startup-loader-findings-2026-12-29.md"
       - "docs/run-89-initializer-call-edge-findings-2026-12-29.md"
+  pull_request:
+    paths:
+      - ".github/workflows/trace-encore-v1.1.yml"
+      - "scripts/**"
+      - "tests/**"
   workflow_dispatch:
 
 permissions:
