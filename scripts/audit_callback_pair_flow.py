@@ -312,7 +312,8 @@ def build_control_flow_graph(instructions):
     return {
         "basic_blocks": blocks,
         "edges": edges,
-        "reachable_block_indices": sorted(reachable),\n        "dominator_analysis": "iterative_dominators_over_bounded_reachable_cfg",
+        "reachable_block_indices": sorted(reachable),
+        "dominator_analysis": "iterative_dominators_over_bounded_reachable_cfg",
         "unresolved_branch_targets": unresolved,
         "classification": "bounded_intraprocedural_cfg_direct_branches_only",
         "limitations": [
