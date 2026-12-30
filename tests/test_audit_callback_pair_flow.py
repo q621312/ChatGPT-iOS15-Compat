@@ -166,3 +166,24 @@ def test_reports_offset_only_layout_candidate_when_register_allocation_differs()
     assert candidate["classification"] == "offset_only_layout_candidate_not_identity"
     assert candidate["store_function_addresses"] == ["0x1000"]
     assert candidate["load_function_addresses"] == ["0x2000"]
+
+
+def test_detects_callback_pair_relay_and_matching_dispatch_across_functions():
+    data = {"functions": [
+        {"function_address": "0x1000", "instructions": [
+            {"address": "0x1004", "assembly": "ldp x8, x20, [x22, #0x60]"},
+            {"address": "0x1008", "assembly": "stp x8, x20, [x22, #0x198]"},
+            {"address": "0x100c", "assembly": "blr x8"},
+        ]},
+        {"function_address": "0x2000", "instructions": [
+            {"address": "0x2004", "assembly": "ldp x8, x20, [x22, #0x198]"},
+            {"address": "0x2008", "assembly": "blr x8"},
+        ]},
+    ]}
+    result = analyze_callback_pairs(data)
+    assert result["callback_pair_relay_sequence_count"] == 1
+    assert result["callback_pair_dispatch_sequence_count"] == 1
+    assert result["cross_function_relay_match_count"] == 1
+    match = result["cross_function_relay_matches"][0]
+    assert match["field_offset"] == "0x198"
+    assert match["classification"] == "matching_callback_pair_relay_and_dispatch_shape_not_object_identity"
