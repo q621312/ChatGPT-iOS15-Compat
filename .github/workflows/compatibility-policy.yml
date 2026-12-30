@@ -1,0 +1,30 @@
+name: Compatibility policy validation
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "compat/compatibility-policy.json"
+      - "scripts/validate_compatibility_policy.py"
+      - "tests/test_compatibility_policy.py"
+      - ".github/workflows/compatibility-policy.yml"
+  pull_request:
+    paths:
+      - "compat/compatibility-policy.json"
+      - "scripts/validate_compatibility_policy.py"
+      - "tests/test_compatibility_policy.py"
+      - ".github/workflows/compatibility-policy.yml"
+  workflow_dispatch:
+
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate evidence-gated compatibility policy
+        run: python3 scripts/validate_compatibility_policy.py
+      - name: Run compatibility policy regression tests
+        run: python3 -m unittest discover -s tests -p "test_compatibility_policy.py" -v
