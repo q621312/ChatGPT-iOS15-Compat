@@ -198,20 +198,20 @@ def test_records_nearby_conditional_branch_evidence_without_claiming_reachabilit
             {"address": "0x1008", "assembly": "ldp x8, x20, [x22, #0x60]"},
             {"address": "0x100c", "assembly": "stp x8, x20, [x22, #0x198]"},
             {"address": "0x1010", "assembly": "blr x8"},
-            {"address": "0x1014", "assembly": "tbz w0, #0x0, 0x1020"},
+            {"address": "0x1014", "assembly": "tbz w0, #0x0, 0x1020"},\n            {"address": "0x1020", "assembly": "ret"},
         ]},
         {"function_address": "0x2000", "instructions": [
             {"address": "0x2000", "assembly": "tbz w8, #0x0, 0x2020"},
             {"address": "0x2004", "assembly": "ldp x8, x20, [x22, #0x198]"},
             {"address": "0x2008", "assembly": "blr x8"},
-            {"address": "0x200c", "assembly": "cbz w0, 0x2020"},
+            {"address": "0x200c", "assembly": "cbz w0, 0x2020"},\n            {"address": "0x2020", "assembly": "ret"},
         ]},
     ]}
     result = analyze_callback_pairs(data)
     relay = result["callback_pair_relay_sequences"][0]
     dispatch = result["callback_pair_dispatch_sequences"][0]
     assert relay["branch_evidence"]["classification"] == "nearby_branch_target_indexed_not_full_cfg_proof"
-    assert relay["branch_evidence"]["preceding_conditional_branches"][-1]["assembly"] == "b.ne 0x1020"\n    assert relay["branch_evidence"]["preceding_conditional_branches"][-1]["target_relation_to_call"] == "target_not_resolved_in_function_window"
+    assert relay["branch_evidence"]["preceding_conditional_branches"][-1]["assembly"] == "b.ne 0x1020"\n    assert relay["branch_evidence"]["preceding_conditional_branches"][-1]["target_relation_to_call"] == "target_at_or_after_call"
     assert relay["branch_evidence"]["following_conditional_branches"][0]["assembly"] == "tbz w0, #0x0, 0x1020"
     assert dispatch["branch_evidence"]["preceding_conditional_branches"][-1]["assembly"] == "tbz w8, #0x0, 0x2020"
-    assert dispatch["branch_evidence"]["following_conditional_branches"][0]["assembly"] == "cbz w0, 0x2020"\n    assert dispatch["branch_evidence"]["following_conditional_branches"][0]["target_relation_to_call"] == "target_not_resolved_in_function_window"
+    assert dispatch["branch_evidence"]["following_conditional_branches"][0]["assembly"] == "cbz w0, 0x2020"\n    assert dispatch["branch_evidence"]["following_conditional_branches"][0]["target_relation_to_call"] == "target_at_or_after_call"
