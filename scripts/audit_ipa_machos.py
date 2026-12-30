@@ -114,6 +114,7 @@ def audit(ipa_path: str) -> dict:
                     "cpu_type": cpu,
                     "cpu_subtype": subtype,
                     "classic_bind_count": report["classic_bind_count"],
+                    "classic_bind_errors": report.get("classic_bind_errors", []),
                     "chained_import_count": report["chained_import_count"],
                     "chained_pointer_count": report["chained_pointer_count"],
                     "chained_bind_slot_count": report["chained_bind_slot_count"],
@@ -139,6 +140,9 @@ def audit(ipa_path: str) -> dict:
         "macho_images_unsupported": len(unsupported),
         "macho_images_with_errors": len(errors),
         "classic_bind_slots": sum(row["classic_bind_count"] for row in images),
+        "classic_bind_stream_errors": sum(
+            len(row.get("classic_bind_errors", [])) for row in images
+        ),
         "chained_bind_slots": sum(row["chained_bind_slot_count"] for row in images),
         "chained_rebase_slots": sum(row["chained_rebase_slot_count"] for row in images),
         "all_fixup_slots": sum(row["fixup_slot_count"] for row in images),
