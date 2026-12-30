@@ -1,6 +1,10 @@
 name: Decode ChatGPT Assets.car
 
 on:
+  push:
+    branches: [encore-compat-layer]
+    paths:
+      - .github/workflows/decode-assets-car.yml
   workflow_dispatch:
 
 permissions:
