@@ -4,16 +4,24 @@ import struct
 import zlib
 
 
-def uleb(data, pos):
+def _read_uleb_unbounded(data, pos):
+    """Read a bounded ULEB operand while retaining its exact consumed range."""
     value = shift = 0
-    while pos < len(data):
+    start = pos
+    while pos < len(data) and pos - start < 19:
         b = data[pos]; pos += 1
         value |= (b & 0x7f) << shift
         if not b & 0x80:
             return value, pos
         shift += 7
-        if shift > 63: break
-    raise ValueError("invalid ULEB128")
+    raise ValueError("invalid or excessively long ULEB128")
+
+
+def uleb(data, pos):
+    value, end = _read_uleb_unbounded(data, pos)
+    if value > 0xffffffffffffffff:
+        raise ValueError("ULEB128 exceeds unsigned 64-bit range")
+    return value, end
 
 
 def sleb(data, pos):
@@ -43,18 +51,28 @@ def ordinal_name(ordinal, dylibs):
     return f"UNKNOWN_ORDINAL_{ordinal}"
 
 
-def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=8):
-    """Decode classic dyld bind opcodes; threaded binds are explicitly unsupported."""
+def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=8,
+                       tolerate_invalid=False, errors_out=None):
+    """Decode classic dyld bind opcodes.
+
+    Strict mode remains the default. Audit mode retains valid slots before
+    malformed/out-of-range operations and resumes after a later segment reset.
+    """
     if pointer_size not in (4, 8): raise ValueError("invalid pointer size")
     ordinal, symbol, flags, bind_type, addend = 0, None, 0, 1, 0
     seg_index, seg_offset = None, 0
     out, pos, steps = [], 0, 0
+    errors = errors_out if errors_out is not None else []
+
+    def record_error(message, opcode_offset, opcode):
+        errors.append({"stream_kind": stream_kind, "stream_offset": opcode_offset,
+                       "opcode": opcode, "error": message})
 
     def emit():
         if symbol is None or seg_index is None or seg_index >= len(segments):
             raise ValueError("bind uses unset symbol or segment")
         seg = segments[seg_index]
-        if seg_offset + pointer_size > seg["vmsize"]:
+        if seg_offset < 0 or seg_offset + pointer_size > seg["vmsize"]:
             raise ValueError(
                 "bind exceeds segment: stream={}, segment_index={}, segment={}, "
                 "offset={:#x}, pointer_size={}, vmsize={:#x}".format(
@@ -74,9 +92,28 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
             "file_backed": backed,
         })
 
+    def attempt_emit(opcode_offset, opcode):
+        try:
+            emit()
+        except ValueError as exc:
+            if not tolerate_invalid: raise
+            record_error(str(exc), opcode_offset, opcode)
+
+    def add_delta(delta, opcode_offset, opcode):
+        nonlocal seg_offset, seg_index
+        if delta < 0 or seg_offset + delta > 0xffffffffffffffff:
+            if not tolerate_invalid:
+                raise ValueError("bind segment offset exceeds unsigned 64-bit range")
+            record_error("bind segment offset exceeds unsigned 64-bit range",
+                         opcode_offset, opcode)
+            seg_index, seg_offset = None, 0
+        else:
+            seg_offset += delta
+
     while pos < len(data):
         steps += 1
         if steps > max(1000000, len(data) * 32): raise ValueError("opcode limit exceeded")
+        opcode_offset = pos
         byte = data[pos]; pos += 1
         op, imm = byte & 0xf0, byte & 0x0f
         if op == 0x00:
@@ -97,23 +134,42 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
         elif op == 0x60: addend, pos = sleb(data, pos)
         elif op == 0x70:
             seg_index = imm
-            seg_offset, pos = uleb(data, pos)
-            if seg_index >= len(segments): raise ValueError("segment index out of range")
+            try:
+                seg_offset, pos = uleb(data, pos)
+            except ValueError as exc:
+                if not tolerate_invalid: raise
+                seg_offset, pos = _read_uleb_unbounded(data, pos)
+                record_error(str(exc), opcode_offset, byte)
+                seg_index = None
+            if seg_index is not None and seg_index >= len(segments):
+                if not tolerate_invalid: raise ValueError("segment index out of range")
+                record_error("segment index out of range", opcode_offset, byte)
+                seg_index = None
         elif op == 0x80:
-            delta, pos = uleb(data, pos); seg_offset += delta
+            try:
+                delta, pos = uleb(data, pos)
+            except ValueError as exc:
+                if not tolerate_invalid: raise
+                delta, pos = _read_uleb_unbounded(data, pos)
+                record_error(str(exc), opcode_offset, byte)
+                seg_index = None
+            add_delta(delta, opcode_offset, byte)
         elif op == 0x90:
-            emit(); seg_offset += pointer_size
+            attempt_emit(opcode_offset, byte); add_delta(pointer_size, opcode_offset, byte)
         elif op == 0xa0:
-            emit(); delta, pos = uleb(data, pos); seg_offset += pointer_size + delta
+            attempt_emit(opcode_offset, byte)
+            delta, pos = uleb(data, pos)
+            add_delta(pointer_size + delta, opcode_offset, byte)
         elif op == 0xb0:
-            emit(); seg_offset += pointer_size + imm * pointer_size
+            attempt_emit(opcode_offset, byte)
+            add_delta(pointer_size + imm * pointer_size, opcode_offset, byte)
         elif op == 0xc0:
             count, pos = uleb(data, pos); skip, pos = uleb(data, pos)
             if count > 100000: raise ValueError("repeat count too large")
             for _ in range(count):
-                emit(); seg_offset += pointer_size + skip
-        elif op == 0xd0:
-            raise ValueError("threaded bind opcode unsupported")
+                attempt_emit(opcode_offset, byte)
+                add_delta(pointer_size + skip, opcode_offset, byte)
+        elif op == 0xd0: raise ValueError("threaded bind opcode unsupported")
         else: raise ValueError(f"unknown bind opcode {op:#x}")
     return out
 
@@ -224,14 +280,17 @@ def inspect_macho_bytes(raw):
                     "stream_kind": label, "error": "stream out of file bounds"
                 })
                 continue
+            stream_errors = []
             try:
-                classic.extend(decode_bind_stream(raw[offset:offset+size], segments,
-                                                   dylib_names, label))
+                classic.extend(decode_bind_stream(
+                    raw[offset:offset+size], segments, dylib_names, label,
+                    tolerate_invalid=True, errors_out=stream_errors
+                ))
+                classic_bind_errors.extend(stream_errors)
             except ValueError as exc:
-                # Preserve other fixup families and the other classic streams;
-                # never invent a slot after a malformed bind sequence.
                 classic_bind_errors.append({
-                    "stream_kind": label, "error": str(exc)
+                    "stream_kind": label, "stream_offset": None,
+                    "opcode": None, "error": str(exc)
                 })
     chained_rows = []
     chained_pointer_error = None
