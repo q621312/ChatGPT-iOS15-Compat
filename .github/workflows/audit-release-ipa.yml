@@ -1,0 +1,42 @@
+name: Audit original ChatGPT IPA Mach-O fixups
+
+on:
+  push:
+    branches: ["encore-compat-layer"]
+    paths:
+      - "scripts/audit_ipa_machos.py"
+      - "scripts/dyld_bind_decoder.py"
+      - ".github/workflows/audit-release-ipa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-release-ipa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download the exact v1.0.0 original IPA
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.0.0/ChatGPT_1.2026.342.ipa" \
+            --output /tmp/ChatGPT_1.2026.342.ipa
+          echo "cee7a761ba17d570b27a7551db10a3e1e37803cd7c06a84c573bdd47d871b286  /tmp/ChatGPT_1.2026.342.ipa" | sha256sum --check
+      - name: Audit every thin arm64 Mach-O image
+        run: |
+          mkdir -p audit-output
+          python3 scripts/audit_ipa_machos.py \
+            --ipa /tmp/ChatGPT_1.2026.342.ipa \
+            --output audit-output/chatgpt-v1-macho-fixup-audit.json
+      - name: Upload read-only audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatgpt-v1-original-ipa-macho-fixup-audit
+          path: audit-output/chatgpt-v1-macho-fixup-audit.json
+          if-no-files-found: error
+          retention-days: 14
