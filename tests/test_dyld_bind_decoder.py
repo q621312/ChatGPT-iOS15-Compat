@@ -75,7 +75,7 @@ class ClassicBindDecoderTests(unittest.TestCase):
         # wraps the cursor modulo 2^64; this real-IPA pattern moves 101392 to 48.
         delta = (1 << 64) - 101344
         stream = (bytes([0x40]) + b"_wrap\0"
-                  + bytes([0x70, 0x00]) + encode_uleb(101392)
+                  + bytes([0x70]) + encode_uleb(101392)
                   + bytes([0x80]) + encode_uleb(delta)
                   + bytes([0x90, 0x00]))
         segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x20000,
@@ -96,7 +96,7 @@ class ClassicBindDecoderTests(unittest.TestCase):
             return bytes(out)
 
         stream = (bytes([0x40]) + b"_back_into_range\0"
-                  + bytes([0x70, 0x00]) + encode_uleb(0xF0)
+                  + bytes([0x70]) + encode_uleb(0xF0)
                   + bytes([0x80]) + encode_uleb(0x30)
                   + bytes([0x80]) + encode_uleb((1 << 64) - 0x100)
                   + bytes([0x90, 0x00]))
