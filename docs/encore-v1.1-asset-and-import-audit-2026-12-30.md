@@ -76,7 +76,12 @@ The isolated patch workflow [run 52761121182](https://github.com/q621312/ChatGPT
 - The catalog contains 46 SVG payloads before and after; exactly the 45 expected target files changed, and the remaining logo payload stayed byte-identical.
 - The output was parsed by scar and carfile-go after recompilation.
 
-This is a validated disposable `Assets.car` edit, not a device rendering test and not an IPA build. The equivalent 45-rendition patch for the ChatGPT.framework catalog is being validated separately.
+This is a validated disposable `Assets.car` edit, not a device rendering test and not an IPA build. The equivalent 45-rendition patch for the ChatGPT.framework catalog also passed in [run 52761729264](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52761729264): 9,554/9,554 rendition records remain, semantic metadata is equal, and exactly the 45 expected target SVG files change among 4,892 SVG payloads.
+
+
+## 2C. Apple assetutil validation
+
+Apple's `assetutil` successfully parsed both original CoreUI 1011 catalogs on a macOS GitHub runner ([run 52761997473](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52761997473)). It returned 100 records for the app-level catalog and 9,555 for ChatGPT.framework, with `CoreUIVersion = 1011` and `PlatformVersion = 18.0`. All five target symbol names were present. The patched-catalog assetutil validation is running separately; no claim of Apple-parser acceptance for the modified CARs is made until that run passes.
 
 ## 3. iOS 15 versus iOS 16.2 import-strength boundary
 
