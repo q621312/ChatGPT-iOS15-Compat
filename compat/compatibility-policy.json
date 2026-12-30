@@ -182,8 +182,8 @@
         "ios15": "async_authorization_semantics_and_feature_gate_proof_required",
         "ios16_2": "async_authorization_semantics_and_feature_gate_proof_required"
       },
-      "implementation_status": "analysis_only",
-      "safe_action": "The audited binary imports authorizationStatus() and requestAuthorization() async entrypoints plus DataType and AuthorizationStatus enum cases. It does not import isDataAvailable(). Encore's documented false-isDataAvailable shim is therefore not a direct match. Before writing a replacement, resolve the async Swift ABI, enum layout, callers and whether denied/notDetermined states dominate all FinanceKit data operations. Otherwise leave the FinanceKit path blocked.",
+      "implementation_status": "prototype_source_written_unbuilt",
+      "safe_action": "The audited binary imports authorizationStatus() and requestAuthorization() async entrypoints plus DataType and AuthorizationStatus enum cases. It does not import isDataAvailable(). Encore's documented false-isDataAvailable shim is therefore not a direct match. Before writing a replacement, resolve the async Swift ABI, enum layout, callers and whether denied/notDetermined states dominate all FinanceKit data operations. Otherwise leave the FinanceKit path blocked. A narrowly scoped Swift source prototype now declares the exact observed enum cases and async authorization methods, returning denied; it remains unbuilt and must not be linked until mangled exports and runtime ABI are checked.",
       "forbidden_shortcuts": [
         "weakening_all_FinanceKit_imports",
         "zero_returning_arbitrary_FinanceKit_symbols",
