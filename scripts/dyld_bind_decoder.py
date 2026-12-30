@@ -274,7 +274,7 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
     if segment_count > len(segments) or offsets_base + segment_count * 4 > end:
         raise ValueError("starts-in-image segment table is invalid")
 
-    image_base = min((s["vmaddr"] for s in segments), default=0)
+    image_base = next((s["vmaddr"] for s in segments if s["name"] == "__TEXT"),\n                      min((s["vmaddr"] for s in segments), default=0))
     bind_slots = []
     pointer_count = 0
 
