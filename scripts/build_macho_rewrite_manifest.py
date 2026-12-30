@@ -16,7 +16,7 @@ from typing import Any
 
 
 TARGETS = {"ios15", "ios16_2"}
-CHAINED_STREAMS = {"chained", "chained_fixups", "dyld_chained_fixups"}
+CHAINED_SLOT_SOURCES = {"chained_fixups"}
 BLOCKED_KINDS = {"unclassified_swift_symbol", "unclassified_symbol"}
 
 
@@ -123,15 +123,16 @@ def build_manifest(inventory: dict[str, Any], policy: dict[str, Any],
         for image, image_slots in sorted(by_image.items()):
             import_indexes = {s.get("import_index") for s in image_slots}
             ordinals = {s.get("library_ordinal") for s in image_slots}
-            streams = {s.get("stream_kind") for s in image_slots}
+            sources = {s.get("slot_source") for s in image_slots}
+            kinds = {s.get("slot_kind") for s in image_slots}
             if None in import_indexes:
                 reasons.append(f"{image}:missing_import_index")
             if len(import_indexes) != 1:
                 reasons.append(f"{image}:inconsistent_import_indexes")
             if None in ordinals or len(ordinals) != 1:
                 reasons.append(f"{image}:inconsistent_library_ordinals")
-            if not streams or not streams.issubset(CHAINED_STREAMS):
-                reasons.append(f"{image}:not_exclusively_chained_fixups")
+            if not sources or not sources.issubset(CHAINED_SLOT_SOURCES) or kinds != {"bind"}:
+                reasons.append(f"{image}:not_exclusively_chained_bind_fixups")
             if any(s.get("file_offset") is None for s in image_slots):
                 reasons.append(f"{image}:missing_slot_file_offset")
             weak_values = {bool(s.get("weak_import")) for s in image_slots}
