@@ -114,10 +114,28 @@ jobs:
               plistlib.dump(info, f, fmt=plistlib.FMT_XML, sort_keys=False)
           print("Enabled Files app access to the app Documents directory")
           PY
-          python3 scripts/patch_load_dylib.py \
-            "$APP/$EXECUTABLE" \
-            "@loader_path/Frameworks/e/ChatGPTInputDiagnostics.dylib" \
-            --dry-run
+          # Verify the single load command; do not add it a second time.
+          python3 - "$APP/$EXECUTABLE" <<'PY'
+          import struct, sys
+          data = open(sys.argv[1], "rb").read()
+          magic, = struct.unpack_from("<I", data, 0)
+          if magic != 0xFEEDFACF:
+              raise SystemExit(f"Unexpected Mach-O magic: {magic:#x}")
+          ncmds, = struct.unpack_from("<I", data, 16)
+          offset = 32
+          names = []
+          for _ in range(ncmds):
+              cmd, cmdsize = struct.unpack_from("<II", data, offset)
+              if cmd == 0xC:
+                  nameoff, = struct.unpack_from("<I", data, offset + 8)
+                  end = data.index(b"\0", offset + nameoff)
+                  names.append(data[offset + nameoff:end].decode("utf-8"))
+              offset += cmdsize
+          target = "@loader_path/Frameworks/e/ChatGPTInputDiagnostics.dylib"
+          if names.count(target) != 1:
+              raise SystemExit(f"Expected exactly one diagnostic load command, found {names.count(target)}")
+          print("Verified exactly one diagnostic LC_LOAD_DYLIB")
+          PY
           plutil -lint "$APP/Info.plist"
 
       - name: Package one IPA and verify archive integrity
