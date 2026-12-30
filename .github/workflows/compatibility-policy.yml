@@ -11,6 +11,7 @@ on:
       - "scripts/demangle_import_symbols.py"
       - "scripts/plan_import_rewrites.py"
       - "scripts/dyld_bind_decoder.py"
+      - "scripts/audit_ipa_machos.py"
       - "tests/test_dyld_bind_decoder.py"
       - "tests/test_plan_import_rewrites.py"
       - "tests/test_demangle_import_symbols.py"
@@ -24,6 +25,9 @@ on:
       - "scripts/validate_compatibility_policy.py"
       - "scripts/build_compat_import_inventory.py"
       - "scripts/plan_import_rewrites.py"
+      - "scripts/dyld_bind_decoder.py"
+      - "scripts/audit_ipa_machos.py"
+      - "tests/test_dyld_bind_decoder.py"
       - "tests/test_plan_import_rewrites.py"
       - "tests/test_compatibility_policy.py"
       - "tests/test_compat_import_inventory.py"
@@ -53,3 +57,32 @@ jobs:
         run: python3 -m unittest discover -s tests -p "test_plan_import_rewrites.py" -v
       - name: Run dyld bind and chained-import decoder regression tests
         run: python3 -m unittest discover -s tests -p "test_dyld_bind_decoder.py" -v
+
+  original-ipa-audit:
+    needs: policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download and verify the exact v1.0.0 original IPA
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.0.0/ChatGPT_1.2026.342.ipa" \
+            --output /tmp/ChatGPT_1.2026.342.ipa
+          echo "cee7a761ba17d570b27a7551db10a3e1e37803cd7c06a84c573bdd47d871b286  /tmp/ChatGPT_1.2026.342.ipa" | sha256sum --check
+      - name: Audit all thin arm64 Mach-O images without modifying the IPA
+        run: |
+          mkdir -p audit-output
+          python3 scripts/audit_ipa_machos.py \
+            --ipa /tmp/ChatGPT_1.2026.342.ipa \
+            --output audit-output/chatgpt-v1-macho-fixup-audit.json
+      - name: Upload the read-only Mach-O audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatgpt-v1-original-ipa-macho-fixup-audit
+          path: audit-output/chatgpt-v1-macho-fixup-audit.json
+          if-no-files-found: error
+          retention-days: 14
