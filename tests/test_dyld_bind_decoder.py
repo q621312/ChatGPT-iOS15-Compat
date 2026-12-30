@@ -63,3 +63,36 @@ class ChainedImportDecoderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MachOWalkerTests(unittest.TestCase):
+    def test_load_commands_drive_classic_bind_inventory(self):
+        from scripts.dyld_bind_decoder import inspect_macho_bytes
+
+        segname = b"__DATA" + b"\\0" * 10
+        segment = struct.pack("<II16sQQQQiiII", 0x19, 72, segname,
+                              0x100000000, 0x1000, 0, 0x1000, 3, 3, 0, 0)
+        dylib_name = b"/System/Test.framework/Test\\0"
+        dylib_size = (24 + len(dylib_name) + 7) & ~7
+        dylib = struct.pack("<IIIIII", 0x0C, dylib_size, 24, 0, 0, 0)
+        dylib += dylib_name + b"\\0" * (dylib_size - 24 - len(dylib_name))
+        bind = bytes([0x11, 0x40]) + b"_walker_symbol\\0" + bytes([0x70, 0, 0x90, 0])
+        commands_size = len(segment) + len(dylib) + 48
+        bind_offset = 32 + commands_size
+        dyld = struct.pack("<12I", 0x80000022, 48, 0, 0,
+                           bind_offset, len(bind), 0, 0, 0, 0, 0, 0)
+        commands = segment + dylib + dyld
+        header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0,
+                             2, 3, len(commands), 0, 0)
+        report = inspect_macho_bytes(header + commands + bind)
+        self.assertEqual(report["classic_bind_count"], 1)
+        row = report["classic_binds"][0]
+        self.assertEqual(row["symbol"], "_walker_symbol")
+        self.assertEqual(row["library"], "/System/Test.framework/Test")
+        self.assertEqual(row["segment"], "__DATA")
+        self.assertFalse(report["mutated"])
+
+    def test_rejects_fat_or_big_endian_input_instead_of_guessing(self):
+        from scripts.dyld_bind_decoder import inspect_macho_bytes
+        with self.assertRaisesRegex(ValueError, "only thin little-endian arm64"):
+            inspect_macho_bytes(b"\0" * 64)
