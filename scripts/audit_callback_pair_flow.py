@@ -203,9 +203,81 @@ def analyze_callback_pairs(data):
                 ],
             })
 
+    # Detect concrete callback-pair relay and dispatch shapes. A relay is
+    # LDP pair -> STP same pair -> BLR first register; a dispatch is
+    # LDP pair -> BLR first register. These shapes do not prove object identity.
+    relay_sequences = []
+    dispatch_sequences = []
+    for function in data.get("functions", []):
+        instructions = function.get("instructions", [])
+        for index, row in enumerate(instructions):
+            match = PAIR_RE.match(row.get("assembly", "").strip())
+            if not match or match.group(1).lower() != "ldp":
+                continue
+            _mn, first, second, base, source_offset = match.groups()
+            first, second, base = first.lower(), second.lower(), base.lower()
+            if index + 1 < len(instructions):
+                store = PAIR_RE.match(instructions[index + 1].get("assembly", "").strip())
+                if store and store.group(1).lower() == "stp":
+                    _smn, sf, ss, sb, destination_offset = store.groups()
+                    if (sf.lower(), ss.lower(), sb.lower()) == (first, second, base):
+                        if index + 2 < len(instructions):
+                            call = BLR_RE.match(instructions[index + 2].get("assembly", "").strip())
+                            if call and call.group(1).lower() == first:
+                                relay_sequences.append({
+                                    "function_address": function.get("function_address"),
+                                    "load_instruction": row.get("address"),
+                                    "store_instruction": instructions[index + 1].get("address"),
+                                    "call_instruction": instructions[index + 2].get("address"),
+                                    "base_register": base,
+                                    "register_pair": [first, second],
+                                    "source_offset": (source_offset or "0").strip().lower(),
+                                    "destination_offset": (destination_offset or "0").strip().lower(),
+                                    "classification": "load_store_then_indirect_call_candidate",
+                                })
+            if index + 1 < len(instructions):
+                call = BLR_RE.match(instructions[index + 1].get("assembly", "").strip())
+                if call and call.group(1).lower() == first:
+                    dispatch_sequences.append({
+                        "function_address": function.get("function_address"),
+                        "load_instruction": row.get("address"),
+                        "call_instruction": instructions[index + 1].get("address"),
+                        "base_register": base,
+                        "register_pair": [first, second],
+                        "field_offset": (source_offset or "0").strip().lower(),
+                        "classification": "field_pair_load_then_indirect_call_candidate",
+                    })
+
+    relay_matches = []
+    for relay in relay_sequences:
+        for dispatch in dispatch_sequences:
+            if relay["destination_offset"] == dispatch["field_offset"]:
+                relay_matches.append({
+                    "producer_function": relay["function_address"],
+                    "consumer_function": dispatch["function_address"],
+                    "field_offset": relay["destination_offset"],
+                    "producer_load_instruction": relay["load_instruction"],
+                    "producer_store_instruction": relay["store_instruction"],
+                    "producer_call_instruction": relay["call_instruction"],
+                    "consumer_load_instruction": dispatch["load_instruction"],
+                    "consumer_call_instruction": dispatch["call_instruction"],
+                    "classification": "matching_callback_pair_relay_and_dispatch_shape_not_object_identity",
+                    "limitations": [
+                        "same_field_offset_does_not_prove_same_object_instance",
+                        "pair_second_register_semantics_are_unknown",
+                        "indirect_call_target_is_not_resolved_by_this_pattern",
+                    ],
+                })
+
     return {
         "function_count": len(data.get("functions", [])),
         "pair_observation_count": len(observations),
+        "callback_pair_relay_sequence_count": len(relay_sequences),
+        "callback_pair_dispatch_sequence_count": len(dispatch_sequences),
+        "cross_function_relay_match_count": len(relay_matches),
+        "callback_pair_relay_sequences": relay_sequences,
+        "callback_pair_dispatch_sequences": dispatch_sequences,
+        "cross_function_relay_matches": relay_matches,
         "cross_function_pair_count": len(correlations),
         "offset_layout_candidate_count": len(layout_candidates),
         "observations": observations,
