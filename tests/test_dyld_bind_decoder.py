@@ -98,6 +98,60 @@ class MachOWalkerTests(unittest.TestCase):
             inspect_macho_bytes(b"\0" * 64)
 
 
+    def test_inspect_macho_integrates_chained_bind_and_rebase_slots(self):
+        from scripts.dyld_bind_decoder import inspect_macho_bytes
+
+        raw = bytearray(0x1400)
+        struct.pack_into("<Q", raw, 0x200, (1 << 63))
+        struct.pack_into("<Q", raw, 0x208, 0x1234)
+        starts_image = struct.pack("<I3I", 3, 0, 16, 0)
+        starts_segment = (struct.pack("<IHHQIH", 24, 0x1000, 2,
+                                      0x200, 0, 1) + struct.pack("<H", 0))
+        imports_offset = 28 + len(starts_image) + len(starts_segment)
+        symbols_offset = imports_offset + 4
+        fixups = (struct.pack("<7I", 0, 28, imports_offset, symbols_offset,
+                              1, 1, 0)
+                  + starts_image + starts_segment
+                  + struct.pack("<I", 1) + b"_integrated_symbol\\0")
+        raw[0x1200:0x1200 + len(fixups)] = fixups
+
+        specs = [
+            (b"__TEXT", 0x100000000, 0x200, 0, 0x200),
+            (b"__DATA", 0x100000200, 0x1000, 0x200, 0x1000),
+            (b"__LINKEDIT", 0x100001200, 0x200, 0x1200, 0x200),
+        ]
+        segments = []
+        for name, vmaddr, vmsize, fileoff, filesize in specs:
+            segname = name + b"\\0" * (16 - len(name))
+            segments.append(struct.pack("<II16sQQQQiiII", 0x19, 72, segname,
+                                         vmaddr, vmsize, fileoff, filesize,
+                                         3, 3, 0, 0))
+        dylib_name = b"/System/Test.framework/Test\\0"
+        dylib_size = (24 + len(dylib_name) + 7) & ~7
+        dylib = struct.pack("<IIIIII", 0x0C, dylib_size, 24, 0, 0, 0)
+        dylib += dylib_name + b"\\0" * (dylib_size - 24 - len(dylib_name))
+        chained_cmd = struct.pack("<IIII", 0x80000034, 16, 0x1200, len(fixups))
+        commands = b"".join(segments) + dylib + chained_cmd
+        header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0,
+                             2, 5, len(commands), 0, 0)
+        raw[:32] = header
+        raw[32:32 + len(commands)] = commands
+
+        report = inspect_macho_bytes(bytes(raw))
+        self.assertEqual(report["chained_import_count"], 1)
+        self.assertEqual(report["chained_bind_slot_count"], 1)
+        self.assertEqual(report["chained_rebase_slot_count"], 1)
+        self.assertEqual(report["fixup_slot_count"], 2)
+        self.assertEqual([row["slot_kind"] for row in report["fixup_slots"]],
+                         ["bind", "rebase"])
+        self.assertEqual(report["fixup_slots"][0]["symbol"], "_integrated_symbol")
+        self.assertEqual(report["fixup_slots"][0]["file_offset"], "0x200")
+        self.assertEqual(report["fixup_slots"][1]["file_offset"], "0x208")
+        self.assertEqual(report["duplicate_slot_count"], 0)
+        self.assertFalse(report["mutated"])
+
+
+
 
 class ChainedPointerWalkTests(unittest.TestCase):
     def _fixture(self, pointer_format=2, second_pointer=False, multi_start=False):
