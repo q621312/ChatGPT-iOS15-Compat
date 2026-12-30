@@ -63,6 +63,30 @@ class DemangleImportTests(unittest.TestCase):
         self.assertFalse(row["safe_to_stub"])
         self.assertEqual(row["compatibility_disposition"], "unresolved_blocker")
 
+    def test_reports_platform_specific_framework_presence_without_approving_symbol(self):
+        appintents = build_report(
+            xrefs([hit("_$sIntent", "0x2000", "0x1000",
+                       "/System/Library/Frameworks/AppIntents.framework/AppIntents")]),
+            xrefs([]),
+            {"_$sIntent": "type metadata accessor for AppIntents.IntentModes"},
+        )["symbols"][0]
+        self.assertEqual(appintents["target_framework_state"]["ios15"], "framework_absent")
+        self.assertEqual(
+            appintents["target_framework_state"]["ios16_2"],
+            "framework_present_symbol_availability_unverified",
+        )
+        self.assertEqual(appintents["compatibility_disposition"], "unresolved_blocker")
+        self.assertFalse(appintents["safe_to_stub"])
+
+        finance = build_report(
+            xrefs([]),
+            xrefs([hit("_$sFinance", "0x3000", "0x2000",
+                       "/System/Library/Frameworks/FinanceKit.framework/FinanceKit")]),
+            {"_$sFinance": "enum case for FinanceKit.AuthorizationStatus.denied"},
+        )["symbols"][0]
+        self.assertEqual(finance["target_framework_state"]["ios15"], "framework_absent")
+        self.assertEqual(finance["target_framework_state"]["ios16_2"], "framework_absent")
+
     def test_requires_every_symbol_to_demangle(self):
         doc = xrefs([hit("_$sMissing", "0x2000", "0x1000")])
         with self.assertRaisesRegex(ValueError, "missing demangled result"):
