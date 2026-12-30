@@ -274,7 +274,8 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
     if segment_count > len(segments) or offsets_base + segment_count * 4 > end:
         raise ValueError("starts-in-image segment table is invalid")
 
-    image_base = next((s["vmaddr"] for s in segments if s["name"] == "__TEXT"),\n                      min((s["vmaddr"] for s in segments), default=0))
+    image_base = next((s["vmaddr"] for s in segments if s["name"] == "__TEXT"),
+                      min((s["vmaddr"] for s in segments), default=0))
     bind_slots = []
     pointer_count = 0
 
@@ -295,21 +296,23 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
         if page_count > (info_size - 22) // 2:
             raise ValueError("page-start array exceeds starts-in-segment record")
         page_starts = list(struct.unpack_from("<" + "H" * page_count, raw, info + 22))
-        overflow_base = info + 22 + page_count * 2
-        overflow_count = (info_size - 22 - page_count * 2) // 2
+        page_array_base = info + 22
+        total_page_entries = (info_size - 22) // 2
         segment = segments[seg_index]
         segment_vm_start = image_base + segment_offset
+        if segment_vm_start != segment["vmaddr"]:
+            raise ValueError("chained segment offset does not match Mach-O segment VM address")
 
         for page_index, page_entry in enumerate(page_starts):
             if page_entry == 0xFFFF:
                 continue
             if page_entry & 0x8000:
                 overflow_index = page_entry & 0x7FFF
-                if overflow_index >= overflow_count:
+                if overflow_index < page_count or overflow_index >= total_page_entries:
                     raise ValueError("multi-start overflow index is out of range")
                 starts = []
-                for _ in range(overflow_count - overflow_index):
-                    value = struct.unpack_from("<H", raw, overflow_base + overflow_index * 2)[0]
+                for _ in range(total_page_entries - overflow_index):
+                    value = struct.unpack_from("<H", raw, page_array_base + overflow_index * 2)[0]
                     overflow_index += 1
                     starts.append(value & 0x7FFF)
                     if value & 0x8000:
