@@ -108,7 +108,7 @@ class MachORewriteManifestTests(unittest.TestCase):
             inventory([slot(slot_source="classic_dyld_bind")]), policy(), exports(), "ios15"
         )
         self.assertEqual(result["authorized_import_rewrite_count"], 0)
-        self.assertTrue(any("not_exclusively_chained_fixups" in reason
+        self.assertTrue(any("not_exclusively_chained_bind_fixups" in reason
                             for reason in result["blocked"][0]["reasons"]))
 
     def test_missing_import_index_blocks_rewrite(self):
