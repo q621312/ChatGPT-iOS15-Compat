@@ -44,9 +44,10 @@ class ClassicBindDecoderTests(unittest.TestCase):
             return bytes(out)
 
         stream = (bytes([0x40]) + b"_retained\0"
-                  + bytes([0x70, 0x00, 0x00, 0x90])
-                  + bytes([0x70, 0x00]) + encode_uleb((1 << 64) + 0x30)
-                  + bytes([0x90, 0x70, 0x00, 0x20, 0x90, 0x00]))
+                  + bytes([0x70]) + encode_uleb(0) + bytes([0x90])
+                  + bytes([0x70]) + encode_uleb((1 << 64) + 0x30)
+                  + bytes([0x90, 0x70]) + encode_uleb(0x20)
+                  + bytes([0x90, 0x00]))
         segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x100,
                      "fileoff": 0x200, "filesize": 0x100}]
         errors = []
@@ -55,7 +56,7 @@ class ClassicBindDecoderTests(unittest.TestCase):
         self.assertEqual([row["segment_offset"] for row in rows], [0, 0x20])
         self.assertGreaterEqual(len(errors), 1)
         self.assertIn("unsigned 64-bit", errors[0]["error"])
-        self.assertEqual(errors[0]["stream_offset"], 15)
+        self.assertEqual(errors[0]["stream_offset"], 14)
         self.assertFalse(errors[0]["opcode"] is None)
 
     def test_threaded_bind_is_rejected(self):
