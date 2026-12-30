@@ -147,4 +147,10 @@ class ChainedPointerWalkTests(unittest.TestCase):
         raw, fixups, segments, walk = self._fixture(pointer_format=1)
         with self.assertRaisesRegex(ValueError, "unsupported chained pointer format 1"):
             walk(raw, 0x1200, len(fixups), segments, ["/System/Test.framework/Test"])
-\n    def test_multi_start_overflow_entries_map_each_chain_start(self):\n        raw, fixups, segments, walk = self._fixture(multi_start=True)\n        report = walk(raw, 0x1200, len(fixups), segments, ["/System/Test.framework/Test"])\n        self.assertEqual(report["chain_pointer_count"], 2)\n        self.assertEqual([slot["file_offset"] for slot in report["bind_slots"]],\n                         ["0x200", "0x208"])\n
+
+    def test_multi_start_overflow_entries_map_each_chain_start(self):
+        raw, fixups, segments, walk = self._fixture(multi_start=True)
+        report = walk(raw, 0x1200, len(fixups), segments, ["/System/Test.framework/Test"])
+        self.assertEqual(report["chain_pointer_count"], 2)
+        self.assertEqual([slot["file_offset"] for slot in report["bind_slots"]],
+                         ["0x200", "0x208"])
