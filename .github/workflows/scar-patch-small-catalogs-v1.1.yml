@@ -1,0 +1,115 @@
+name: Patch remaining Encore SVG candidates in MessagesExtension and ChatGPTConversation
+
+on:
+  push:
+    branches: [encore-v1.1-assets-roundtrip]
+    paths:
+      - ".github/workflows/scar-patch-small-catalogs-v1.1.yml"
+      - "scripts/encore_svg_baker.py"
+      - "scripts/bake_all_encore_candidates.py"
+      - "scripts/compare_car_semantics.py"
+      - "scripts/compare_svg_dirs.py"
+      - "tests/test_encore_svg_baker.py"
+      - "tests/test_bake_all_encore_candidates.py"
+      - "tests/test_compare_car_semantics.py"
+      - "tests/test_compare_svg_dirs.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  patch-small-catalogs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run catalog-wide regression tests
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p 'test_encore_svg_baker.py' -v
+          python -m unittest discover -s tests -p 'test_bake_all_encore_candidates.py' -v
+          python -m unittest discover -s tests -p 'test_compare_car_semantics.py' -v
+          python -m unittest discover -s tests -p 'test_compare_svg_dirs.py' -v
+      - name: Download and verify pinned Encore-Lite v1.1 IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.1/ChatGPT.ipa
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/input" "$RUNNER_TEMP/cars" "$RUNNER_TEMP/results"
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" | sha256sum --check -
+          unzip -p "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" Payload/ChatGPT.app/PlugIns/MessagesExtension.appex/Assets.car > "$RUNNER_TEMP/cars/messages-Assets.car"
+          unzip -p "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car > "$RUNNER_TEMP/cars/conversation-Assets.car"
+      - name: Build scar at pinned upstream commit
+        run: |
+          set -euo pipefail
+          git clone https://github.com/theacrat/scar.git "$RUNNER_TEMP/scar-src"
+          git -C "$RUNNER_TEMP/scar-src" checkout 5b77611275909a2a05a6b57511d843485f4311e7
+          test "$(git -C "$RUNNER_TEMP/scar-src" rev-parse HEAD)" = "5b77611275909a2a05a6b57511d843485f4311e7"
+          cargo build --manifest-path "$RUNNER_TEMP/scar-src/Cargo.toml" --release
+          install -m 0755 "$RUNNER_TEMP/scar-src/target/release/scar" "$RUNNER_TEMP/scar"
+      - name: Install independent CoreUI parser and LZFSE decoder
+        run: |
+          set -euo pipefail
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/devcxm/carfile-go/cmd/carfile@v0.8.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          git clone --depth 1 https://github.com/lzfse/lzfse.git "$RUNNER_TEMP/lzfse-src"
+          make -C "$RUNNER_TEMP/lzfse-src" -j2
+          echo "$RUNNER_TEMP/lzfse-src/build/bin" >> "$GITHUB_PATH"
+      - name: Roundtrip and patch both remaining catalogs
+        run: |
+          set -euo pipefail
+          run_catalog() {
+            name="$1"
+            source_car="$2"
+            expected="$3"
+            root="$RUNNER_TEMP/$name"
+            mkdir -p "$root/decompiled" "$root/svg-raw-original" "$root/svg-raw-roundtrip" "$root/svg-original" "$root/svg-roundtrip" "$root/svg-raw-patched" "$root/svg-patched"
+            "$RUNNER_TEMP/scar" info "$source_car" > "$RUNNER_TEMP/results/$name-scar-original.txt"
+            "$RUNNER_TEMP/scar" decompile "$source_car" --out "$root/decompiled"
+            carfile -f raw -i '*.svg' -o "$root/svg-raw-original" "$source_car"
+            "$RUNNER_TEMP/scar" compile "$root/decompiled" --out "$root/roundtrip.car"
+            carfile -f json -o "$root/original-metadata" "$source_car"
+            carfile -f json -o "$root/roundtrip-metadata" "$root/roundtrip.car"
+            python scripts/compare_car_semantics.py "$root/original-metadata/catalog.json" "$root/roundtrip-metadata/catalog.json" --report "$RUNNER_TEMP/results/$name-noedit-semantic-check.json"
+            carfile -f raw -i '*.svg' -o "$root/svg-raw-roundtrip" "$root/roundtrip.car"
+            while IFS= read -r -d '' item; do
+              rel="${item#"$root/svg-raw-original/"}"; dest="$root/svg-original/$rel"; mkdir -p "$(dirname "$dest")"; lzfse -decode -i "$item" -o "$dest"
+            done < <(find "$root/svg-raw-original" -type f -name '*.svg' -print0 | sort -z)
+            while IFS= read -r -d '' item; do
+              rel="${item#"$root/svg-raw-roundtrip/"}"; dest="$root/svg-roundtrip/$rel"; mkdir -p "$(dirname "$dest")"; lzfse -decode -i "$item" -o "$dest"
+            done < <(find "$root/svg-raw-roundtrip" -type f -name '*.svg' -print0 | sort -z)
+            diff -ru "$root/svg-original" "$root/svg-roundtrip" > "$RUNNER_TEMP/results/$name-noedit-svg-diff.txt"
+            python scripts/bake_all_encore_candidates.py "$root/decompiled/data" "$root/svg-raw-original/manifest.json" --expected-count "$expected" --report "$RUNNER_TEMP/results/$name-bake-manifest.json"
+            "$RUNNER_TEMP/scar" compile "$root/decompiled" --out "$root/patched.car"
+            "$RUNNER_TEMP/scar" info "$root/patched.car" > "$RUNNER_TEMP/results/$name-scar-patched.txt"
+            carfile -f json -o "$root/patched-metadata" "$root/patched.car"
+            python scripts/compare_car_semantics.py "$root/original-metadata/catalog.json" "$root/patched-metadata/catalog.json" --report "$RUNNER_TEMP/results/$name-patched-semantic-check.json"
+            carfile -f raw -i '*.svg' -o "$root/svg-raw-patched" "$root/patched.car"
+            while IFS= read -r -d '' item; do
+              rel="${item#"$root/svg-raw-patched/"}"; dest="$root/svg-patched/$rel"; mkdir -p "$(dirname "$dest")"; lzfse -decode -i "$item" -o "$dest"
+            done < <(find "$root/svg-raw-patched" -type f -name '*.svg' -print0 | sort -z)
+            python scripts/compare_svg_dirs.py "$root/svg-original" "$root/svg-patched" --expected-changed-file "$RUNNER_TEMP/results/$name-bake-manifest.json" --report "$RUNNER_TEMP/results/$name-svg-delta-check.json"
+          }
+          run_catalog messages "$RUNNER_TEMP/cars/messages-Assets.car" 54
+          run_catalog conversation "$RUNNER_TEMP/cars/conversation-Assets.car" 18
+      - name: Upload validation evidence (no IPA or CAR binaries)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: encore-v1.1-small-catalogs-validation
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove source IPA and temporary catalog binaries
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/input" "$RUNNER_TEMP/cars" "$RUNNER_TEMP/messages" "$RUNNER_TEMP/conversation" "$RUNNER_TEMP/scar-src" "$RUNNER_TEMP/lzfse-src"
