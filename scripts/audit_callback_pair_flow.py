@@ -113,6 +113,30 @@ def classify_register_entry_preservation(instructions, before_index, register):
     }
 
 
+def nearby_branch_evidence(instructions, index, before=6, after=2):
+    """Capture nearby conditional branches without claiming CFG reachability."""
+    conditional = re.compile(
+        r"^(?P<mnemonic>b\.(?:eq|ne|lt|le|gt|ge|hi|hs|lo|ls|mi|pl|vs|vc)|"
+        r"cbz|cbnz|tbz|tbnz)\s+(?P<operands>.+)$",
+        re.IGNORECASE,
+    )
+    prior = []
+    for row in instructions[max(0, index - before):index]:
+        assembly = row.get("assembly", "").strip()
+        if conditional.match(assembly):
+            prior.append({"instruction": row.get("address"), "assembly": assembly})
+    following = []
+    for row in instructions[index + 1:index + 1 + after]:
+        assembly = row.get("assembly", "").strip()
+        if conditional.match(assembly):
+            following.append({"instruction": row.get("address"), "assembly": assembly})
+    return {
+        "preceding_conditional_branches": prior,
+        "following_conditional_branches": following,
+        "classification": "nearby_branch_evidence_not_control_flow_proof",
+    }
+
+
 def analyze_callback_pairs(data):
     observations = []
     for function in data.get("functions", []):
@@ -234,6 +258,7 @@ def analyze_callback_pairs(data):
                                     "source_offset": (source_offset or "0").strip().lower(),
                                     "destination_offset": (destination_offset or "0").strip().lower(),
                                     "classification": "load_store_then_indirect_call_candidate",
+                                    "branch_evidence": nearby_branch_evidence(instructions, index + 2),
                                 })
             if index + 1 < len(instructions):
                 call = BLR_RE.match(instructions[index + 1].get("assembly", "").strip())
@@ -246,6 +271,7 @@ def analyze_callback_pairs(data):
                         "register_pair": [first, second],
                         "field_offset": (source_offset or "0").strip().lower(),
                         "classification": "field_pair_load_then_indirect_call_candidate",
+                        "branch_evidence": nearby_branch_evidence(instructions, index + 1),
                     })
 
     relay_matches = []
