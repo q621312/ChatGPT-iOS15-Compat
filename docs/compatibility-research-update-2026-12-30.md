@@ -227,3 +227,46 @@ This materially narrows the investigation: the paired callback paths are not unc
 | iOS 15 and iOS 16.2 device installation and feature validation | Not performed |
 
 **Device-verified compatibility remains iOS 15: 0%; iOS 16.2: 0%.** These audit passes establish repeatable static-analysis evidence only; they do not establish launch compatibility.
+
+
+
+## Full-IPA FinanceKit xref/caller correlation and extended branch provenance — 2026-12-30
+
+Run #203 completed successfully on commit \`13eef363bcd9d5dbe5510ac8f957919d9292e539\`:
+
+- Full missing-framework symbol audit: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52675376844 — passed.
+- Static repository checks: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52675376783 — passed.
+- Address-level artifact: \`release-v1-symbol-xref-caller-audit\`, artifact ID \`18209243316\`.
+
+The artifact reports 76 framework-level xref observations across 33 referenced slots:
+- ActivityKit: 55 references / 16 slots.
+- FinanceKit: 13 references / 10 slots.
+- MarketplaceKit: 6 references / 6 slots.
+- libswiftObservation: 2 references / 1 slot.
+- Main executable AppIntents: 99 references / 49 slots.
+
+The caller correlation covers 45 xref functions, matches all 45 caller records, and identifies 36 direct-call edges across 18 functions. This is static correlation; reference counts are not counts of unique runtime API invocations.
+
+The FinanceKit paths are now more specific:
+- In \`0x78eda2c\`, \`bl 0x78ee8b8\` at \`0x78edb88\` is followed by \`tbz w0, #0, 0x78edc38\` at \`0x78edb8c\`. The target \`0x78ee8b8\` has a FinanceKit xref for \`FinanceKit.Store.DataType.financial\`; direct caller records list \`0x78eda2c\` and \`0x78edccc\`.
+- Function \`0x78edccc\` independently calls \`0x78ee8b8\` at \`0x78edce0\`, followed by a test of the returned \`w0\` bit at \`0x78edce4\`.
+- Function \`0x78edf5c\` directly calls \`0x78ff0ec\` at \`0x78edfe8\`. That target also has a FinanceKit xref for \`FinanceKit.Store.DataType.financial\`, and its direct caller records list \`0x78eda2c\` and \`0x78edf5c\`.
+- Function \`0x78edf5c\` calls \`0x78ee090\` at \`0x78ee01c\`. The target function-start record groups five FinanceKit symbol references: \`UpdateFrequency.hourly\`, \`BackgroundDataType.transactions\`, \`accountBalances\`, \`accounts\`, and \`DataType.financial\`. Because several symbols share this function-start attribution bucket, this one call must not be described as five separate API calls.
+
+This gives three distinct function contexts with direct FinanceKit-related call edges and two explicit return-bit tests after calls to the financial data-type constructor target. It substantially strengthens the evidence that FinanceKit code is on concrete internal call paths. It still does not establish launch-time reachability, exact runtime conditions, the precise behavior of the returned bit, or that every path executes on iOS 15/16. It also does not prove that these are the only FinanceKit use sites.
+
+The branch-condition tracer initially used a 32-instruction lookback. The Run #203 artifact showed that this window was too short to recover the early callee-saved \`x21\` load in producer function \`0x78eda2c\`. The tracer has therefore been extended to a bounded 256-instruction same-function scan, and a regression test now places the definition 40 instructions before the branch. This remains a linear nearest-definition heuristic, not CFG-aware reaching-definitions analysis. Static checks for the regression-test commit \`c0317eb13e17579f318c410ac3c9a1976c016efa\` passed (Run #205: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52697491807). The corresponding full-IPA audit is pending at the time of this report.
+
+### Status after this follow-up
+
+| Milestone | Status |
+|---|---|
+| Run #203 full IPA xref/caller audit | Passed |
+| FinanceKit direct caller paths and return-bit branches | Identified in three function contexts |
+| Extended 256-instruction branch-source tracer | Implemented; static checks passed; full-IPA rerun pending |
+| CFG-aware inter-block register dataflow | Not implemented |
+| Complete FinanceKit availability / launch-reachability proof | Incomplete |
+| ABI-safe missing-framework isolation | Incomplete |
+| Modified IPA build and device validation | Not performed |
+
+Device-verified compatibility remains **iOS 15: 0%; iOS 16.2: 0%**. No compatibility patch, signed IPA, or device result is claimed by this static research.
