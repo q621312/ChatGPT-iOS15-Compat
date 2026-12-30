@@ -1,0 +1,25 @@
+name: Compatibility import inventory
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "scripts/build_compat_import_inventory.py"
+      - "tests/test_compat_import_inventory.py"
+      - ".github/workflows/compatibility-import-inventory.yml"
+  pull_request:
+    paths:
+      - "scripts/build_compat_import_inventory.py"
+      - "tests/test_compat_import_inventory.py"
+  workflow_dispatch:
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run symbol inventory regression tests
+        run: python3 -m unittest discover -s tests -p "test_compat_import_inventory.py" -v
