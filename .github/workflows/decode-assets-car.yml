@@ -39,6 +39,12 @@ jobs:
           GOBIN="$RUNNER_TEMP/bin" go install github.com/devcxm/carfile-go/cmd/carfile@v0.8.0
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/bin/carfile" --version
+      - name: Build Apple's LZFSE and LZVN decoder
+        run: |
+          git clone --depth 1 https://github.com/lzfse/lzfse.git "$RUNNER_TEMP/lzfse-src"
+          make -C "$RUNNER_TEMP/lzfse-src" -j2
+          echo "$RUNNER_TEMP/lzfse-src/build/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/lzfse-src/build/bin/lzfse" -h
       - name: Decode metadata and raw SVG resources
         run: |
           mkdir -p "$RUNNER_TEMP/car-output/metadata" "$RUNNER_TEMP/car-output/svg-raw"
@@ -51,6 +57,14 @@ jobs:
               echo "::warning::No matching SVG rendition or raw SVG export failure for $rel; catalog metadata JSON was already generated."
             fi
           done < <(find "$RUNNER_TEMP/car-input" -name Assets.car -type f -print0 | sort -z)
+          mkdir -p "$RUNNER_TEMP/car-output/svg-decoded"
+          while IFS= read -r -d '' svg; do
+            rel="${svg#"$RUNNER_TEMP/car-output/svg-raw/"}"
+            dest="$RUNNER_TEMP/car-output/svg-decoded/$rel"
+            mkdir -p "$(dirname "$dest")"
+            lzfse -decode -i "$svg" -o "$dest"
+          done < <(find "$RUNNER_TEMP/car-output/svg-raw" -type f -name '*.svg' -print0)
+          python scripts/audit_svg_directory.py "$RUNNER_TEMP/car-output/svg-decoded" --json "$RUNNER_TEMP/car-output/svg-transform-audit.json"
           find "$RUNNER_TEMP/car-output" -type f | sort > "$RUNNER_TEMP/car-output/file-index.txt"
       - name: Upload decoded catalog evidence
         uses: actions/upload-artifact@v4
