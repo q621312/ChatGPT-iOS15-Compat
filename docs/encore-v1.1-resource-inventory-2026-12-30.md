@@ -41,12 +41,21 @@ This makes the missing/clipped icon report plausible for some custom SVG symbols
 3. On device, inspect CoreText registered fonts and the actual font descriptors selected for the composer, message body and math rendering.
 4. Compare the same views on iOS 16.2 and a supported current iOS version to separate missing resources from platform rendering differences.
 
+## Repeatable inventory tooling
+
+A read-only checker now lives at `scripts/audit_ipa_resources.py`. It enumerates font files, nested plist font-registration keys, `Assets.car` paths and loose SVG files directly from an IPA ZIP. Synthetic tests cover normal inventories, nested font registration and the explicit non-decoding limitation. It deliberately does not claim to decode CoreUI catalogs or infer runtime font selection. Run it with:
+
+```sh
+python scripts/audit_ipa_resources.py ChatGPT.ipa --json resource-inventory.json
+```
+
 ## Status
 
 - [x] Inspect all IPA paths for font extensions.
 - [x] Inspect all nested plists for font registration keys.
 - [x] Identify and inspect the single bundled OTF.
 - [x] Count compiled asset catalogs and locate custom symbol/SVG names in selected catalogs.
+- [x] Add a repeatable, read-only IPA resource inventory script and synthetic tests.
 - [ ] Fully decode CoreUI catalogs and inspect embedded SVG payloads.
 - [ ] Validate runtime font registration and actual selected font descriptors on device.
 - [ ] Correlate the user's screenshot defects to exact asset names/renditions.
