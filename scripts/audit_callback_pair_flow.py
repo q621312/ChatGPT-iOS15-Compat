@@ -379,6 +379,110 @@ def trace_branch_condition_sources(instructions, branch_index, max_lookback=256)
             "classification": "bounded_linear_nearest_definition_not_cfg_dataflow"}
 
 
+
+def trace_branch_condition_sources_cfg(instructions, branch_index, cfg):
+    """Trace register/NZCV definitions through a bounded intraprocedural CFG.
+
+    Reaching definitions at joins are retained as sets. Calls conservatively
+    clobber caller-saved registers and NZCV; x0 receives a call-return marker.
+    No values, branch outcomes, or callee semantics are evaluated.
+    """
+    branch_asm = instructions[branch_index].get("assembly", "").strip()
+    match = re.match(
+        r"^(?P<mnemonic>b\\.(?:eq|ne|lt|le|gt|ge|hi|hs|lo|ls|mi|pl|vs|vc)|cbz|cbnz|tbz|tbnz)\\s+(?P<operands>.+)$",
+        branch_asm, re.IGNORECASE)
+    if not match or not cfg.get("basic_blocks"):
+        return {"classification": "branch_not_mapped_or_unsupported", "branch_assembly": branch_asm}
+    mnemonic = match.group("mnemonic").lower()
+    tested = []
+    if mnemonic.startswith(("cbz", "cbnz", "tbz", "tbnz")):
+        reg_match = re.match(r"\\s*([xw][0-9]+)", match.group("operands"), re.IGNORECASE)
+        if reg_match:
+            reg = reg_match.group(1).lower()
+            tested.append("x" + reg[1:] if reg.startswith("w") else reg)
+    blocks = cfg["basic_blocks"]
+    target_block = next((b for b in blocks if b["start_index"] <= branch_index <= b["end_index"]), None)
+    if target_block is None:
+        return {"classification": "branch_not_mapped_to_cfg", "branch_assembly": branch_asm}
+    preds = {b["block_index"]: [] for b in blocks}
+    for edge in cfg.get("edges", []):
+        preds.setdefault(edge["to"], []).append(edge["from"])
+    ins, outs = {b["block_index"]: {} for b in blocks}, {b["block_index"]: {} for b in blocks}
+    call_re = re.compile(r"^(?:bl|blr)\\s+", re.IGNORECASE)
+    flags_re = re.compile(r"^(?:cmp|cmn|tst|teq|ccmp|ccmn|adds|subs|ands)\\s+", re.IGNORECASE)
+    caller_saved = {"x" + str(n) for n in range(19)}
+
+    def merge(states):
+        merged = {}
+        for state in states:
+            for reg, defs in state.items():
+                merged.setdefault(reg, set()).update(defs)
+        return merged
+
+    def transfer(state, row, index):
+        result = {reg: set(defs) for reg, defs in state.items()}
+        asm = row.get("assembly", "").strip()
+        if call_re.match(asm):
+            for reg in caller_saved:
+                result.pop(reg, None)
+            result["x0"] = {("call_return", index, row.get("address"), asm)}
+            result.pop("NZCV", None)
+        else:
+            for reg in written_registers(asm):
+                result[reg] = {("instruction", index, row.get("address"), asm)}
+            if flags_re.match(asm):
+                result["NZCV"] = {("instruction", index, row.get("address"), asm)}
+        return result
+
+    limit = max(8, len(blocks) * 4)
+    for _ in range(limit):
+        changed = False
+        for block in blocks:
+            bid = block["block_index"]
+            new_in = merge([outs[p] for p in preds.get(bid, [])])
+            if bid == 0:
+                new_in = merge([new_in, {}])
+            state = {reg: set(defs) for reg, defs in new_in.items()}
+            for idx in range(block["start_index"], block["end_index"] + 1):
+                state = transfer(state, instructions[idx], idx)
+            if new_in != ins[bid] or state != outs[bid]:
+                ins[bid], outs[bid], changed = new_in, state, True
+        if not changed:
+            break
+
+    state = {reg: set(defs) for reg, defs in ins[target_block["block_index"]].items()}
+    for idx in range(target_block["start_index"], branch_index):
+        state = transfer(state, instructions[idx], idx)
+
+    def serialize(reg, definitions):
+        rows = [{"instruction_index": idx, "instruction": addr, "assembly": asm,
+                 "source_kind": "call_return_value" if kind == "call_return" else "instruction_definition"}
+                for kind, idx, addr, asm in sorted(definitions, key=lambda item: item[1])]
+        return {"register": reg, "definitions": rows,
+                "source_kind": ("cfg_reaching_definitions_at_merge" if len(rows) > 1
+                                else "cfg_reaching_definitions" if rows
+                                else "function_entry_value_or_unresolved_predecessor")}
+
+    nzcv_defs = state.get("NZCV", set()) if mnemonic.startswith("b.") else set()
+    return {
+        "branch_assembly": branch_asm,
+        "tested_register_sources": [serialize(reg, state.get(reg, set())) for reg in tested],
+        "nzcv_source": ({"definitions": [
+            {"instruction_index": idx, "instruction": addr, "assembly": asm}
+            for _kind, idx, addr, asm in sorted(nzcv_defs, key=lambda item: item[1])
+        ], "source_kind": "cfg_reaching_nzcv_definitions" if nzcv_defs else "nzcv_entry_or_unresolved"}
+            if mnemonic.startswith("b.") else None),
+        "cfg_block_index": target_block["block_index"],
+        "classification": "bounded_intraprocedural_cfg_reaching_definitions_not_value_evaluation",
+        "limitations": [
+            "register_aliasing_and_partial_register_semantics_are_conservative",
+            "indirect_branch_edges_and_out_of_window_targets_are_unresolved",
+            "call_return_values_are_not_semantically_interpreted",
+            "merged_definitions_are_not_path_condition_evaluated",
+        ],
+    }
+
+
 def annotate_sequence_cfg(sequence, cfg, address_to_index):
     """Attach the bounded CFG block containing a call-site observation."""
     call_index = address_to_index.get(str(sequence.get("call_instruction", "")).lower())
@@ -425,7 +529,7 @@ def annotate_sequence_cfg(sequence, cfg, address_to_index):
                     "branch_block_index": candidate["block_index"],
                     "branch_instruction": candidate["end_address"],
                     "branch_assembly": candidate["terminator_assembly"],
-                    "condition_sources": trace_branch_condition_sources(sequence["_instructions"], candidate["end_index"]),
+                    "condition_sources": trace_branch_condition_sources_cfg(sequence["_instructions"], candidate["end_index"], cfg),
                     "successor_reachability": reachability,
                     "classification": "conditional_branch_controls_call_in_bounded_cfg",
                 })
