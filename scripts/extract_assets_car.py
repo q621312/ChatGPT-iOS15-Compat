@@ -54,7 +54,7 @@ def extract_catalogs(ipa_path: str, output_dir: str) -> dict[str, Any]:
         ],
     }
     (root / "assets-car-manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     return manifest
