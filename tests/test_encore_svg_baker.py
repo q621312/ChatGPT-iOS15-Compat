@@ -65,6 +65,11 @@ class EncoreSVGBakerTests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(status, "missing_sfsymbols_marker")
 
+    def test_rejects_non_uniform_scale(self):
+        result, status = bake_svg(self.svg(matrix='matrix(0.5 0 0 0.75 0 0)'))
+        self.assertIsNone(result)
+        self.assertEqual(status, "non_uniform_or_reflective_scale_unsupported")
+
     def test_rejects_skew_or_rotation(self):
         result, status = bake_svg(self.svg(matrix='matrix(1 0.2 0 1 0 0)'))
         self.assertIsNone(result)
