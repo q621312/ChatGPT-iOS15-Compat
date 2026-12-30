@@ -19,7 +19,7 @@ However, scar's format documentation says its empirically verified corpus is fro
 | theacrat/scar | Decompiles and recompiles Assets.car; documents SVG/raw-data re-encoding, byte-identical preservation of untouched assets, and catalog round-trip tests. | AGPL-3.0-or-later; upstream format evidence focuses on CoreUI 974/975, while target is CoreUI 1011. Its claims need validation on this exact catalog version. |
 | xtool-org/AssetKit | Clean-room .xcassets compiler; documents CoreUI 970 output and SVG rasterization/preserved-vector support. | Rebuilding a full catalog from extracted .xcassets risks dropping unsupported data, rendition fanout, internal references, and original rendition identity. Its documented output target (970) is not a direct match for target 1011. Not selected for surgical patching. |
 
-## Why scar is the leading candidate, but not yet safe
+## Source-level inspection at an immutable upstream revision\n\nThe upstream source was inspected at commit `5b77611275909a2a05a6b57511d843485f4311e7` (Cargo package version `0.5.4`, license `AGPL-3.0-or-later`). The CLI exposes `info`, `decompile`, and `compile`. The compile implementation rebuilds the BOM, CARHEADER, EXTENDED_METADATA, KEYFORMAT, FACETKEYS, BITMAPKEYS and RENDITIONS structures from its manifest. Its `Content::Data` path reads the edited SVG file and writes a RAWD payload using the manifest's LZFSE flag; this is the concrete code path needed for a vector asset edit. The manifest also retains the original CoreUI version and unknown rendition TLVs.\n\nThis source inspection confirms that the project has a real writer and an SVG/raw-data re-encode path; it does not establish that every CoreUI 1011-only field is modeled or preserved. The compiler reconstructs catalog-level structures from its manifest rather than copying the original CAR byte-for-byte, so the full unchanged-round-trip comparison remains mandatory.\n\nPinned source reference: https://github.com/theacrat/scar/tree/5b77611275909a2a05a6b57511d843485f4311e7\n\n## Why scar is the leading candidate, but not yet safe
 
 Upstream scar documents:
 - decompile and compile round-trip workflow.
@@ -32,7 +32,7 @@ Those are exactly the properties needed for a narrow edit of the five ChatGPT sy
 
 ## Required smoke-test gates before any catalog rewrite
 
-1. Pin scar to an immutable commit and verify the source archive/checksum.
+1. Use the inspected immutable revision `5b77611275909a2a05a6b57511d843485f4311e7` (Cargo 0.5.4); verify the fetched source/archive checksum before the workflow uses it.
 2. Build/run it in a disposable GitHub Actions workspace; do not add its source to this repository.
 3. Run scar info on the exact CoreUI 1011 app-level catalog and the ChatGPT framework catalog.
 4. Run decompile → compile with no edits; require successful parse and compare the full asset/rendition census, all catalog metadata, and payload bytes for every rendition.
