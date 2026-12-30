@@ -95,7 +95,7 @@ The exact-pattern transform candidates are concentrated in four catalogs:
 | ChatGPTConversation `Assets.car` | 18 | 18 |
 | **Total** | **4,860** | **5,010** |
 
-The two smaller catalogs passed no-edit scar round-trip, semantic metadata comparison, and decoded-SVG byte comparison before their 54 and 18 candidate edits. Their individual patch validations also passed. The remaining 161 SVG payloads in the other 36 catalogs have no matching Encore transform candidate and are left untouched. The full four-catalog combined build plus Apple assetutil check is running in [run 52763521103](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52763521103).
+The two smaller catalogs passed no-edit scar round-trip, semantic metadata comparison, and decoded-SVG byte comparison before their 54 and 18 candidate edits. Their individual patch validations also passed. The remaining 161 SVG payloads in the other 36 catalogs have no matching Encore transform candidate and are left untouched. The full four-catalog combined build plus Linux verification passed in [run 52763521103](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52763521103): all 4,860 candidates baked, all four semantic metadata checks passed, and all four SVG delta checks matched their exact expected file lists. Its macOS Apple assetutil job is queued.
 
 ## 3. iOS 15 versus iOS 16.2 import-strength boundary
 
@@ -141,5 +141,5 @@ The offline SVG preprocessing output is therefore the most direct route to repro
 - ChatGPT.framework target-symbol modification: passed; all 45 expected SVG renditions changed and no other SVG changed.
 - Original app/framework catalogs accepted by Apple assetutil: passed.
 - Patched app/framework catalogs accepted by Apple assetutil: passed; 45 and 4,743 Vector Glyph records preserved.
-- Patched MessagesExtension/ChatGPTConversation Apple assetutil validation: pending.
+- Patched MessagesExtension/ChatGPTConversation Apple assetutil validation: queued in the combined all-4,860 run.
 - New IPA build/sign/release: not performed.
