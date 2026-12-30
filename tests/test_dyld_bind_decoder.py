@@ -100,7 +100,7 @@ class MachOWalkerTests(unittest.TestCase):
 
 
 class ChainedPointerWalkTests(unittest.TestCase):
-    def _fixture(self, pointer_format=2, second_pointer=False):
+    def _fixture(self, pointer_format=2, second_pointer=False, multi_start=False):
         from scripts.dyld_bind_decoder import walk_chained_pointer_slots
 
         raw = bytearray(0x1400)
@@ -147,3 +147,4 @@ class ChainedPointerWalkTests(unittest.TestCase):
         raw, fixups, segments, walk = self._fixture(pointer_format=1)
         with self.assertRaisesRegex(ValueError, "unsupported chained pointer format 1"):
             walk(raw, 0x1200, len(fixups), segments, ["/System/Test.framework/Test"])
+\n    def test_multi_start_overflow_entries_map_each_chain_start(self):\n        raw, fixups, segments, walk = self._fixture(multi_start=True)\n        report = walk(raw, 0x1200, len(fixups), segments, ["/System/Test.framework/Test"])\n        self.assertEqual(report["chain_pointer_count"], 2)\n        self.assertEqual([slot["file_offset"] for slot in report["bind_slots"]],\n                         ["0x200", "0x208"])\n
