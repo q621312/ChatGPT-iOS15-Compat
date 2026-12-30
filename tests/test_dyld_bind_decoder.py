@@ -102,7 +102,7 @@ class MachOWalkerTests(unittest.TestCase):
         from scripts.dyld_bind_decoder import inspect_macho_bytes
 
         raw = bytearray(0x1400)
-        struct.pack_into("<Q", raw, 0x200, (1 << 63))
+        struct.pack_into("<Q", raw, 0x200, (1 << 63) | (2 << 51))
         struct.pack_into("<Q", raw, 0x208, 0x1234)
         starts_image = struct.pack("<I3I", 3, 0, 16, 0)
         starts_segment = (struct.pack("<IHHQIH", 24, 0x1000, 2,
