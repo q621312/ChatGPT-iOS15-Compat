@@ -76,8 +76,8 @@ jobs:
           "$RUNNER_TEMP/scar" info "$root/rebuilt.car" > "$root/scar-info-rebuilt.txt"
           carfile -f json -o "$root/original-metadata" "$source_car"
           carfile -f json -o "$root/rebuilt-metadata" "$root/rebuilt.car"
-                    python scripts/compare_car_semantics.py "$root/original-metadata/catalog.json" "$root/rebuilt-metadata/catalog.json" --report "$root/semantic-metadata-check.json"Y
-                    mkdir -p "$root/svg-raw-original" "$root/svg-raw-rebuilt" "$root/svg-original" "$root/svg-rebuilt"
+          python scripts/compare_car_semantics.py "$root/original-metadata/catalog.json" "$root/rebuilt-metadata/catalog.json" --report "$root/semantic-metadata-check.json"
+          mkdir -p "$root/svg-raw-original" "$root/svg-raw-rebuilt" "$root/svg-original" "$root/svg-rebuilt"
           carfile -f raw -i '*.svg' -o "$root/svg-raw-original" "$source_car"
           carfile -f raw -i '*.svg' -o "$root/svg-raw-rebuilt" "$root/rebuilt.car"
           while IFS= read -r -d '' item; do
