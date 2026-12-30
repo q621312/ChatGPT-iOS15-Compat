@@ -121,9 +121,11 @@ def trace_register_origin(instructions, before_index, register, depth=0, visited
     """
     register = register.lower()
     visited = set() if visited is None else set(visited)
-    if depth > 5 or register in visited:
-        return {"classification": "trace_depth_or_cycle_limit", "register": register}
-    visited.add(register)
+    trace_key = (register, before_index)
+    if depth > 8 or trace_key in visited:
+        return {"classification": "trace_depth_or_cycle_limit", "register": register,
+                "before_index": before_index}
+    visited.add(trace_key)
     number = int(register[1:]) if register.startswith("x") and register[1:].isdigit() else -1
     caller_saved = 0 <= number <= 18
 
