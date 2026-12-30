@@ -36,3 +36,10 @@ The output still needs a follow-up analysis pass to:
 4. only then implement a narrowly scoped standalone preprocessing strategy.
 
 No visual or runtime compatibility conclusion is drawn from the extraction alone.
+
+
+## First hosted decoder execution
+
+The first hosted run verified the public IPA checksum and extracted all 40 catalogs. The pinned `carfile-go v0.8.0` installation succeeded, and the metadata pass successfully parsed the large `ChatGPT.framework/Assets_Assets.bundle/Assets.car` catalog. Its raw SVG-filter pass reported 4,898 extracted items for that catalog, while a later small feature catalog had no matching `*.svg` rendition and returned a non-zero status. This was a no-match handling issue, not an IPA checksum or decoder-install failure.
+
+The workflow was adjusted to continue when an individual catalog has no SVG matches, retaining the metadata JSON already generated for that catalog. The next run is expected to complete the remaining 40-catalog scan and publish its artifact. The first run did not upload an artifact because the shell stopped on the no-match return code.
