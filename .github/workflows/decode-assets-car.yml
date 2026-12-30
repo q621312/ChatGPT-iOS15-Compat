@@ -65,6 +65,8 @@ jobs:
             lzfse -decode -i "$svg" -o "$dest"
           done < <(find "$RUNNER_TEMP/car-output/svg-raw" -type f -name '*.svg' -print0)
           python scripts/audit_svg_directory.py "$RUNNER_TEMP/car-output/svg-decoded" --json "$RUNNER_TEMP/car-output/svg-transform-audit.json"
+          python scripts/preprocess_svg_directory.py "$RUNNER_TEMP/car-output/svg-decoded" "$RUNNER_TEMP/car-output/svg-baked"
+          python scripts/audit_svg_directory.py "$RUNNER_TEMP/car-output/svg-baked" --json "$RUNNER_TEMP/car-output/svg-baked-audit.json"
           find "$RUNNER_TEMP/car-output" -type f | sort > "$RUNNER_TEMP/car-output/file-index.txt"
       - name: Audit CoreUI versions and target symbol rendition layouts
         run: |
