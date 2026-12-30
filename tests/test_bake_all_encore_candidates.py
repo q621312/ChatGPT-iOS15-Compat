@@ -22,7 +22,7 @@ class BakeAllEncoreCandidatesTests(unittest.TestCase):
             data = root / "data"
             data.mkdir()
             (data / "012-dot-blossie.svg").write_bytes(candidate_svg())
-            (data / "013-unmatched.svg").write_text("<svg><path d='M0 0'/></svg>")
+            (data / "013-unmatched.svg").write_text("<svg>" + (" " * 70) + "</svg>")
             manifest = root / "raw-manifest.json"
             manifest.write_text(json.dumps({
                 "files": [
