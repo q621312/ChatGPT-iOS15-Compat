@@ -52,7 +52,7 @@ def ordinal_name(ordinal, dylibs):
 
 
 def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=8,
-                       tolerate_invalid=False, errors_out=None):
+                       tolerate_invalid=False, errors_out=None, recovery_out=None):
     """Decode classic dyld bind opcodes.
 
     Strict mode remains the default. Audit mode retains valid slots before
