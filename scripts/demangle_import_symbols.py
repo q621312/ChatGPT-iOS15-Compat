@@ -30,14 +30,23 @@ def validate_xrefs(document: dict[str, Any], label: str) -> None:
 
 
 def classify_demangled_name(name: str) -> str:
+    """Classify demangled Swift symbols without making compatibility decisions."""
     if name.startswith("async function pointer"):
         return "swift_async_entrypoint"
     if name.startswith("protocol conformance descriptor") or name.startswith("protocol witness table"):
         return "swift_conformance_metadata"
+    if name.startswith("protocol descriptor"):
+        return "swift_protocol_descriptor"
+    if name.startswith("nominal type descriptor"):
+        return "swift_nominal_type_descriptor"
     if name.startswith("type metadata accessor") or name.startswith("opaque type descriptor"):
         return "swift_type_metadata"
     if name.startswith("enum case for") or name.startswith("static "):
         return "swift_enum_or_static_value"
+    if ".init(" in name or name.endswith(".init()"):
+        return "swift_initializer"
+    if name.startswith(("Observation.", "Observation ")):
+        return "swift_function_or_method"
     return "unclassified_swift_symbol"
 
 
