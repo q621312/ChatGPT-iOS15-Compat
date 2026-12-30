@@ -51,11 +51,14 @@ class ClassicBindDecoderTests(unittest.TestCase):
         segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x100,
                      "fileoff": 0x200, "filesize": 0x100}]
         errors = []
+        recovery = {}
         rows = decode_bind_stream(stream, segments, [], tolerate_invalid=True,
-                                   errors_out=errors)
+                                   errors_out=errors, recovery_out=recovery)
         self.assertEqual([row["segment_offset"] for row in rows], [0, 0x20])
-        self.assertGreaterEqual(len(errors), 1)
+        self.assertEqual(len(errors), 1)
         self.assertIn("unsigned 64-bit", errors[0]["error"])
+        self.assertEqual(errors[0]["operand_hex"], bytes([0xb0, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02]).hex())
+        self.assertEqual(recovery["skipped_bind_operations_after_invalid_offset"], 1)
         self.assertEqual(errors[0]["stream_offset"], 14)
         self.assertFalse(errors[0]["opcode"] is None)
 
