@@ -20,6 +20,7 @@ on:
       - "tests/test_fixup_slot_inventory.py"
       - "tests/test_provider_review_matrix.py"
       - "tests/test_stub_callsite_inventory.py"
+      - "tests/test_stub_callsite_macho.py"
       - "tests/test_plan_import_rewrites.py"
       - "tests/test_demangle_import_symbols.py"
       - "tests/test_compatibility_policy.py"
@@ -70,6 +71,8 @@ jobs:
         run: python3 -m unittest discover -s tests -p "test_fixup_slot_inventory.py" -v
       - name: Run provider review matrix regression tests
         run: python3 -m unittest discover -s tests -p "test_provider_review_matrix.py" -v
+      - name: Run ARM64 stub callsite Mach-O regression tests
+        run: python3 -m unittest discover -s tests -p "test_stub_callsite_macho.py" -v
       - name: Run FAT/FAT64 ARM64 slice selection regression tests
         run: python3 -m unittest discover -s tests -p "test_audit_ipa_machos.py" -v
 
