@@ -164,3 +164,27 @@ A second pass over the same Run #182 artifact correlated the two callback-flow f
 This caller-edge evidence materially narrows the lead: the two functions with the paired field stores/loads also have direct calls to functions whose code contains FinanceKit symbol references. This is stronger than proximity between an indirect branch and an import slot. It still does not establish that the call path is startup-reachable, that the indirect callback target itself is a FinanceKit API, or that the functions are executed on every launch. The static caller records and symbol xrefs are evidence of code-level dependency, not runtime execution.
 
 The next analysis target is to trace callers and control-flow predecessors into `0x78eda2c` and `0x78edf5c`, determine whether the FinanceKit-referencing functions are guarded by availability checks or feature gates, and map those guards to the missing-framework strong imports. No compatibility patch is justified until this path and its ABI boundary are understood.
+
+
+## Conditional-branch target indexing — verified full-IPA follow-up
+
+The callback-pair analyzer now records nearby conditional branch instructions around each relay/dispatch call and resolves branch destinations to instruction indices when the destination is present in the selected function's disassembly window. This is deliberately bounded evidence, not a complete control-flow graph.
+
+The full IPA audit on commit `67eda29a56657b3f1033584bab2ca20cb8657d8d` completed successfully:
+
+- Static validation Run: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52664499928 — passed.
+- Full missing-framework / callback-flow audit Run: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52664500020 — passed.
+- Address-level artifact: `release-v1-symbol-xref-caller-audit`, artifact ID `18204909394`.
+
+The resulting callback-flow artifact reports:
+- 17 callback-pair observations;
+- 2 producer relay sequences;
+- 3 consumer dispatch sequences;
+- 2 cross-function relay/dispatch shape matches;
+- 2 matched field offsets: `0x198` and `0x1a8`.
+
+For the two producer sequences in function `0x78eda2c`, nearby conditional branches target instruction indices at or after the indirect call site. In the consumer function `0x78edf5c`, the `0x198` dispatch has a preceding conditional branch whose target resolves before the call, while the `0x1a8` dispatch has preceding branches targeting at or after the call. These observations nominate distinct control-flow regions for further analysis; they do not establish whether the call is taken, whether the branch condition is true at runtime, or whether the producer and consumer share an object instance.
+
+The branch-target indexer has explicit regression coverage for resolving destinations before and after a call. It does not yet build basic blocks, resolve all unconditional/indirect branches, compute dominance, or prove call reachability. The next static-analysis step is to build a bounded per-function control-flow graph and trace the x22 entry value through caller/callee boundaries, rather than infer callback identity from matching offsets.
+
+**Compatibility status is unchanged:** no ABI-safe patch has been made, no modified IPA has been installed, and no iOS 15 / iOS 16.2 device validation has been performed. Device-verified compatibility remains iOS 15: 0%; iOS 16.2: 0%.
