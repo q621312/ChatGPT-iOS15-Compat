@@ -141,6 +141,31 @@ def test_tracks_loaded_function_pointer_when_copied_to_another_object_field():
     }]
 
 
+def test_traces_object_base_register_to_stack_restored_callee_saved_value():
+    lines = [
+        "a100: ldp x22, x23, [sp, #0x30]",
+        "a104: ldr x8, [x22, #0x60]",
+        "a108: blr x8",
+    ]
+    result = scan_indirect_branches(lines, [0xa100], [0xa100])
+    origin = result["targets"][0]["sites"][0]["base_register_origin"]
+    assert origin["classification"] == "memory_loaded_register"
+    assert origin["memory_base_register"] == "sp"
+    assert origin["memory_offset"] == "0x30"
+    assert origin["memory_base_origin"]["classification"] == "stack_pointer"
+
+
+def test_base_register_trace_stops_at_caller_saved_call_clobber():
+    lines = [
+        "a200: bl helper",
+        "a204: ldr x8, [x9, #0x18]",
+        "a208: blr x8",
+    ]
+    result = scan_indirect_branches(lines, [0xa200], [0xa200])
+    origin = result["targets"][0]["sites"][0]["base_register_origin"]
+    assert origin["classification"] == "clobbered_by_call_before_visible_definition"
+
+
 def test_does_not_trace_past_register_redefinition():
     lines = [
         "9000: ldr x8, [x22, #0x60]",
