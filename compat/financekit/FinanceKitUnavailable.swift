@@ -16,7 +16,7 @@ public enum AuthorizationStatus {
     case denied
 }
 
-public final class Store {
+public final class FinanceStore {
     public enum DataType {
         case financialData
     }
