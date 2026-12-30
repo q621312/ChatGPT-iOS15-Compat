@@ -270,3 +270,30 @@ The branch-condition tracer initially used a 32-instruction lookback. The Run #2
 | Modified IPA build and device validation | Not performed |
 
 Device-verified compatibility remains **iOS 15: 0%; iOS 16.2: 0%**. No compatibility patch, signed IPA, or device result is claimed by this static research.
+
+
+
+## Main-executable AppIntents call-site inventory — Run #203 artifact
+
+The same pinned-IPA artifact also provides a more complete AppIntents picture for the main executable:
+
+- 99 xref observations across 49 referenced slots.
+- 92 xref function records; all 92 have matching caller records.
+- 141 direct-call edges across 34 functions with at least one direct caller.
+- No unmatched caller records.
+
+Representative AppIntents symbol families in the address-level xref inventory include:
+- \`IntentParameter.requestValue\` async entrypoint.
+- \`EntityQuery.suggestedEntities\` and \`EntityQuery.results\` async entrypoints.
+- \`ForegroundContinuableIntent.requestToContinueInForeground\`.
+- \`IntentFile.withFile\` async entrypoint.
+- \`CSSearchableIndex.indexAppEntities\` async entrypoint.
+- \`IntentModes\`, \`IntentAuthenticationPolicy\`, \`IntentExecutionTargets\`, and \`InputConnectionBehavior\` metadata / enum references.
+
+This is not a small isolated optional symbol: the main executable contains multiple AppIntents feature families, and caller records show numerous direct caller edges. The evidence points to a substantial AppIntents integration surface. However, the 99 observations include repeated references and metadata/witness/async entrypoint references; they are not 99 independent runtime calls. Caller edges likewise do not prove startup execution.
+
+Compatibility implication:
+- For iOS 15, AppIntents itself is an absent-framework dependency in this build, and the broad reference surface makes a one-symbol shim or simple minimum-version edit indefensible. A safe iOS 15 design would need to isolate the complete AppIntents-dependent feature surface, including metadata/conformance and async entrypoints, while preserving the non-AppIntents app path.
+- For iOS 16.2, the framework exists, but this inventory alone does not establish that every referenced API is available in 16.2. Individual symbol availability and Swift ABI/metadata dependencies still need to be mapped before treating the AppIntents dependency as safe.
+
+The next AppIntents analysis should group references by feature family and correlate their containing functions with callers and metadata/conformance records. This should precede any weak-linking or stub work.
