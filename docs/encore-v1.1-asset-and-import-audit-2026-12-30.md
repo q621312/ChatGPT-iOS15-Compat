@@ -106,13 +106,12 @@ The offline SVG preprocessing output is therefore the most direct route to repro
 
 ## 5. Next gates
 
-1. Complete the pinned scar no-edit round-trip on the app-level CoreUI 1011 catalog and the ChatGPT framework CoreUI 1011 catalog.
-2. Require carfile-go to parse both rebuilt catalogs and require exact metadata/rendition census equality.
-3. Require decoded SVG payloads to compare byte-for-byte after the no-edit round-trip.
-4. Only if those gates pass, modify one disposable target SVG rendition and recompile one disposable catalog.
-5. Verify that only the intended rendition changes, all sibling variants and unrelated renditions remain unchanged, and both scar and carfile-go can parse the result.
-6. Do not repack or sign a new IPA until the CoreUI 1011 round-trip and single-rendition edit gates pass.
-7. Keep keyboard presentation and long-chat latency as a separate device-trace investigation; the UIKit selector inventory does not establish a keyboard-pipeline fix.
+1. Complete Apple's `assetutil` parse of both patched CoreUI 1011 catalogs. The original catalogs already pass; the patched-catalog run is in progress.
+2. Preserve the current 90-rendition offline patch as a disposable intermediate until Apple's parser check passes.
+3. If the Apple parser check passes, prepare visual SVG render previews for the five target symbol families and inspect baseline alignment/appearance.
+4. Only after those checks, request explicit approval before assembling a new IPA. No IPA build, signing, or release is authorized by this research run.
+5. Device validation on the iPhone 12 mini/iOS 16.2 is still required to confirm that the icons actually render in the affected ChatGPT screens.
+6. Keep keyboard presentation and long-chat latency as a separate device-trace investigation; the UIKit selector inventory does not establish a keyboard-pipeline fix.
 
 ## Status
 
@@ -123,5 +122,9 @@ The offline SVG preprocessing output is therefore the most direct route to repro
 - Encore dylib initializer resolution/disassembly: complete for 56/56 entries.
 - iOS 15 strong-framework dependency blocker: identified.
 - CoreUI 1011 unchanged scar round-trip: passed for both app and ChatGPT.framework catalogs.
-- App-level Assets.car target-symbol modification: passed in a disposable copy; framework target-symbol modification is being validated.
+- Single-rendition isolated SVG edit: passed; exactly one file changed.
+- App-level target-symbol modification: passed; all 45 expected SVG renditions changed and no other SVG changed.
+- ChatGPT.framework target-symbol modification: passed; all 45 expected SVG renditions changed and no other SVG changed.
+- Original catalogs accepted by Apple assetutil: passed.
+- Patched catalogs accepted by Apple assetutil: pending.
 - New IPA build/sign/release: not performed.
