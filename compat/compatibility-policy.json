@@ -1,0 +1,360 @@
+{
+  "schema_version": 1,
+  "baseline": {
+    "bundle_id": "com.openai.chat",
+    "version": "1.2026.342",
+    "build": "48893747825",
+    "minimum_os": "18.0",
+    "architectures": [
+      "arm64"
+    ],
+    "cryptid": 0,
+    "targets": [
+      "ios15",
+      "ios16_2"
+    ],
+    "device_validation": {
+      "ios15": "not_performed",
+      "ios16_2": "not_performed"
+    }
+  },
+  "research_reference": {
+    "project": "px86-dev/Encore-Lite",
+    "repository": "https://github.com/px86-dev/Encore-Lite",
+    "license": "GPL-3.0",
+    "reviewed_material": [
+      "README.md",
+      "docs/IOS15.md",
+      "docs/REWRITE-IOS16.md",
+      "docs/RUNTIME.md",
+      "scripts/rewrite_app.py",
+      "scripts/inert_module.py",
+      "shims/mobile/WeakAvailability.c",
+      "tweak/patcher/rewrite.cpp"
+    ],
+    "reuse_policy": "Architecture and documented behavior reviewed; no Encore-Lite source code copied into this repository."
+  },
+  "rewrite_invariants": {
+    "require_decrypted_macho": true,
+    "require_thin_arm64": true,
+    "require_supported_fixup_format": true,
+    "verify_actual_compat_exports_before_redirect": true,
+    "preserve_weak_import_flag_unless_abi_reviewed": true,
+    "never_zero_stub_metadata_or_witness_symbols": true,
+    "never_zero_stub_feature_frameworks_without_proven_feature_gate": true,
+    "keep_original_bundle_and_rollback_manifest": true,
+    "no_minimum_os_only_patch": true
+  },
+  "dependencies": [
+    {
+      "name": "AppIntents",
+      "provider": "/System/Library/Frameworks/AppIntents.framework/AppIntents",
+      "evidence": {
+        "main_executable_references": 99,
+        "main_executable_slots": 49,
+        "main_executable_functions_with_direct_callers": 34,
+        "main_executable_direct_caller_edges": 141,
+        "symbol_families": [
+          "IntentParameter.requestValue",
+          "EntityQuery.suggestedEntities",
+          "EntityQuery.results",
+          "ForegroundContinuableIntent.requestToContinueInForeground",
+          "IntentFile.withFile",
+          "CSSearchableIndex.indexAppEntities",
+          "IntentModes",
+          "IntentAuthenticationPolicy",
+          "IntentExecutionTargets",
+          "InputConnectionBehavior"
+        ],
+        "caller_analysis": {
+          "xref_functions": 92,
+          "functions_with_direct_callers": 34,
+          "direct_caller_edges": 141,
+          "source_artifacts": "main-xref-callers.json",
+          "interpretation": "Direct BL caller correlation to xref-containing function starts only; does not establish runtime reachability, launch criticality, or feature-gate dominance."
+        }
+      },
+      "availability": {
+        "ios15": "absent",
+        "ios16_2": "framework_present_symbol_availability_unverified"
+      },
+      "disposition": {
+        "ios15": "feature_surface_isolation_required",
+        "ios16_2": "per_symbol_availability_and_swift_abi_audit"
+      },
+      "implementation_status": "not_started",
+      "safe_action": "Do not redirect or stub this framework globally. On iOS 15, inventory every AppIntents call, metadata/conformance reference, extension and registration path; only then isolate the feature surface. An inert interface is acceptable only if the non-AppIntents application path is proven independent.",
+      "forbidden_shortcuts": [
+        "global_zero_return_stubs",
+        "weakening_all_AppIntents_imports",
+        "assuming_framework_presence_means_all_APIs_exist_on_ios16_2"
+      ]
+    },
+    {
+      "name": "ActivityKit",
+      "provider": "/System/Library/Frameworks/ActivityKit.framework/ActivityKit",
+      "evidence": {
+        "framework_references": 55,
+        "framework_slots": 16,
+        "caller_analysis": {
+          "xref_functions": 34,
+          "functions_with_direct_callers": 14,
+          "direct_caller_edges": 30,
+          "source_artifacts": "framework-xref-callers.json",
+          "interpretation": "Direct BL caller correlation to xref-containing function starts only; does not establish runtime reachability, launch criticality, or feature-gate dominance."
+        }
+      },
+      "availability": {
+        "ios15": "absent",
+        "ios16_2": "framework_present_symbol_availability_unverified"
+      },
+      "disposition": {
+        "ios15": "inert_feature_module_candidate",
+        "ios16_2": "per_symbol_availability_audit"
+      },
+      "implementation_status": "not_started",
+      "safe_action": "For iOS 15, an inert interface may be considered only after proving Live Activity and widget entry points are feature-gated; declare Live Activities unavailable. On iOS 16.2, preserve native ActivityKit and audit each referenced symbol.",
+      "forbidden_shortcuts": [
+        "pretending_live_activities_work_on_ios15",
+        "global_zero_return_stubs_for_metadata_or_witnesses"
+      ]
+    },
+    {
+      "name": "FinanceKit",
+      "provider": "/System/Library/Frameworks/FinanceKit.framework/FinanceKit",
+      "evidence": {
+        "framework_references": 13,
+        "framework_slots": 10,
+        "candidate_function_contexts": [
+          "0x78eda2c",
+          "0x78edccc",
+          "0x78edf5c"
+        ],
+        "candidate_financial_data_target": "0x78ee8b8",
+        "candidate_financial_data_target_also_called_at": [
+          "0x78edb88",
+          "0x78edce0"
+        ],
+        "return_bit_tests": [
+          "0x78edb8c: tbz w0",
+          "0x78edce4: tbz w0"
+        ],
+        "caveat": "Static caller/xref correlation only; it does not prove launch-time reachability or the semantic meaning of the tested bit.",
+        "imported_symbols": [
+          "_$s10FinanceKit0A5StoreC15UpdateFrequencyO6hourlyyA2EmFWC",
+          "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO12transactionsyA2EmFWC",
+          "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO15accountBalancesyA2EmFWC",
+          "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO8accountsyA2EmFWC",
+          "_$s10FinanceKit0A5StoreC19authorizationStatusAA013AuthorizationE0OyYaKFTu",
+          "_$s10FinanceKit0A5StoreC20requestAuthorizationAA0E6StatusOyYaKFTu",
+          "_$s10FinanceKit0A5StoreC8DataTypeO09financialD0yA2EmFWC",
+          "_$s10FinanceKit19AuthorizationStatusO10authorizedyA2CmFWC",
+          "_$s10FinanceKit19AuthorizationStatusO13notDeterminedyA2CmFWC",
+          "_$s10FinanceKit19AuthorizationStatusO6deniedyA2CmFWC"
+        ],
+        "imported_symbol_count": 10,
+        "async_authorization_entrypoints": [
+          "_$s10FinanceKit0A5StoreC19authorizationStatusAA013AuthorizationE0OyYaKFTu",
+          "_$s10FinanceKit0A5StoreC20requestAuthorizationAA0E6StatusOyYaKFTu"
+        ],
+        "is_data_available_imported": false,
+        "call_target_symbol_buckets": {
+          "0x78ee090": [
+            "_$s10FinanceKit0A5StoreC15UpdateFrequencyO6hourlyyA2EmFWC",
+            "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO12transactionsyA2EmFWC",
+            "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO15accountBalancesyA2EmFWC",
+            "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO8accountsyA2EmFWC",
+            "_$s10FinanceKit0A5StoreC8DataTypeO09financialD0yA2EmFWC"
+          ],
+          "0x78ee8b8": [
+            "_$s10FinanceKit0A5StoreC8DataTypeO09financialD0yA2EmFWC"
+          ],
+          "0x78eea64": [
+            "_$s10FinanceKit0A5StoreC19authorizationStatusAA013AuthorizationE0OyYaKFTu"
+          ],
+          "0x78eeb18": [
+            "_$s10FinanceKit19AuthorizationStatusO10authorizedyA2CmFWC",
+            "_$s10FinanceKit19AuthorizationStatusO13notDeterminedyA2CmFWC",
+            "_$s10FinanceKit19AuthorizationStatusO6deniedyA2CmFWC"
+          ],
+          "0x78eed04": [
+            "_$s10FinanceKit0A5StoreC20requestAuthorizationAA0E6StatusOyYaKFTu"
+          ],
+          "0x78eedb0": [
+            "_$s10FinanceKit19AuthorizationStatusO10authorizedyA2CmFWC"
+          ],
+          "0x78ff0ec": [
+            "_$s10FinanceKit0A5StoreC8DataTypeO09financialD0yA2EmFWC"
+          ]
+        },
+        "demangled_type_name": "FinanceKit.FinanceStore",
+        "demangling_tool": "swift-demangle (Apple Swift toolchain)",
+        "caller_analysis": {
+          "xref_functions": 7,
+          "functions_with_direct_callers": 3,
+          "direct_caller_edges": 5,
+          "source_artifacts": "framework-xref-callers.json",
+          "interpretation": "Direct BL caller correlation to xref-containing function starts only; does not establish runtime reachability, launch criticality, or feature-gate dominance."
+        }
+      },
+      "availability": {
+        "ios15": "absent",
+        "ios16_2": "absent"
+      },
+      "disposition": {
+        "ios15": "async_authorization_semantics_and_feature_gate_proof_required",
+        "ios16_2": "async_authorization_semantics_and_feature_gate_proof_required"
+      },
+      "implementation_status": "prototype_source_written_unbuilt",
+      "safe_action": "The audited binary imports authorizationStatus() and requestAuthorization() async entrypoints plus DataType and AuthorizationStatus enum cases. It does not import isDataAvailable(). Encore's documented false-isDataAvailable shim is therefore not a direct match. Before writing a replacement, resolve the async Swift ABI, enum layout, callers and whether denied/notDetermined states dominate all FinanceKit data operations. Otherwise leave the FinanceKit path blocked. A narrowly scoped Swift source prototype now declares the exact observed enum cases and async authorization methods, returning denied; it remains unbuilt and must not be linked until mangled exports and runtime ABI are checked.",
+      "forbidden_shortcuts": [
+        "weakening_all_FinanceKit_imports",
+        "zero_returning_arbitrary_FinanceKit_symbols",
+        "assuming_the_two_tbz_sites_prove_a_complete_guard",
+        "assuming_Encore_isDataAvailable_shim_matches_this_binary"
+      ],
+      "symbol_dispositions": {
+        "_$s10FinanceKit0A5StoreC15UpdateFrequencyO6hourlyyA2EmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Swift enum case reference; must match enum metadata and case representation."
+        },
+        "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO12transactionsyA2EmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Swift enum case reference; must match enum metadata and case representation."
+        },
+        "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO15accountBalancesyA2EmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Swift enum case reference; must match enum metadata and case representation."
+        },
+        "_$s10FinanceKit0A5StoreC18BackgroundDataTypeO8accountsyA2EmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Swift enum case reference; must match enum metadata and case representation."
+        },
+        "_$s10FinanceKit0A5StoreC19authorizationStatusAA013AuthorizationE0OyYaKFTu": {
+          "kind": "swift_async_throwing_method",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Async throwing method; verify resume function, continuation ABI, error convention and enum result layout."
+        },
+        "_$s10FinanceKit0A5StoreC20requestAuthorizationAA0E6StatusOyYaKFTu": {
+          "kind": "swift_async_throwing_method",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Async throwing method; verify resume function, continuation ABI, error convention and enum result layout."
+        },
+        "_$s10FinanceKit0A5StoreC8DataTypeO09financialD0yA2EmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Feature discriminator; prove all consumers are gated before representing financialData as unavailable."
+        },
+        "_$s10FinanceKit19AuthorizationStatusO10authorizedyA2CmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Authorization enum case; representation and exhaustive-switch behavior must be checked."
+        },
+        "_$s10FinanceKit19AuthorizationStatusO13notDeterminedyA2CmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Authorization enum case; representation and exhaustive-switch behavior must be checked."
+        },
+        "_$s10FinanceKit19AuthorizationStatusO6deniedyA2CmFWC": {
+          "kind": "swift_enum_case",
+          "ios15": "blocked_no_framework",
+          "ios16_2": "blocked_no_framework",
+          "abi_review": "required",
+          "implementation_status": "unresolved",
+          "reason": "Authorization enum case; representation and exhaustive-switch behavior must be checked."
+        }
+      }
+    },
+    {
+      "name": "MarketplaceKit",
+      "provider": "/System/Library/Frameworks/MarketplaceKit.framework/MarketplaceKit",
+      "evidence": {
+        "framework_references": 6,
+        "framework_slots": 6,
+        "caller_analysis": {
+          "xref_functions": 2,
+          "functions_with_direct_callers": 1,
+          "direct_caller_edges": 1,
+          "source_artifacts": "framework-xref-callers.json",
+          "interpretation": "Direct BL caller correlation to xref-containing function starts only; does not establish runtime reachability, launch criticality, or feature-gate dominance."
+        }
+      },
+      "availability": {
+        "ios15": "absent",
+        "ios16_2": "absent"
+      },
+      "disposition": {
+        "ios15": "symbol_semantics_and_receipt_path_required",
+        "ios16_2": "symbol_semantics_and_receipt_path_required"
+      },
+      "implementation_status": "not_started",
+      "safe_action": "Identify the exact MarketplaceKit symbols, callers and receipt/environment checks. Do not fabricate App Store or TestFlight state without proving the consuming logic and expected enum ABI.",
+      "forbidden_shortcuts": [
+        "blanket_framework_stub",
+        "unverified_distribution_environment_spoof"
+      ]
+    },
+    {
+      "name": "libswiftObservation",
+      "provider": "/usr/lib/swift/libswiftObservation.dylib",
+      "evidence": {
+        "framework_references": 2,
+        "framework_slots": 1,
+        "reported_observation_bind_sites": 207,
+        "caveat": "Bind-site count is not a count of independently reachable calls.",
+        "caller_analysis": {
+          "xref_functions": 2,
+          "functions_with_direct_callers": 0,
+          "direct_caller_edges": 0,
+          "source_artifacts": "framework-xref-callers.json",
+          "interpretation": "Direct BL caller correlation to xref-containing function starts only; does not establish runtime reachability, launch criticality, or feature-gate dominance."
+        }
+      },
+      "availability": {
+        "ios15": "absent",
+        "ios16_2": "absent"
+      },
+      "disposition": {
+        "ios15": "runtime_backport_required",
+        "ios16_2": "runtime_backport_required"
+      },
+      "implementation_status": "not_started",
+      "safe_action": "Implement or independently validate the Observation runtime surface actually imported by the app, including registrar invalidation and SwiftUI graph refresh semantics. Do not replace Observation with inert empty symbols: observable state changes must propagate to views.",
+      "forbidden_shortcuts": [
+        "empty_framework_without_runtime_semantics",
+        "zero_returning_observation_witness_or_metadata_symbols"
+      ]
+    }
+  ]
+}

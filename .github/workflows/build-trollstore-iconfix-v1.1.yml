@@ -1,0 +1,99 @@
+name: Build TrollStore icon-fix test package (Encore v1.1)
+
+on:
+  push:
+    branches: [encore-compat-layer]
+    paths:
+      - ".github/workflows/build-trollstore-iconfix-v1.1.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build-trollstore-package:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - name: Download four validated patched CoreUI catalogs
+        uses: actions/download-artifact@v4
+        with:
+          name: encore-v1.1-all-4860-patched-cars
+          repository: q621312/ChatGPT-iOS15-Compat
+          run-id: 52763521103
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/patched-cars
+      - name: Download and verify pinned Encore v1.1 IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.1/ChatGPT.ipa
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/source" "$RUNNER_TEMP/work" "$RUNNER_TEMP/output"
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/source/ChatGPT-encore-v1.1.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/source/ChatGPT-encore-v1.1.ipa" | shasum -a 256 --check -
+          for name in app framework messages conversation; do
+            test -s "$RUNNER_TEMP/patched-cars/$name-Assets.car"
+          done
+          unzip -q "$RUNNER_TEMP/source/ChatGPT-encore-v1.1.ipa" -d "$RUNNER_TEMP/work/unpacked"
+      - name: Replace only the four validated Assets.car resources
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/work/unpacked/Payload/ChatGPT.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/assetutil-baseline" "$RUNNER_TEMP/assetutil-patched"
+          xcrun --find assetutil
+          # Capture warnings from the untouched source catalogs before replacement.
+          xcrun assetutil --info "$APP/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-baseline/app.stderr"
+          xcrun assetutil --info "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-baseline/framework.stderr"
+          xcrun assetutil --info "$APP/PlugIns/MessagesExtension.appex/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-baseline/messages.stderr"
+          xcrun assetutil --info "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-baseline/conversation.stderr"
+          cp "$RUNNER_TEMP/patched-cars/app-Assets.car" "$APP/Assets.car"
+          cp "$RUNNER_TEMP/patched-cars/framework-Assets.car" "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car"
+          cp "$RUNNER_TEMP/patched-cars/messages-Assets.car" "$APP/PlugIns/MessagesExtension.appex/Assets.car"
+          cp "$RUNNER_TEMP/patched-cars/conversation-Assets.car" "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car"
+          xcrun assetutil --info "$APP/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-patched/app.stderr"
+          xcrun assetutil --info "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-patched/framework.stderr"
+          xcrun assetutil --info "$APP/PlugIns/MessagesExtension.appex/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-patched/messages.stderr"
+          xcrun assetutil --info "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car" > /dev/null 2> "$RUNNER_TEMP/assetutil-patched/conversation.stderr"
+          for name in app framework messages conversation; do
+            if ! cmp -s "$RUNNER_TEMP/assetutil-baseline/$name.stderr" "$RUNNER_TEMP/assetutil-patched/$name.stderr"; then
+              echo "assetutil warnings changed for $name; refusing to package an unverified catalog" >&2
+              diff -u "$RUNNER_TEMP/assetutil-baseline/$name.stderr" "$RUNNER_TEMP/assetutil-patched/$name.stderr" || true
+              exit 1
+            fi
+          done
+      - name: Ad-hoc re-sign modified app and nested code, preserving entitlements
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/work/unpacked/Payload/ChatGPT.app"
+          codesign --force --deep --sign - --preserve-metadata=entitlements,flags,runtime --timestamp=none "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -Fx 'com.openai.chat'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -Fx '1.2026.342'
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" | grep -Fx '16.2'
+      - name: Package IPA and TrollStore TIPA
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/work/unpacked"
+          /usr/bin/zip -qry "$RUNNER_TEMP/output/ChatGPT-1.2026.342-iOS16.2-IconFix.ipa" Payload
+          cp "$RUNNER_TEMP/output/ChatGPT-1.2026.342-iOS16.2-IconFix.ipa" "$RUNNER_TEMP/output/ChatGPT-1.2026.342-iOS16.2-IconFix.tipa"
+          unzip -t "$RUNNER_TEMP/output/ChatGPT-1.2026.342-iOS16.2-IconFix.tipa"
+          shasum -a 256 "$RUNNER_TEMP/output/ChatGPT-1.2026.342-iOS16.2-IconFix.ipa" "$RUNNER_TEMP/output/ChatGPT-1.2026.342-iOS16.2-IconFix.tipa" > "$RUNNER_TEMP/output/SHA256SUMS.txt"
+          cat > "$RUNNER_TEMP/output/BUILD-NOTES.txt" <<'EOF'
+          ChatGPT 1.2026.342 Encore-Lite v1.1 + offline SVG icon resource repair
+          Target: iOS 16.2 and later; TrollStore test build.
+          Four Assets.car catalogs replaced: app, ChatGPT.framework, MessagesExtension, ChatGPTConversation.
+          4,860 Encore-compatible SVG candidates were baked and independently validated.
+          App was ad-hoc re-signed recursively with existing entitlements preserved, then deep signature verification was run.
+          IPA and TIPA are byte-identical archives; TIPA is the TrollStore-oriented filename only.
+          This package has not been installed or device-tested. Keep the original v1.1 IPA for rollback.
+          EOF
+      - name: Upload installable test packages and build evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatGPT-1.2026.342-iOS16.2-IconFix-TrollStore
+          path: ${{ runner.temp }}/output/
+          if-no-files-found: error
+          retention-days: 14

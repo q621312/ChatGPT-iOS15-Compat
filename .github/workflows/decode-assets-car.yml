@@ -1,0 +1,82 @@
+name: Decode ChatGPT Assets.car
+
+on:
+  push:
+    branches: [encore-compat-layer]
+    paths:
+      - .github/workflows/decode-assets-car.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - name: Download and verify the v1.1 IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.1/ChatGPT.ipa
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+        run: |
+          mkdir -p "$RUNNER_TEMP/input"
+          curl --fail --location --retry 3 "$IPA_URL" -o "$RUNNER_TEMP/input/ChatGPT.ipa"
+          echo "$EXPECTED_SHA256  $RUNNER_TEMP/input/ChatGPT.ipa" | sha256sum --check -
+      - name: Extract all compiled asset catalogs
+        run: |
+          python scripts/extract_assets_car.py "$RUNNER_TEMP/input/ChatGPT.ipa" "$RUNNER_TEMP/car-input"
+          test "$(find "$RUNNER_TEMP/car-input" -name Assets.car -type f | wc -l)" -eq 40
+      - name: Install pinned CoreUI catalog decoder
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/devcxm/carfile-go/cmd/carfile@v0.8.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/carfile" --version
+      - name: Build Apple's LZFSE and LZVN decoder
+        run: |
+          git clone --depth 1 https://github.com/lzfse/lzfse.git "$RUNNER_TEMP/lzfse-src"
+          make -C "$RUNNER_TEMP/lzfse-src" -j2
+          echo "$RUNNER_TEMP/lzfse-src/build/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/lzfse-src/build/bin/lzfse" -h
+      - name: Decode metadata and raw SVG resources
+        run: |
+          mkdir -p "$RUNNER_TEMP/car-output/metadata" "$RUNNER_TEMP/car-output/svg-raw"
+          while IFS= read -r -d '' car; do
+            rel="${car#"$RUNNER_TEMP/car-input/"}"
+            slug="$(printf '%s' "$rel" | tr '/ ' '__')"
+            mkdir -p "$RUNNER_TEMP/car-output/metadata/$slug" "$RUNNER_TEMP/car-output/svg-raw/$slug"
+            carfile -f json -o "$RUNNER_TEMP/car-output/metadata/$slug" "$car"
+            if ! carfile -f raw -i '*.svg' -o "$RUNNER_TEMP/car-output/svg-raw/$slug" "$car"; then
+              echo "::warning::No matching SVG rendition or raw SVG export failure for $rel; catalog metadata JSON was already generated."
+            fi
+          done < <(find "$RUNNER_TEMP/car-input" -name Assets.car -type f -print0 | sort -z)
+          mkdir -p "$RUNNER_TEMP/car-output/svg-decoded"
+          while IFS= read -r -d '' svg; do
+            rel="${svg#"$RUNNER_TEMP/car-output/svg-raw/"}"
+            dest="$RUNNER_TEMP/car-output/svg-decoded/$rel"
+            mkdir -p "$(dirname "$dest")"
+            lzfse -decode -i "$svg" -o "$dest"
+          done < <(find "$RUNNER_TEMP/car-output/svg-raw" -type f -name '*.svg' -print0)
+          python scripts/audit_svg_directory.py "$RUNNER_TEMP/car-output/svg-decoded" --json "$RUNNER_TEMP/car-output/svg-transform-audit.json"
+          python scripts/preprocess_svg_directory.py "$RUNNER_TEMP/car-output/svg-decoded" "$RUNNER_TEMP/car-output/svg-baked"
+          python scripts/audit_svg_directory.py "$RUNNER_TEMP/car-output/svg-baked" --json "$RUNNER_TEMP/car-output/svg-baked-audit.json"
+          find "$RUNNER_TEMP/car-output" -type f | sort > "$RUNNER_TEMP/car-output/file-index.txt"
+      - name: Audit CoreUI versions and target symbol rendition layouts
+        run: |
+          python scripts/audit_car_metadata.py "$RUNNER_TEMP/car-output/metadata" --json "$RUNNER_TEMP/car-output/car-metadata-audit.json"
+      - name: Upload decoded catalog evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatgpt-v1.1-assets-car-analysis
+          path: |
+            ${{ runner.temp }}/car-input/assets-car-manifest.json
+            ${{ runner.temp }}/car-output/
+          if-no-files-found: error
+          retention-days: 14

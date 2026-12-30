@@ -1,0 +1,165 @@
+name: Compatibility policy validation
+# Synthetic dyld import decoder tests run without the private IPA.
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "compat/compatibility-policy.json"
+      - "scripts/validate_compatibility_policy.py"
+      - "scripts/build_compat_import_inventory.py"
+      - "scripts/demangle_import_symbols.py"
+      - "scripts/plan_import_rewrites.py"
+      - "scripts/dyld_bind_decoder.py"
+      - "scripts/audit_ipa_machos.py"
+      - "scripts/build_fixup_slot_inventory.py"
+      - "scripts/build_provider_review_matrix.py"
+      - "scripts/build_stub_callsite_inventory.py"
+      - "scripts/build_provider_callsite_summary.py"
+      - "scripts/build_macho_rewrite_manifest.py"
+      - "tests/test_dyld_bind_decoder.py"
+      - "tests/test_audit_ipa_machos.py"
+      - "tests/test_fixup_slot_inventory.py"
+      - "tests/test_provider_review_matrix.py"
+      - "tests/test_stub_callsite_inventory.py"
+      - "tests/test_stub_callsite_macho.py"
+      - "tests/test_provider_callsite_summary.py"
+      - "tests/test_macho_rewrite_manifest.py"
+      - "tests/test_plan_import_rewrites.py"
+      - "tests/test_demangle_import_symbols.py"
+      - "tests/test_compatibility_policy.py"
+      - "tests/test_compat_import_inventory.py"
+      - "tests/test_financekit_shim_contract.py"
+      - "tests/test_runtime_export_probe_contract.py"
+      - "runtime-probe/**"
+      - ".github/workflows/compatibility-policy.yml"
+  pull_request:
+    paths:
+      - "compat/compatibility-policy.json"
+      - "scripts/validate_compatibility_policy.py"
+      - "scripts/build_compat_import_inventory.py"
+      - "scripts/plan_import_rewrites.py"
+      - "scripts/dyld_bind_decoder.py"
+      - "scripts/audit_ipa_machos.py"
+      - "tests/test_dyld_bind_decoder.py"
+      - "tests/test_plan_import_rewrites.py"
+      - "tests/test_compatibility_policy.py"
+      - "tests/test_compat_import_inventory.py"
+      - "tests/test_financekit_shim_contract.py"
+      - ".github/workflows/compatibility-policy.yml"
+  workflow_dispatch:
+
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate evidence-gated compatibility policy
+        run: python3 scripts/validate_compatibility_policy.py
+      - name: Run runtime export probe safety-contract tests
+        run: python3 -m unittest discover -s tests -p "test_runtime_export_probe_contract.py" -v
+      - name: Run compatibility policy regression tests
+        run: python3 -m unittest discover -s tests -p "test_compatibility_policy.py" -v
+      - name: Run symbol-level import inventory regression tests
+        run: python3 -m unittest discover -s tests -p "test_compat_import_inventory.py" -v
+      - name: Run FinanceKit shim contract checks
+        run: python3 -m unittest discover -s tests -p "test_financekit_shim_contract.py" -v
+      - name: Run Swift symbol demangling regression tests
+        run: python3 -m unittest discover -s tests -p "test_demangle_import_symbols.py" -v
+      - name: Run dry-run import rewrite planner regression tests
+        run: python3 -m unittest discover -s tests -p "test_plan_import_rewrites.py" -v
+      - name: Compile Mach-O audit and fixup inventory tools
+        run: python3 -m py_compile scripts/dyld_bind_decoder.py scripts/audit_ipa_machos.py scripts/build_fixup_slot_inventory.py scripts/build_stub_callsite_inventory.py scripts/build_provider_callsite_summary.py
+      - name: Run dyld bind and chained-import decoder regression tests
+        run: python3 -m unittest discover -s tests -p "test_dyld_bind_decoder.py" -v
+      - name: Run real fixup slot policy-join regression tests
+        run: python3 -m unittest discover -s tests -p "test_fixup_slot_inventory.py" -v
+      - name: Run provider review matrix regression tests
+        run: python3 -m unittest discover -s tests -p "test_provider_review_matrix.py" -v
+      - name: Run ARM64 stub callsite Mach-O regression tests
+        run: python3 -m unittest discover -s tests -p "test_stub_callsite_macho.py" -v
+      - name: Run provider callsite summary regression tests
+        run: python3 -m unittest discover -s tests -p "test_provider_callsite_summary.py" -v
+      - name: Compile Encore-style rewrite manifest planner
+        run: python3 -m py_compile scripts/build_macho_rewrite_manifest.py
+      - name: Run Encore-style exact chained-import rewrite manifest tests
+        run: python3 -m unittest discover -s tests -p "test_macho_rewrite_manifest.py" -v
+      - name: Run FAT/FAT64 ARM64 slice selection regression tests
+        run: python3 -m unittest discover -s tests -p "test_audit_ipa_machos.py" -v
+
+  original-ipa-audit:
+    needs: policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download and verify the exact v1.0.0 original IPA
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.0.0/ChatGPT_1.2026.342.ipa" \
+            --output /tmp/ChatGPT_1.2026.342.ipa
+          echo "cee7a761ba17d570b27a7551db10a3e1e37803cd7c06a84c573bdd47d871b286  /tmp/ChatGPT_1.2026.342.ipa" | sha256sum --check
+      - name: Audit all thin arm64 Mach-O images without modifying the IPA
+        run: |
+          mkdir -p audit-output
+          python3 scripts/audit_ipa_machos.py \
+            --ipa /tmp/ChatGPT_1.2026.342.ipa \
+            --output audit-output/chatgpt-v1-macho-fixup-audit.json
+      - name: Scan direct ARM64 BL calls to imported symbol stubs
+        run: |
+          python3 scripts/build_stub_callsite_inventory.py \
+            --ipa /tmp/ChatGPT_1.2026.342.ipa \
+            --summary-only \
+            --output audit-output/chatgpt-v1-stub-callsite-inventory.json
+      - name: Upload the read-only Mach-O audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatgpt-v1-original-ipa-macho-fixup-audit
+          path: |
+            audit-output/chatgpt-v1-macho-fixup-audit.json
+            audit-output/chatgpt-v1-stub-callsite-inventory.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Join exact fixup slots to the symbol-level policy
+        run: |
+          python3 scripts/build_fixup_slot_inventory.py \
+            --audit audit-output/chatgpt-v1-macho-fixup-audit.json \
+            --policy compat/compatibility-policy.json \
+            --target ios15 \
+            --out audit-output/fixup-slot-inventory-ios15.json
+          python3 scripts/build_fixup_slot_inventory.py \
+            --audit audit-output/chatgpt-v1-macho-fixup-audit.json \
+            --policy compat/compatibility-policy.json \
+            --target ios16_2 \
+            --out audit-output/fixup-slot-inventory-ios16_2.json
+      - name: Build AppIntents per-image and per-symbol review matrix
+        run: |
+          python3 scripts/build_provider_review_matrix.py \
+            --ios15 audit-output/fixup-slot-inventory-ios15.json \
+            --ios16-2 audit-output/fixup-slot-inventory-ios16_2.json \
+            --json-out audit-output/appintents-review-matrix.json \
+            --markdown-out audit-output/appintents-review-matrix.md
+      - name: Join provider imports to direct callsite counts
+        run: |
+          python3 scripts/build_provider_callsite_summary.py \
+            --matrix audit-output/appintents-review-matrix.json \
+            --callsites audit-output/chatgpt-v1-stub-callsite-inventory.json \
+            --output audit-output/appintents-callsite-summary.json
+      - name: Upload policy-linked inventories and AppIntents review matrix
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatgpt-v1-policy-linked-fixup-slots
+          path: |
+            audit-output/fixup-slot-inventory-ios15.json
+            audit-output/fixup-slot-inventory-ios16_2.json
+            audit-output/appintents-review-matrix.json
+            audit-output/appintents-review-matrix.md
+            audit-output/appintents-callsite-summary.json
+          if-no-files-found: error
+          retention-days: 14

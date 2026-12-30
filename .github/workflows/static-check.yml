@@ -2,7 +2,7 @@ name: Static repository checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, encore-compat-layer]
   pull_request:
   workflow_dispatch:
 
