@@ -1,0 +1,45 @@
+name: Inventory all Mach-O startup metadata in Encore-Lite v1.1
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/audit-encore-v1.1-all-images.yml"
+      - "scripts/audit_startup_metadata.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download and verify Encore-Lite v1.1 patched IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.1/ChatGPT.ipa
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa" | sha256sum --check -
+      - name: Inventory startup and Objective-C/Swift metadata across every Mach-O image
+        run: |
+          set -euo pipefail
+          python scripts/audit_startup_metadata.py "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa" --all-binaries --json "$RUNNER_TEMP/encore-v1.1-all-image-startup-metadata.json"
+          python -m json.tool "$RUNNER_TEMP/encore-v1.1-all-image-startup-metadata.json" > /dev/null
+      - name: Upload machine-readable evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: encore-v1.1-all-image-startup-metadata
+          path: ${{ runner.temp }}/encore-v1.1-all-image-startup-metadata.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove downloaded patched IPA
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ChatGPT-encore-v1.1.ipa"
