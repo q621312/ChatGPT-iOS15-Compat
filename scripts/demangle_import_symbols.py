@@ -41,6 +41,20 @@ def classify_demangled_name(name: str) -> str:
     return "unclassified_swift_symbol"
 
 
+def target_framework_state(provider: str) -> dict[str, str]:
+    if "AppIntents.framework" in provider or "ActivityKit.framework" in provider:
+        return {
+            "ios15": "framework_absent",
+            "ios16_2": "framework_present_symbol_availability_unverified",
+        }
+    if "FinanceKit.framework" in provider or "MarketplaceKit.framework" in provider:
+        return {"ios15": "framework_absent", "ios16_2": "framework_absent"}
+    if "libswiftObservation" in provider:
+        return {"ios15": "runtime_library_absent", "ios16_2": "runtime_library_absent"}
+    return {"ios15": "provider_availability_unclassified",
+            "ios16_2": "provider_availability_unclassified"}
+
+
 def build_report(main: dict[str, Any], frameworks: dict[str, Any],
                  demangled_by_symbol: dict[str, str],
                  audit_run: dict[str, str] | None = None) -> dict[str, Any]:
@@ -67,6 +81,7 @@ def build_report(main: dict[str, Any], frameworks: dict[str, Any],
             "instruction_addresses": sorted({h["instruction"] for h in hits}),
             "function_addresses": sorted({h["function_address"] for h in hits}),
             "abi_review": "required",
+            "target_framework_state": target_framework_state(provider),
             "compatibility_disposition": "unresolved_blocker",
             "safe_to_stub": False,
         })
