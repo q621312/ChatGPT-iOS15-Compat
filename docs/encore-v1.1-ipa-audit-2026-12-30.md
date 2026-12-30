@@ -37,7 +37,7 @@ All seven report an iOS 16.0 Mach-O deployment target in this export.
 
 ### EncoreApps16 is part of the direct load graph
 
-EncoreApps16.dylib is a strong LC_LOAD_DYLIB dependency in 12 of the 22 parsed Mach-O images. This includes the main executable, ChatGPT.framework, OpenAIXPlat.framework and multiple app extensions. The paths are expressed relative to each loading image, for example:
+EncoreApps16.dylib is a strong LC_LOAD_DYLIB dependency in 14 of the 22 parsed Mach-O images. This includes the main executable, ChatGPT.framework, OpenAIXPlat.framework and multiple app extensions. The paths are expressed relative to each loading image, for example:
 
 - Main executable: @loader_path/Frameworks/e/EncoreApps16.dylib
 - Frameworks/extensions: @loader_path/../../Frameworks/e/EncoreApps16.dylib
