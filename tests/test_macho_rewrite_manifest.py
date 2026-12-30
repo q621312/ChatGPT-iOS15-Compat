@@ -18,7 +18,8 @@ def slot(**overrides):
         "image_slice": "arm64",
         "file_offset": 4096,
         "vm_address": 0x100001000,
-        "stream_kind": "chained",
+        "slot_source": "chained_fixups",
+        "slot_kind": "bind",
         "import_index": 7,
         "library_ordinal": 3,
         "pointer_format": 2,
@@ -104,7 +105,7 @@ class MachORewriteManifestTests(unittest.TestCase):
 
     def test_classic_bind_slot_is_not_planned_by_chained_rewriter(self):
         result = build_manifest(
-            inventory([slot(stream_kind="classic_bind")]), policy(), exports(), "ios15"
+            inventory([slot(slot_source="classic_dyld_bind")]), policy(), exports(), "ios15"
         )
         self.assertEqual(result["authorized_import_rewrite_count"], 0)
         self.assertTrue(any("not_exclusively_chained_fixups" in reason
