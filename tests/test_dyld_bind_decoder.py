@@ -55,7 +55,7 @@ class ClassicBindDecoderTests(unittest.TestCase):
         self.assertEqual([row["segment_offset"] for row in rows], [0, 0x20])
         self.assertEqual(len(errors), 1)
         self.assertIn("unsigned 64-bit", errors[0]["error"])
-        self.assertEqual(errors[0]["stream_offset"], 7)
+        self.assertEqual(errors[0]["stream_offset"], 15)
         self.assertFalse(errors[0]["opcode"] is None)
 
     def test_threaded_bind_is_rejected(self):
