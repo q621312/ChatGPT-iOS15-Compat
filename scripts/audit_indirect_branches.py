@@ -93,6 +93,9 @@ def classify_indirect_site(register, preceding_instructions):
                 "field_offset": (offset or "0").strip(),
                 "paired_destination": paired,
                 "function_scope_stores": stores,
+                "base_register_origin": trace_register_origin(
+                    preceding_instructions, load_index, base.lower()
+                ),
             }
 
         # Stop at a possible redefinition; never attribute an older load
@@ -108,6 +111,87 @@ def classify_indirect_site(register, preceding_instructions):
             break
 
     return {"classification": "unresolved_indirect_target", "symbol": None}
+
+def trace_register_origin(instructions, before_index, register, depth=0, visited=None):
+    """Trace a base register's last visible definition conservatively.
+
+    This follows only simple same-function register aliases and address/load
+    chains. It stops at calls that may clobber caller-saved registers and never
+    treats an inherited value or memory load as a resolved object identity.
+    """
+    register = register.lower()
+    visited = set() if visited is None else set(visited)
+    if depth > 5 or register in visited:
+        return {"classification": "trace_depth_or_cycle_limit", "register": register}
+    visited.add(register)
+    number = int(register[1:]) if register.startswith("x") and register[1:].isdigit() else -1
+    caller_saved = 0 <= number <= 18
+
+    for index in range(before_index - 1, -1, -1):
+        assembly = instructions[index].get("assembly", "").split(";", 1)[0].strip().lower()
+        parts = assembly.split(None, 1)
+        if not parts:
+            continue
+        mnemonic = parts[0]
+        operands = parts[1] if len(parts) > 1 else ""
+
+        if mnemonic in CALL_MNEMONICS and caller_saved:
+            return {
+                "classification": "clobbered_by_call_before_visible_definition",
+                "register": register,
+                "call_instruction": instructions[index].get("address"),
+            }
+
+        destinations = []
+        if mnemonic in {"ldp", "ldnp"}:
+            match = re.match(r"\s*(x\d+|w\d+)\s*,\s*(x\d+|w\d+)", operands)
+            if match:
+                destinations = [match.group(1), match.group(2)]
+        elif mnemonic not in {"str", "stur", "stp", "stnp", "cmp", "cmn", "tst", "b", "bl", "blr", "ret", "nop"}:
+            match = re.match(r"\s*(x\d+|w\d+)\s*,", operands)
+            if match:
+                destinations = [match.group(1)]
+
+        normalized = {("x" + item[1:] if item.startswith("w") else item) for item in destinations}
+        if register not in normalized:
+            continue
+
+        row = {"instruction": instructions[index].get("address"),
+               "assembly": instructions[index].get("assembly")}
+        if mnemonic in {"mov", "orr"}:
+            source_match = re.match(r"\s*(?:x\d+|w\d+)\s*,\s*(x\d+|w\d+)\b", operands)
+            if source_match:
+                source = source_match.group(1).lower()
+                source = "x" + source[1:] if source.startswith("w") else source
+                return {"classification": "register_alias", "register": register,
+                        "definition": row,
+                        "source_origin": trace_register_origin(instructions, index, source, depth + 1, visited)}
+        if mnemonic in {"adr", "adrp"}:
+            return {"classification": "pc_relative_address", "register": register, "definition": row}
+        if mnemonic in {"add", "sub"}:
+            match = re.match(r"\s*(?:x\d+|w\d+)\s*,\s*(x\d+|w\d+)\s*,\s*([^,]+)", operands)
+            if match:
+                source = match.group(1).lower()
+                source = "x" + source[1:] if source.startswith("w") else source
+                return {"classification": "derived_from_register", "register": register,
+                        "immediate_or_offset": match.group(2).strip(), "definition": row,
+                        "source_origin": trace_register_origin(instructions, index, source, depth + 1, visited)}
+        if mnemonic in {"ldr", "ldur", "ldrsw", "ldp", "ldnp"}:
+            memory = re.search(r"\[\s*(x\d+|sp)(?:\s*,\s*#?([^\]]+))?\s*\]", operands)
+            if memory:
+                base, offset = memory.groups()
+                base = base.lower()
+                base_origin = ({"classification": "stack_pointer", "register": "sp"}
+                               if base == "sp" else
+                               trace_register_origin(instructions, index, base, depth + 1, visited))
+                return {"classification": "memory_loaded_register", "register": register,
+                        "definition": row, "memory_base_register": base,
+                        "memory_offset": (offset or "0").strip(),
+                        "memory_base_origin": base_origin}
+        return {"classification": "other_register_definition", "register": register, "definition": row}
+
+    return {"classification": "inherited_at_function_entry", "register": register}
+
 
 def scan_indirect_branches(lines, function_starts, targets):
     targets = set(targets)
