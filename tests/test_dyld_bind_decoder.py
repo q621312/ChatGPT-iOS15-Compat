@@ -87,6 +87,8 @@ class ClassicBindDecoderTests(unittest.TestCase):
         self.assertEqual(errors[0]["previous_segment_offset"], (1 << 64) - 4)
         self.assertEqual(errors[0]["delta"], 8)
         self.assertEqual(errors[0]["operand_hex"], encode_uleb(8).hex())
+        self.assertIn(encode_uleb(8).hex(), errors[0]["stream_context_hex"])
+        self.assertIn("last_segment_set_context_hex", errors[0])
         self.assertEqual(recovery["skipped_bind_operations_after_invalid_offset"], 1)
 
     def test_address_delta_past_segment_invalidates_until_next_segment_reset(self):
