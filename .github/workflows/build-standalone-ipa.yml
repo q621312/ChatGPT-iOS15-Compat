@@ -1,0 +1,117 @@
+name: Build single standalone TrollStore IPA (Encore v1.1 + SVG asset fix)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-standalone-ipa.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    # Reuse the successful Reynard Run #44 Apple runner family.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Download pinned Encore-Lite v1.1 source IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.1/ChatGPT.ipa
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/input" "$RUNNER_TEMP/patched-cars" "$RUNNER_TEMP/work" "$RUNNER_TEMP/output"
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" | shasum -a 256 --check -
+
+      - name: Download the already-validated 4,860-SVG patched catalog artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: encore-v1.1-all-4860-patched-cars
+          repository: q621312/ChatGPT-iOS15-Compat
+          run-id: 52763521103
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/patched-cars
+
+      - name: Verify patched catalog artifact and replace the four catalogs
+        env:
+          EXPECTED_ARTIFACT_SHA256: 5a87f50e2960d98f0c3b3da6a7927b331fe9d493adc6f66c384a6565408e6094
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/patched-cars/app-Assets.car"
+          test -s "$RUNNER_TEMP/patched-cars/framework-Assets.car"
+          test -s "$RUNNER_TEMP/patched-cars/messages-Assets.car"
+          test -s "$RUNNER_TEMP/patched-cars/conversation-Assets.car"
+          mkdir -p "$RUNNER_TEMP/work/source"
+          cd "$RUNNER_TEMP/work/source"
+          unzip -q "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa"
+          APP="Payload/ChatGPT.app"
+          test -d "$APP"
+          cp "$RUNNER_TEMP/patched-cars/app-Assets.car" "$APP/Assets.car"
+          cp "$RUNNER_TEMP/patched-cars/framework-Assets.car" "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car"
+          cp "$RUNNER_TEMP/patched-cars/messages-Assets.car" "$APP/PlugIns/MessagesExtension.appex/Assets.car"
+          cp "$RUNNER_TEMP/patched-cars/conversation-Assets.car" "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car"
+          test -s "$APP/Assets.car"
+          test -s "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car"
+          test -s "$APP/PlugIns/MessagesExtension.appex/Assets.car"
+          test -s "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car"
+
+      - name: Validate all four catalogs with Apple's assetutil
+        run: |
+          set -euo pipefail
+          ASSETUTIL="$(xcrun --find assetutil)"
+          for car in \
+            "$RUNNER_TEMP/work/source/Payload/ChatGPT.app/Assets.car" \
+            "$RUNNER_TEMP/work/source/Payload/ChatGPT.app/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car" \
+            "$RUNNER_TEMP/work/source/Payload/ChatGPT.app/PlugIns/MessagesExtension.appex/Assets.car" \
+            "$RUNNER_TEMP/work/source/Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car"; do
+            "$ASSETUTIL" --info "$car" > "$RUNNER_TEMP/work/$(basename "$(dirname "$car")")-assetutil.json"
+            python3 - "$RUNNER_TEMP/work/$(basename "$(dirname "$car")")-assetutil.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          if not isinstance(data, list) or not data:
+              raise SystemExit("assetutil returned no catalog records")
+          versions = {str(x.get("CoreUIVersion")) for x in data if x.get("CoreUIVersion") is not None}
+          if versions != {"1011"}:
+              raise SystemExit(f"Unexpected CoreUI versions: {versions}")
+          PY
+          done
+
+      - name: Package one IPA and verify archive integrity
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/work/source"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/output/ChatGPT-1.2026.342-encore-v1.1-svgfix.ipa"
+          unzip -t "$RUNNER_TEMP/output/ChatGPT-1.2026.342-encore-v1.1-svgfix.ipa"
+          unzip -p "$RUNNER_TEMP/output/ChatGPT-1.2026.342-encore-v1.1-svgfix.ipa" Payload/ChatGPT.app/Info.plist > "$RUNNER_TEMP/work/Info.plist"
+          plutil -extract CFBundleIdentifier raw -o - "$RUNNER_TEMP/work/Info.plist" | grep -Fx "com.openai.chat"
+          plutil -extract MinimumOSVersion raw -o - "$RUNNER_TEMP/work/Info.plist" | grep -Fx "16.2"
+          cat > "$RUNNER_TEMP/output/BUILD-MANIFEST.txt" <<'EOF'
+          Source IPA: ChatGPT-iOS15-Compat release v1.1
+          Source SHA-256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+          Asset patch: prevalidated Encore SVG transform baking, 4,860 candidates across four CoreUI catalogs
+          Target: iOS 16.2 standalone IPA for TrollStore device testing
+          Output: one IPA only; no TIPA duplicate
+          Signing: no new developer signing performed; test installation is intended through TrollStore
+          Runtime status: static catalog validation does not guarantee launch or UI correctness; device test required
+          EOF
+          shasum -a 256 "$RUNNER_TEMP/output/ChatGPT-1.2026.342-encore-v1.1-svgfix.ipa" > "$RUNNER_TEMP/output/SHA256SUMS.txt"
+
+      - name: Upload the single IPA and its verification manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatGPT-1.2026.342-encore-v1.1-svgfix-IPA
+          path: ${{ runner.temp }}/output/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Clean temporary source and patch files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/input" "$RUNNER_TEMP/patched-cars" "$RUNNER_TEMP/work"
