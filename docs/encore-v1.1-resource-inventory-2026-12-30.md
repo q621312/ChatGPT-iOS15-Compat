@@ -70,3 +70,16 @@ The supplied IPA has exactly one loose SVG, `ChatGPTSites_ChatGPTSitesInterface.
 This is a structural comparison only. It does not establish that the loose SVG is defective, nor does it inspect the custom icon renditions embedded in the 40 compiled catalogs. Four synthetic tests cover the exact candidate shape, a `scale(2)` mismatch, unsupported/skewed matrix, and malformed SVG.
 
 Upstream's current runtime notes explicitly identify ChatGPT menu/settings/widget icons as affected by transformed SVG groups and describe the hook-based transform baking repair. This makes the compiled catalogs the next high-value target; decoding them is still outstanding.
+
+
+## Hosted CoreUI decoder evidence (first pass)
+
+The first GitHub-hosted run installed the pinned `carfile-go v0.8.0` decoder and successfully parsed the large `ChatGPT.framework/Assets_Assets.bundle/Assets.car` catalog. The SVG-filtered raw export enumerated 76 rendition entries for the following five logical symbol families:
+
+- `OpenAI/Symbols/codex/codex.svg`
+- `OpenAI/Symbols/dot-blossie/dot-blossie.svg`
+- `OpenAI/Symbols/microphone/microphone.svg`
+- `OpenAI/Symbols/square-and-pencil/square-and-pencil.svg`
+- `OpenAI/Symbols/voice/voice.svg`
+
+This is stronger evidence than the earlier `strings` scan: the decoder's rendition walk actually enumerated these named SVG resources. The 76 count is the number of matched rendition entries reported for the catalog, not the number of unique logical symbol names. The first run stopped later when a small catalog had no matching SVG rendition; the workflow now treats an empty per-catalog SVG match as a warning and continues. The rerun is queued, and its artifact is still needed to inspect the SVG XML bytes, transform matrices and rendition metadata before selecting a fix.
