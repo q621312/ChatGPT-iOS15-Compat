@@ -36,7 +36,7 @@ class RuntimeExportProbeContractTests(unittest.TestCase):
     def test_documentation_explains_negative_lookup_limitations(self):
         readme = README.read_text(encoding="utf-8")
         self.assertIn("does not prove", readme)
-        self.assertIn("not loaded", readme)
+        self.assertIn("not be loaded", readme)
         self.assertIn("iOS 15", readme)
         self.assertIn("iOS 16.2", readme)
 
