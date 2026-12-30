@@ -163,6 +163,50 @@ class ChainedPointerWalkTests(unittest.TestCase):
         self.assertTrue(slot["authenticated"])
         self.assertEqual(slot["pointer_addend"], 0)
 
+    def test_arm64e_unauthenticated_rebase_decodes_vm_address(self):
+        raw, fixups, segments, walk = self._fixture(pointer_format=1)
+        mutable = bytearray(raw)
+        target = 0x123456789AB
+        pointer = (target & ((1 << 43) - 1)) | (((target >> 56) & 0xFF) << 43)
+        struct.pack_into("<Q", mutable, 0x200, pointer)
+        report = walk(bytes(mutable), 0x1200, len(fixups), segments,
+                      ["/System/Test.framework/Test"])
+        self.assertEqual(report["bind_slot_count"], 0)
+        self.assertEqual(report["rebase_slot_count"], 1)
+        self.assertEqual(report["rebase_slots"][0]["target_value"], hex(target))
+        self.assertEqual(report["rebase_slots"][0]["target_kind"], "preferred_vm_address")
+
+    def test_arm64e_authenticated_rebase_preserves_auth_metadata(self):
+        raw, fixups, segments, walk = self._fixture(pointer_format=9)
+        mutable = bytearray(raw)
+        target_offset = 0x12345678
+        diversity = 0xCAFE
+        addr_div = 1
+        key = 1
+        pointer = ((1 << 63) | (target_offset & 0xFFFFFFFF)
+                   | (diversity << 32) | (addr_div << 48) | (key << 49))
+        struct.pack_into("<Q", mutable, 0x200, pointer)
+        report = walk(bytes(mutable), 0x1200, len(fixups), segments,
+                      ["/System/Test.framework/Test"])
+        slot = report["rebase_slots"][0]
+        self.assertTrue(slot["authenticated"])
+        self.assertEqual(slot["target_value"], hex(target_offset))
+        self.assertEqual(slot["auth_diversity"], diversity)
+        self.assertTrue(slot["auth_addr_div"])
+        self.assertEqual(slot["auth_key"], key)
+
+    def test_ptr64_offset_rebase_is_reported_as_image_offset(self):
+        raw, fixups, segments, walk = self._fixture(pointer_format=6)
+        mutable = bytearray(raw)
+        target = 0x123456789
+        pointer = target
+        struct.pack_into("<Q", mutable, 0x200, pointer)
+        report = walk(bytes(mutable), 0x1200, len(fixups), segments,
+                      ["/System/Test.framework/Test"])
+        slot = report["rebase_slots"][0]
+        self.assertEqual(slot["target_value"], hex(target))
+        self.assertEqual(slot["target_kind"], "image_vm_offset")
+
     def test_arm64e_authenticated_bind_preserves_pac_signing_metadata(self):
         raw, fixups, segments, walk = self._fixture(pointer_format=1)
         mutable = bytearray(raw)
