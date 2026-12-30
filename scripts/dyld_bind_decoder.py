@@ -55,7 +55,13 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
             raise ValueError("bind uses unset symbol or segment")
         seg = segments[seg_index]
         if seg_offset + pointer_size > seg["vmsize"]:
-            raise ValueError("bind exceeds segment")
+            raise ValueError(
+                "bind exceeds segment: stream={}, segment_index={}, segment={}, "
+                "offset={:#x}, pointer_size={}, vmsize={:#x}".format(
+                    stream_kind, seg_index, seg["name"], seg_offset,
+                    pointer_size, seg["vmsize"]
+                )
+            )
         backed = seg_offset + pointer_size <= seg["filesize"]
         out.append({
             "stream_kind": stream_kind, "symbol": symbol, "symbol_flags": flags,
@@ -206,15 +212,27 @@ def inspect_macho_bytes(raw):
 
     dylib_names = [item["name"] for item in dylibs]
     classic = []
+    classic_bind_errors = []
     if dyld_info:
         _, _, bind_off, bind_size, weak_off, weak_size, lazy_off, lazy_size = dyld_info
         for label, offset, size in (("bind", bind_off, bind_size),
                                     ("weak_bind", weak_off, weak_size),
                                     ("lazy_bind", lazy_off, lazy_size)):
             if not size: continue
-            if offset + size > len(raw): raise ValueError(f"{label} stream out of file bounds")
-            classic.extend(decode_bind_stream(raw[offset:offset+size], segments,
-                                               dylib_names, label))
+            if offset + size > len(raw):
+                classic_bind_errors.append({
+                    "stream_kind": label, "error": "stream out of file bounds"
+                })
+                continue
+            try:
+                classic.extend(decode_bind_stream(raw[offset:offset+size], segments,
+                                                   dylib_names, label))
+            except ValueError as exc:
+                # Preserve other fixup families and the other classic streams;
+                # never invent a slot after a malformed bind sequence.
+                classic_bind_errors.append({
+                    "stream_kind": label, "error": str(exc)
+                })
     chained_rows = []
     chained_pointer_error = None
     chained_pointer_report = {
@@ -275,6 +293,7 @@ def inspect_macho_bytes(raw):
         "dylibs_in_ordinal_order": dylibs,
         "classic_bind_count": len(classic),
         "classic_binds": classic,
+        "classic_bind_errors": classic_bind_errors,
         "chained_import_count": len(chained_rows),
         "chained_imports": chained_rows,
         "chained_pointer_count": chained_pointer_report["chain_pointer_count"],
