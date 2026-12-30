@@ -40,6 +40,11 @@ class DemangleImportTests(unittest.TestCase):
             "opaque type descriptor for some Module.Protocol": "swift_type_metadata",
             "enum case for Module.State.active": "swift_enum_or_static_value",
             "static Module.Options.current.getter": "swift_enum_or_static_value",
+            "protocol descriptor for Observation.Observable": "swift_protocol_descriptor",
+            "nominal type descriptor for Observation.ObservationRegistrar": "swift_nominal_type_descriptor",
+            "type metadata accessor for Observation.ObservationRegistrar": "swift_type_metadata",
+            "Observation.ObservationRegistrar.init() -> Observation.ObservationRegistrar": "swift_initializer",
+            "Observation.ObservationRegistrar.access<A, B>(_: A, keyPath: Swift.KeyPath<A, B>) -> ()": "swift_function_or_method",
             "unknown mangled output": "unclassified_swift_symbol",
         }
         for name, expected in cases.items():
