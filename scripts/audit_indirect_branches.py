@@ -135,7 +135,7 @@ def trace_register_origin(instructions, before_index, register, depth=0, visited
         mnemonic = parts[0]
         operands = parts[1] if len(parts) > 1 else ""
 
-        if mnemonic in CALL_MNEMONICS and caller_saved:
+        if (mnemonic in CALL_MNEMONICS or mnemonic == "bl") and caller_saved:
             return {
                 "classification": "clobbered_by_call_before_visible_definition",
                 "register": register,
