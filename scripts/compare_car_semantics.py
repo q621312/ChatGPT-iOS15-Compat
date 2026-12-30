@@ -18,11 +18,14 @@ def normalize_catalog(data: dict[str, Any]) -> dict[str, Any]:
             linked_key = tlv.get("linked_key")
             if isinstance(linked_key, list):
                 # Internal Link TLVs encode a typed key/value set; order is not
-                # part of the linked rendition identity.
+                # part of the linked rendition identity. The hex field duplicates
+                # that data in serialized order, so compare the parsed fields.
                 tlv["linked_key"] = sorted(
                     linked_key,
                     key=lambda item: (item.get("type", 0), item.get("value", 0)),
                 )
+                if tlv.get("type") == 1010:
+                    tlv.pop("hex", None)
         csi["tlvs"] = sorted(
             csi.get("tlvs", []),
             key=lambda item: (item.get("type", 0), item.get("name", "")),
