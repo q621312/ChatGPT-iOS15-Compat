@@ -17,7 +17,7 @@ class CoreUISemanticComparisonTests(unittest.TestCase):
                 "key": [{"type": 1, "value": 2}],
                 "csi": {
                     "bitmap_lengths": [100],
-                    "tlvs": [{"type": 1006, "name": "Orientation"}, {"type": 1004, "name": "Blend"}, {"type": 1010, "name": "Internal Link", "linked_key": [{"type": 1, "value": 9}, {"type": 7, "value": 1}, {"type": 12, "value": 1}]}],
+                    "tlvs": [{"type": 1006, "name": "Orientation"}, {"type": 1004, "name": "Blend"}, {"type": 1010, "name": "Internal Link", "hex": "010203", "linked_key": [{"type": 1, "value": 9}, {"type": 7, "value": 1}, {"type": 12, "value": 1}]}],
                     "payload": {"tag": "RAWD", "length": 100, "declared_length": 90},
                 },
             }],
@@ -33,6 +33,7 @@ class CoreUISemanticComparisonTests(unittest.TestCase):
         b["renditions"][0]["csi"]["payload"]["declared_length"] = 110
         b["renditions"][0]["csi"]["tlvs"].reverse()
         b["renditions"][0]["csi"]["tlvs"][0].get("linked_key", []).reverse()
+        b["renditions"][0]["csi"]["tlvs"][0]["hex"] = "030201"
         self.assertEqual(normalize_catalog(a), normalize_catalog(b))
 
     def test_detects_semantic_rendition_change(self):
