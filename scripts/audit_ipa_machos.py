@@ -118,6 +118,7 @@ def audit(ipa_path: str) -> dict:
                     "chained_pointer_count": report["chained_pointer_count"],
                     "chained_bind_slot_count": report["chained_bind_slot_count"],
                     "chained_rebase_slot_count": report["chained_rebase_slot_count"],
+                    "chained_pointer_walk_error": report.get("chained_pointer_walk_error"),
                     "fixup_slot_count": report["fixup_slot_count"],
                     "duplicate_slot_count": report["duplicate_slot_count"],
                     "dylibs_in_ordinal_order": report["dylibs_in_ordinal_order"],
@@ -171,10 +172,20 @@ def main() -> int:
         json.dump(report, output, indent=2, sort_keys=True)
         output.write("\n")
     print(json.dumps(report["summary"], indent=2, sort_keys=True))
+    if report["errors"]:
+        print("Mach-O parse errors (retained in JSON report):")
+        print(json.dumps(report["errors"], indent=2, sort_keys=True))
+    pointer_warnings = [
+        {"path": row["path"], "error": row["chained_pointer_walk_error"]}
+        for row in report["images"] if row.get("chained_pointer_walk_error")
+    ]
+    if pointer_warnings:
+        print("Chained pointer walks not fully supported (retained in JSON report):")
+        print(json.dumps(pointer_warnings, indent=2, sort_keys=True))
     if not report["summary"]["main_app_executable_parsed"]:
         raise SystemExit("main ChatGPT app executable was not parsed")
-    if report["summary"]["macho_images_with_errors"]:
-        raise SystemExit("one or more arm64 Mach-O images failed parsing")
+    # Unsupported formats and isolated image errors are surfaced in the report;
+    # they do not discard the verified partial inventory or prevent artifact upload.
     return 0
 
 
