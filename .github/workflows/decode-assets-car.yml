@@ -47,7 +47,9 @@ jobs:
             slug="$(printf '%s' "$rel" | tr '/ ' '__')"
             mkdir -p "$RUNNER_TEMP/car-output/metadata/$slug" "$RUNNER_TEMP/car-output/svg-raw/$slug"
             carfile -f json -o "$RUNNER_TEMP/car-output/metadata/$slug" "$car"
-            carfile -f raw -i '*.svg' -o "$RUNNER_TEMP/car-output/svg-raw/$slug" "$car"
+            if ! carfile -f raw -i '*.svg' -o "$RUNNER_TEMP/car-output/svg-raw/$slug" "$car"; then
+              echo "::warning::No matching SVG rendition or raw SVG export failure for $rel; catalog metadata JSON was already generated."
+            fi
           done < <(find "$RUNNER_TEMP/car-input" -name Assets.car -type f -print0 | sort -z)
           find "$RUNNER_TEMP/car-output" -type f | sort > "$RUNNER_TEMP/car-output/file-index.txt"
       - name: Upload decoded catalog evidence
