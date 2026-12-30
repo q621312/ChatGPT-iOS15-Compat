@@ -322,3 +322,34 @@ def test_maps_conditional_branch_that_controls_callback_dispatch():
     assert controls[0]["branch_assembly"] == "cbz w0, 0x100c"
     assert controls[0]["classification"] == "conditional_branch_controls_call_in_bounded_cfg"
     assert sorted(item["can_reach_call_block"] for item in controls[0]["successor_reachability"]) == [False, True]
+
+
+
+def test_traces_branch_condition_register_and_nzcv_producers():
+    from scripts.audit_callback_pair_flow import trace_branch_condition_sources
+
+    instructions = [
+        {"address": "0x1000", "assembly": "ldrb w8, [x22, #0xb3]"},
+        {"address": "0x1004", "assembly": "bl 0x2000"},
+        {"address": "0x1008", "assembly": "tbz w0, #0x0, 0x1020"},
+        {"address": "0x100c", "assembly": "cmp w8, #0x1"},
+        {"address": "0x1010", "assembly": "b.ne 0x1020"},
+    ]
+    call_result = trace_branch_condition_sources(instructions, 2)
+    assert call_result["tested_register_sources"][0]["source_kind"] == "call_return_value_x0"
+    assert call_result["tested_register_sources"][0]["instruction"] == "0x1004"
+    flag_result = trace_branch_condition_sources(instructions, 4)
+    assert flag_result["nzcv_source"]["instruction"] == "0x100c"
+
+
+def test_traces_object_field_loaded_into_tested_register():
+    from scripts.audit_callback_pair_flow import trace_branch_condition_sources
+
+    instructions = [
+        {"address": "0x3000", "assembly": "ldr x21, [x22, #0x130]"},
+        {"address": "0x3004", "assembly": "cbz x21, 0x3010"},
+    ]
+    result = trace_branch_condition_sources(instructions, 1)
+    source = result["tested_register_sources"][0]
+    assert source["instruction"] == "0x3000"
+    assert source["source_kind"] == "nearest_visible_same_function_definition"
