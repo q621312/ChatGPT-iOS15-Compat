@@ -302,3 +302,23 @@ def test_bounded_cfg_computes_dominators_across_branch_join():
     assert join["immediate_dominator"] == 0
     assert blocks["0x5004"]["dominator_block_indices"] == [0, 1]
     assert blocks["0x500c"]["dominator_block_indices"] == [0, 2]
+
+
+def test_maps_conditional_branch_that_controls_callback_dispatch():
+    data = {"functions": [{
+        "function_address": "0x1000",
+        "instructions": [
+            {"address": "0x1000", "assembly": "cbz w0, 0x100c"},
+            {"address": "0x1004", "assembly": "ldp x8, x20, [x22, #0x198]"},
+            {"address": "0x1008", "assembly": "blr x8"},
+            {"address": "0x100c", "assembly": "ret"},
+        ],
+    }]}
+    result = analyze_callback_pairs(data)
+    dispatch = result["callback_pair_dispatch_sequences"][0]
+    controls = dispatch["cfg_location"]["conditional_branch_controls"]
+    assert len(controls) == 1
+    assert controls[0]["branch_instruction"] == "0x1000"
+    assert controls[0]["branch_assembly"] == "cbz w0, 0x100c"
+    assert controls[0]["classification"] == "conditional_branch_controls_call_in_bounded_cfg"
+    assert sorted(item["can_reach_call_block"] for item in controls[0]["successor_reachability"]) == [False, True]
