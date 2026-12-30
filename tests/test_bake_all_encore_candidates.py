@@ -34,7 +34,7 @@ class BakeAllEncoreCandidatesTests(unittest.TestCase):
             self.assertEqual(report["baked_count"], 1)
             self.assertEqual(report["total_svg_count"], 2)
             self.assertEqual(report["expected_changed_files"], ["0012_dot-blossie.svg"])
-            self.assertEqual(report["status_counts"]["no_matching_group"], 1)
+            self.assertEqual(report["status_counts"]["missing_sfsymbols_marker"], 1)
 
     def test_rejects_incomplete_expected_count(self):
         with tempfile.TemporaryDirectory() as temp:
