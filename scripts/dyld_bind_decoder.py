@@ -152,13 +152,15 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
                 record_error("segment index out of range", opcode_offset, byte)
                 seg_index = None
         elif op == 0x80:
+            operand_offset = pos
             try:
                 delta, pos = uleb(data, pos)
             except ValueError as exc:
                 if not tolerate_invalid: raise
                 delta, pos = _read_uleb_unbounded(data, pos)
-                record_error(str(exc), opcode_offset, byte)
-                seg_index = None
+                record_error(str(exc), opcode_offset, byte, operand_offset=operand_offset, operand_hex=data[operand_offset:pos].hex(), decoded_operand=delta)
+                seg_index, seg_offset = None, 0
+                continue
             add_delta(delta, opcode_offset, byte)
         elif op == 0x90:
             attempt_emit(opcode_offset, byte); add_delta(pointer_size, opcode_offset, byte)
