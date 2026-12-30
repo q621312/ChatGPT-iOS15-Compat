@@ -63,3 +63,16 @@ The existing crash evidence still lacks the exception reason and Application Spe
 - Patcher and synthetic tests committed.
 - No new IPA built.
 - No Done behavior or crash fix claimed.
+
+
+## CI correction and result
+
+The first GitHub validation run exposed an escaping error in the synthetic Mach-O fixture: the Python source contained the two literal characters `\\0` rather than a NUL byte escape. The parser's NUL-delimited string handling and fixture padding were corrected in commits `cdf2d2e` and `154cc5e`.
+
+After correction:
+- Existing repository static validation passed in run `52773577645` (including all repository unit tests and structure validation).
+- The dedicated runtime-tool validation passed in run `52773577778`.
+- Python syntax compilation passed in both workflows.
+- The Mach-O insertion test now verifies load-command count, exact library path, unchanged section offset, unchanged file length, duplicate rejection, and invalid path rejection.
+
+The first failed run is retained in Actions history; it was a test-fixture escaping defect and was corrected rather than suppressed.
