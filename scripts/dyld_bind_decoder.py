@@ -358,6 +358,7 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
                         next_delta = (word >> 51) & 0xFFF
                         import_index = word & 0xFFFFFF
                         pointer_addend = signed((word >> 24) & 0xFF, 8)
+                    if is_bind:
                         if import_index >= len(imports):
                             raise ValueError("chained pointer import ordinal is out of range")
                         imported = imports[import_index]
