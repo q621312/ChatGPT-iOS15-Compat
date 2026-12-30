@@ -1,4 +1,5 @@
 name: Compatibility policy validation
+# Synthetic dyld import decoder tests run without the private IPA.
 
 on:
   push:
