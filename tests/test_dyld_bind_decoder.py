@@ -62,7 +62,7 @@ class ClassicBindDecoderTests(unittest.TestCase):
         self.assertEqual(errors[0]["stream_offset"], 14)
         self.assertFalse(errors[0]["opcode"] is None)
 
-    def test_accumulated_segment_offset_overflow_is_explained_and_recovered(self):
+    def test_uint64_bind_cursor_addition_wraps_like_dyld(self):
         def encode_uleb(value):
             out = bytearray()
             while value >= 0x80:
@@ -71,43 +71,56 @@ class ClassicBindDecoderTests(unittest.TestCase):
             out.append(value)
             return bytes(out)
 
-        stream = (bytes([0x40]) + b"_overflow\0"
-                  + bytes([0x70]) + encode_uleb((1 << 64) - 4)
-                  + bytes([0x80]) + encode_uleb(8)
-                  + bytes([0x90, 0x70]) + encode_uleb(0x20)
+        # dyld stores the cursor in uintptr_t. A large unsigned ULEB delta
+        # wraps the cursor modulo 2^64; this real-IPA pattern moves 101392 to 48.
+        delta = (1 << 64) - 101344
+        stream = (bytes([0x40]) + b"_wrap\0"
+                  + bytes([0x70, 0x00]) + encode_uleb(101392)
+                  + bytes([0x80]) + encode_uleb(delta)
                   + bytes([0x90, 0x00]))
-        segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": (1 << 64) - 1,
+        segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x20000,
+                     "fileoff": 0x200, "filesize": 0x20000}]
+        errors = []
+        rows = decode_bind_stream(stream, segments, [], tolerate_invalid=True,
+                                   errors_out=errors)
+        self.assertEqual([row["segment_offset"] for row in rows], [48])
+        self.assertEqual(errors, [])
+
+    def test_out_of_segment_cursor_can_return_before_bind(self):
+        def encode_uleb(value):
+            out = bytearray()
+            while value >= 0x80:
+                out.append((value & 0x7f) | 0x80)
+                value >>= 7
+            out.append(value)
+            return bytes(out)
+
+        stream = (bytes([0x40]) + b"_back_into_range\0"
+                  + bytes([0x70, 0x00]) + encode_uleb(0xF0)
+                  + bytes([0x80]) + encode_uleb(0x30)
+                  + bytes([0x80]) + encode_uleb((1 << 64) - 0x120)
+                  + bytes([0x90, 0x00]))
+        segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x100,
                      "fileoff": 0x200, "filesize": 0x100}]
         errors = []
-        recovery = {}
         rows = decode_bind_stream(stream, segments, [], tolerate_invalid=True,
-                                   errors_out=errors, recovery_out=recovery)
+                                   errors_out=errors)
         self.assertEqual([row["segment_offset"] for row in rows], [0x20])
-        self.assertEqual(len(errors), 1)
-        self.assertEqual(errors[0]["previous_segment_offset"], (1 << 64) - 4)
-        self.assertEqual(errors[0]["delta"], 8)
-        self.assertEqual(errors[0]["operand_hex"], encode_uleb(8).hex())
-        self.assertIn(encode_uleb(8).hex(), errors[0]["stream_context_hex"])
-        self.assertIn("last_segment_set_context_hex", errors[0])
-        self.assertEqual(recovery["skipped_bind_operations_after_invalid_offset"], 1)
+        self.assertEqual(errors, [])
 
-    def test_address_delta_past_segment_invalidates_until_next_segment_reset(self):
+    def test_bind_outside_segment_is_rejected_at_bind_opcode(self):
         stream = (bytes([0x40]) + b"_bounded\0"
-                  + bytes([0x70, 0x00, 0x90, 0x80, 0xF9, 0x01, 0x90])
-                  + bytes([0x70, 0x20, 0x90, 0x00]))
+                  + bytes([0x70, 0x00, 0x90, 0x80, 0xF9, 0x01, 0x90]))
         segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x100,
                      "fileoff": 0x200, "filesize": 0x100}]
         errors = []
         recovery = {}
         rows = decode_bind_stream(stream, segments, [], tolerate_invalid=True,
                                    errors_out=errors, recovery_out=recovery)
-        self.assertEqual([row["segment_offset"] for row in rows], [0, 0x20])
+        self.assertEqual([row["segment_offset"] for row in rows], [0])
         self.assertEqual(len(errors), 1)
-        self.assertEqual(errors[0]["error"], "bind segment offset exceeds segment")
-        self.assertEqual(errors[0]["previous_segment_offset"], 8)
-        self.assertEqual(errors[0]["delta"], 0xF9)
-        self.assertEqual(errors[0]["resulting_segment_offset"], 0x101)
-        self.assertEqual(recovery["skipped_bind_operations_after_invalid_offset"], 1)
+        self.assertIn("bind exceeds segment", errors[0]["error"])
+        self.assertEqual(recovery["skipped_bind_operations_after_invalid_offset"], 0)
 
     def test_threaded_bind_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "threaded bind opcode unsupported"):
