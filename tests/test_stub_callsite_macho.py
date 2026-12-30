@@ -68,6 +68,16 @@ class MachOCallsiteTests(unittest.TestCase):
         self.assertEqual(result["matches"][0]["symbol"], "_foo")
         self.assertEqual(result["matches"][0]["caller_address"], 0x1000)
 
+    def test_summary_only_retains_exact_symbol_counts_without_callsite_rows(self):
+        result = parse_macho(
+            make_macho_with_one_stub_and_bl(), "Payload/Test", summary_only=True
+        )
+        self.assertTrue(result["summary_only"])
+        self.assertEqual(result["direct_bl_call_count"], 1)
+        self.assertEqual(result["symbol_call_counts"], {"_foo": 1})
+        self.assertEqual(result["symbol_stub_counts"], {"_foo": 1})
+        self.assertEqual(result["matches"], [])
+
     def test_rejects_truncated_load_commands(self):
         raw = bytearray(make_macho_with_one_stub_and_bl())
         struct.pack_into("<I", raw, 20, 0xFFFFFFFF)
