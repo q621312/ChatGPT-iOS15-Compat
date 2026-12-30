@@ -97,6 +97,32 @@ class MachOWalkerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only thin little-endian arm64"):
             inspect_macho_bytes(b"\0" * 64)
 
+    def test_invalid_classic_bind_stream_does_not_discard_macho_inventory(self):
+        from scripts.dyld_bind_decoder import inspect_macho_bytes
+
+        segname = b"__DATA" + b"\\0" * 10
+        segment = struct.pack("<II16sQQQQiiII", 0x19, 72, segname,
+                              0x100000000, 8, 0, 8, 3, 3, 0, 0)
+        dylib_name = b"/System/Test.framework/Test\\0"
+        dylib_size = (24 + len(dylib_name) + 7) & ~7
+        dylib = struct.pack("<IIIIII", 0x0C, dylib_size, 24, 0, 0, 0)
+        dylib += dylib_name + b"\\0" * (dylib_size - 24 - len(dylib_name))
+        bind = bytes([0x40]) + b"_out_of_range\\0" + bytes([0x70, 0, 8, 0x90, 0])
+        commands_size = len(segment) + len(dylib) + 48
+        bind_offset = 32 + commands_size
+        dyld = struct.pack("<12I", 0x80000022, 48, 0, 0,
+                           bind_offset, len(bind), 0, 0, 0, 0, 0, 0)
+        commands = segment + dylib + dyld
+        header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0,
+                             2, 3, len(commands), 0, 0)
+
+        report = inspect_macho_bytes(header + commands + bind)
+        self.assertEqual(report["classic_bind_count"], 0)
+        self.assertEqual(len(report["classic_bind_errors"]), 1)
+        self.assertIn("bind exceeds segment", report["classic_bind_errors"][0]["error"])
+        self.assertFalse(report["mutated"])
+
+
 
     def test_inspect_macho_integrates_chained_bind_and_rebase_slots(self):
         from scripts.dyld_bind_decoder import inspect_macho_bytes
