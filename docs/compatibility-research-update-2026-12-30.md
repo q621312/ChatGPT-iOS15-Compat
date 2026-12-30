@@ -148,3 +148,19 @@ The earlier “full IPA audit pending” statements above describe the state whe
 | iOS 16.2 device install, cold launch, and feature validation | Not performed |
 
 **Device-verified compatibility remains iOS 15: 0%; iOS 16.2: 0%.** No compatibility percentage is increased based on static analysis or CI-only success.
+
+
+## FinanceKit caller-edge correlation from Run #182
+
+A second pass over the same Run #182 artifact correlated the two callback-flow functions with direct caller records for FinanceKit-referenced function targets:
+
+- Function `0x78eda2c` is listed as a direct caller of `0x78ee8b8` and `0x78ff0ec`.
+- Function `0x78edf5c` is listed as a direct caller of `0x78ee090` and `0x78ff0ec`.
+- The referenced target functions carry FinanceKit symbol xrefs:
+  - `0x78ee8b8`: `_$s10FinanceKit0A5StoreC8DataTypeO09financialD0yA2EmFWC`
+  - `0x78ff0ec`: `_$s10FinanceKit0A5StoreC8DataTypeO09financialD0yA2EmFWC`
+  - `0x78ee090`: `_$s10FinanceKit0A5StoreC15UpdateFrequencyO6hourlyyA2EmFWC` and several `BackgroundDataType` case constructors (`transactions`, `accountBalances`, `accounts`).
+
+This caller-edge evidence materially narrows the lead: the two functions with the paired field stores/loads also have direct calls to functions whose code contains FinanceKit symbol references. This is stronger than proximity between an indirect branch and an import slot. It still does not establish that the call path is startup-reachable, that the indirect callback target itself is a FinanceKit API, or that the functions are executed on every launch. The static caller records and symbol xrefs are evidence of code-level dependency, not runtime execution.
+
+The next analysis target is to trace callers and control-flow predecessors into `0x78eda2c` and `0x78edf5c`, determine whether the FinanceKit-referencing functions are guarded by availability checks or feature gates, and map those guards to the missing-framework strong imports. No compatibility patch is justified until this path and its ABI boundary are understood.
