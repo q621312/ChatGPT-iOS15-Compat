@@ -23,6 +23,22 @@ class CompareSvgDirectoriesTests(unittest.TestCase):
             self.assertTrue(report["exactly_expected_file_changed"])
             self.assertEqual(report["original_svg_count"], 2)
 
+    def test_multiple_expected_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            original = root / "original"
+            rebuilt = root / "rebuilt"
+            original.mkdir()
+            rebuilt.mkdir()
+            for name in ("a.svg", "b.svg", "c.svg"):
+                (original / name).write_text("<svg>old</svg>")
+                (rebuilt / name).write_text("<svg>new</svg>" if name != "c.svg" else "<svg>old</svg>")
+            report = compare_directories(
+                str(original), str(rebuilt), ["a.svg", "b.svg"]
+            )
+            self.assertTrue(report["exactly_expected_file_changed"])
+            self.assertEqual(report["changed_svg_files"], ["a.svg", "b.svg"])
+
     def test_rejects_missing_or_added_rendition(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
