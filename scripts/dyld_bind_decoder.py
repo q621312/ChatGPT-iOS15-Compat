@@ -111,59 +111,14 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
             seg_index, seg_offset = None, 0
 
     def add_delta(delta, opcode_offset, opcode, **details):
-        nonlocal seg_offset, seg_index
-        # Once the current segment state is invalid, ignore further address
-        # arithmetic until a later SET_SEGMENT_AND_OFFSET establishes a new
-        # bounded base. Accumulating deltas while invalid caused cascaded
-        # uint64-overflow diagnostics in real dyld streams.
+        nonlocal seg_offset
         if seg_index is None:
             return
-        if delta < 0 or seg_offset + delta > 0xffffffffffffffff:
-            if not tolerate_invalid:
-                raise ValueError("bind segment offset exceeds unsigned 64-bit range")
-            context_start = max(0, opcode_offset - 12)
-            operand_size = len(details.get("operand_hex", "")) // 2
-            context_end = min(len(data), opcode_offset + 1 + operand_size + 12)
-            row_details = {"segment_index": seg_index,
-                           "previous_segment_offset": seg_offset,
-                           "delta": delta,
-                           "last_segment_set_stream_offset": last_segment_set_opcode_offset,
-                           "stream_context_start": context_start,
-                           "stream_context_hex": data[context_start:context_end].hex()}
-            if last_segment_set_opcode_offset is not None:
-                reset_start = max(0, last_segment_set_opcode_offset - 8)
-                reset_end = min(len(data), last_segment_set_opcode_offset + 18)
-                row_details["last_segment_set_context_start"] = reset_start
-                row_details["last_segment_set_context_hex"] = data[reset_start:reset_end].hex()
-            row_details.update(details)
-            record_error("bind segment offset exceeds unsigned 64-bit range",
-                         opcode_offset, opcode, **row_details)
-            seg_index, seg_offset = None, 0
-            return
-
-        next_offset = seg_offset + delta
-        segment = segments[seg_index]
-        if next_offset > segment["vmsize"]:
-            if not tolerate_invalid:
-                raise ValueError(
-                    "bind segment offset exceeds segment: stream={}, segment={}, "
-                    "offset={:#x}, vmsize={:#x}".format(
-                        stream_kind, segment["name"], next_offset, segment["vmsize"]
-                    )
-                )
-            row_details = {"segment_index": seg_index,
-                           "segment": segment["name"],
-                           "previous_segment_offset": seg_offset,
-                           "delta": delta,
-                           "resulting_segment_offset": next_offset,
-                           "segment_vmsize": segment["vmsize"],
-                           "last_segment_set_stream_offset": last_segment_set_opcode_offset}
-            row_details.update(details)
-            record_error("bind segment offset exceeds segment",
-                         opcode_offset, opcode, **row_details)
-            seg_index, seg_offset = None, 0
-            return
-        seg_offset = next_offset
+        # dyld keeps the bind address in uintptr_t. Its ADD_ADDR_ULEB and
+        # post-bind increments therefore use unsigned machine-width arithmetic:
+        # addition wraps modulo 2^64. Bounds are checked when a bind is emitted,
+        # not while the stream is merely moving the cursor.
+        seg_offset = (seg_offset + delta) & 0xffffffffffffffff
 
     while pos < len(data):
         steps += 1
@@ -206,19 +161,6 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
                 if not tolerate_invalid: raise ValueError("segment index out of range")
                 record_error("segment index out of range", opcode_offset, byte)
                 seg_index = None
-            elif seg_index is not None and seg_offset > segments[seg_index]["vmsize"]:
-                if not tolerate_invalid:
-                    raise ValueError("bind segment offset exceeds segment")
-                record_error(
-                    "bind segment offset exceeds segment", opcode_offset, byte,
-                    segment_index=seg_index,
-                    segment=segments[seg_index]["name"],
-                    segment_offset=seg_offset,
-                    segment_vmsize=segments[seg_index]["vmsize"],
-                    operand_offset=operand_offset,
-                    operand_hex=data[operand_offset:pos].hex(),
-                )
-                seg_index, seg_offset = None, 0
         elif op == 0x80:
             operand_offset = pos
             try:
