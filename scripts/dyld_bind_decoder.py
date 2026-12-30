@@ -62,6 +62,7 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
     ordinal, symbol, flags, bind_type, addend = 0, None, 0, 1, 0
     seg_index, seg_offset = None, 0
     out, pos, steps = [], 0, 0
+    skipped_bind_operations = 0
     errors = errors_out if errors_out is not None else []
 
     def record_error(message, opcode_offset, opcode):
@@ -93,6 +94,10 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
         })
 
     def attempt_emit(opcode_offset, opcode):
+        nonlocal skipped_bind_operations
+        if tolerate_invalid and seg_index is None:
+            skipped_bind_operations += 1
+            return
         try:
             emit()
         except ValueError as exc:
