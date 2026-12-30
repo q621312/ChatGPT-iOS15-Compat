@@ -262,13 +262,57 @@ def build_control_flow_graph(instructions):
             reachable.add(current)
             pending.extend(adjacency.get(current, []))
 
+    predecessors = {block["block_index"]: set() for block in blocks}
+    for edge in edges:
+        predecessors[edge["to"]].add(edge["from"])
+
+    # Standard iterative dominator computation over the reachable subgraph.
+    reachable_order = sorted(reachable)
+    dominators = {}
+    for node in reachable_order:
+        dominators[node] = {node} if node == 0 else set(reachable)
+    changed = True
+    while changed:
+        changed = False
+        for node in reachable_order:
+            if node == 0:
+                continue
+            preds = [p for p in predecessors[node] if p in reachable]
+            if not preds:
+                new_dom = {node}
+            else:
+                common = set(dominators[preds[0]])
+                for pred in preds[1:]:
+                    common.intersection_update(dominators[pred])
+                new_dom = common | {node}
+            if new_dom != dominators[node]:
+                dominators[node] = new_dom
+                changed = True
+
     for block in blocks:
-        block["reachable_from_entry"] = block["block_index"] in reachable
-        block["successors"] = sorted({edge["to"] for edge in edges if edge["from"] == block["block_index"]})
+        block_id = block["block_index"]
+        block["reachable_from_entry"] = block_id in reachable
+        block["successors"] = sorted({edge["to"] for edge in edges if edge["from"] == block_id})
+        block["predecessors"] = sorted(predecessors[block_id])
+        if block_id in dominators:
+            doms = sorted(dominators[block_id])
+            strict = [candidate for candidate in doms if candidate != block_id]
+            immediate = None
+            if strict:
+                # The immediate dominator is the strict dominator dominated
+                # by every other strict dominator.
+                immediate = next((candidate for candidate in strict
+                                  if all(other == candidate or other in dominators[candidate]
+                                         for other in strict)), None)
+            block["dominator_block_indices"] = doms
+            block["immediate_dominator"] = immediate
+        else:
+            block["dominator_block_indices"] = []
+            block["immediate_dominator"] = None
     return {
         "basic_blocks": blocks,
         "edges": edges,
-        "reachable_block_indices": sorted(reachable),
+        "reachable_block_indices": sorted(reachable),\n        "dominator_analysis": "iterative_dominators_over_bounded_reachable_cfg",
         "unresolved_branch_targets": unresolved,
         "classification": "bounded_intraprocedural_cfg_direct_branches_only",
         "limitations": [
