@@ -28,6 +28,8 @@ on:
       - "tests/test_compatibility_policy.py"
       - "tests/test_compat_import_inventory.py"
       - "tests/test_financekit_shim_contract.py"
+      - "tests/test_runtime_export_probe_contract.py"
+      - "runtime-probe/**"
       - ".github/workflows/compatibility-policy.yml"
   pull_request:
     paths:
@@ -55,6 +57,8 @@ jobs:
           python-version: "3.11"
       - name: Validate evidence-gated compatibility policy
         run: python3 scripts/validate_compatibility_policy.py
+      - name: Run runtime export probe safety-contract tests
+        run: python3 -m unittest discover -s tests -p "test_runtime_export_probe_contract.py" -v
       - name: Run compatibility policy regression tests
         run: python3 -m unittest discover -s tests -p "test_compatibility_policy.py" -v
       - name: Run symbol-level import inventory regression tests
