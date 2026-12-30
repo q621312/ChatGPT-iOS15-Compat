@@ -273,6 +273,7 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
     image_base = next((s["vmaddr"] for s in segments if s["name"] == "__TEXT"),
                       min((s["vmaddr"] for s in segments), default=0))
     bind_slots = []
+    rebase_slots = []
     pointer_count = 0
 
     for seg_index in range(segment_count):
@@ -388,6 +389,48 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
                             "auth_addr_div": auth_addr_div,
                             "auth_key": auth_key,
                         })
+                    else:
+                        if arm64e:
+                            if authenticated:
+                                target_value = word & 0xFFFFFFFF
+                                target_kind = "image_vm_offset"
+                            else:
+                                target_value = (word & ((1 << 43) - 1)) | (((word >> 43) & 0xFF) << 56)
+                                target_kind = "preferred_vm_address" if pointer_format == 1 else "image_vm_offset"
+                            rebase_slots.append({
+                                "segment_index": seg_index,
+                                "segment": segment["name"],
+                                "page_index": page_index,
+                                "vm_address": hex(chain_vm),
+                                "file_offset": hex(file_offset),
+                                "pointer_format": pointer_format,
+                                "authenticated": authenticated,
+                                "target_value": hex(target_value),
+                                "target_kind": target_kind,
+                                "auth_diversity": auth_diversity,
+                                "auth_addr_div": auth_addr_div,
+                                "auth_key": auth_key,
+                            })
+                        else:
+                            target_value = word & ((1 << 36) - 1)
+                            high8 = (word >> 36) & 0xFF
+                            if pointer_format == 2:
+                                target_value |= high8 << 56
+                                target_kind = "preferred_vm_address"
+                            else:
+                                target_kind = "image_vm_offset"
+                            rebase_slots.append({
+                                "segment_index": seg_index,
+                                "segment": segment["name"],
+                                "page_index": page_index,
+                                "vm_address": hex(chain_vm),
+                                "file_offset": hex(file_offset),
+                                "pointer_format": pointer_format,
+                                "authenticated": False,
+                                "target_value": hex(target_value),
+                                "target_kind": target_kind,
+                                "high8": high8,
+                            })
                     if next_delta == 0:
                         break
                     chain_vm += next_delta * (8 if arm64e else 4)
@@ -396,6 +439,8 @@ def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
         "chain_pointer_count": pointer_count,
         "bind_slot_count": len(bind_slots),
         "bind_slots": bind_slots,
+        "rebase_slot_count": len(rebase_slots),
+        "rebase_slots": rebase_slots,
         "supported_pointer_formats": [1, 2, 6, 9, 12],
         "unsupported_pointer_formats_fail_closed": True,
     }
