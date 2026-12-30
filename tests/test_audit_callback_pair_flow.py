@@ -187,3 +187,31 @@ def test_detects_callback_pair_relay_and_matching_dispatch_across_functions():
     match = result["cross_function_relay_matches"][0]
     assert match["field_offset"] == "0x198"
     assert match["classification"] == "matching_callback_pair_relay_and_dispatch_shape_not_object_identity"
+
+
+
+def test_records_nearby_conditional_branch_evidence_without_claiming_reachability():
+    data = {"functions": [
+        {"function_address": "0x1000", "instructions": [
+            {"address": "0x1000", "assembly": "cmp w8, #0x1"},
+            {"address": "0x1004", "assembly": "b.ne 0x1020"},
+            {"address": "0x1008", "assembly": "ldp x8, x20, [x22, #0x60]"},
+            {"address": "0x100c", "assembly": "stp x8, x20, [x22, #0x198]"},
+            {"address": "0x1010", "assembly": "blr x8"},
+            {"address": "0x1014", "assembly": "tbz w0, #0x0, 0x1020"},
+        ]},
+        {"function_address": "0x2000", "instructions": [
+            {"address": "0x2000", "assembly": "tbz w8, #0x0, 0x2020"},
+            {"address": "0x2004", "assembly": "ldp x8, x20, [x22, #0x198]"},
+            {"address": "0x2008", "assembly": "blr x8"},
+            {"address": "0x200c", "assembly": "cbz w0, 0x2020"},
+        ]},
+    ]}
+    result = analyze_callback_pairs(data)
+    relay = result["callback_pair_relay_sequences"][0]
+    dispatch = result["callback_pair_dispatch_sequences"][0]
+    assert relay["branch_evidence"]["classification"] == "nearby_branch_evidence_not_control_flow_proof"
+    assert relay["branch_evidence"]["preceding_conditional_branches"][-1]["assembly"] == "b.ne 0x1020"
+    assert relay["branch_evidence"]["following_conditional_branches"][0]["assembly"] == "tbz w0, #0x0, 0x1020"
+    assert dispatch["branch_evidence"]["preceding_conditional_branches"][-1]["assembly"] == "tbz w8, #0x0, 0x2020"
+    assert dispatch["branch_evidence"]["following_conditional_branches"][0]["assembly"] == "cbz w0, 0x2020"
