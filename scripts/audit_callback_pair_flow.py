@@ -172,12 +172,45 @@ def analyze_callback_pairs(data):
                 "store_function_count": len({r["function_address"] for r in stores}),
                 "load_function_count": len({r["function_address"] for r in loads}),
             })
+    # A register-agnostic layout pass is intentionally weaker than the strict
+    # correlation above: register allocation may differ between functions.
+    # Matching offsets and pair widths only nominate shared-layout candidates;
+    # it does not prove a shared object, field type, or callback identity.
+    layout_groups = {}
+    for row in observations:
+        key = (row["field_offset"], len(row["register_pair"]))
+        layout_groups.setdefault(key, []).append(row)
+
+    layout_candidates = []
+    for (offset, pair_width), rows in sorted(layout_groups.items()):
+        stores = [row for row in rows if row["operation"] == "store"]
+        loads = [row for row in rows if row["operation"] == "load"]
+        store_functions = sorted({row["function_address"] for row in stores})
+        load_functions = sorted({row["function_address"] for row in loads})
+        if stores and loads and set(store_functions) != set(load_functions):
+            layout_candidates.append({
+                "field_offset": offset,
+                "register_pair_width": pair_width,
+                "stores": stores,
+                "loads": loads,
+                "store_function_addresses": store_functions,
+                "load_function_addresses": load_functions,
+                "classification": "offset_only_layout_candidate_not_identity",
+                "limitations": [
+                    "register_names_may_differ_due_to_register_allocation",
+                    "same_offset_does_not_prove_same_object_layout",
+                    "same_pair_width_does_not_prove_callback_context_semantics",
+                ],
+            })
+
     return {
         "function_count": len(data.get("functions", [])),
         "pair_observation_count": len(observations),
         "cross_function_pair_count": len(correlations),
+        "offset_layout_candidate_count": len(layout_candidates),
         "observations": observations,
         "cross_function_correlations": correlations,
+        "offset_layout_candidates": layout_candidates,
     }
 
 
