@@ -57,6 +57,62 @@ class ImportInventoryTests(unittest.TestCase):
         self.assertEqual(image["symbols"][0]["review_status"],
                          "requires_symbol_level_abi_and_use_classification")
 
+    def test_exact_symbol_policy_is_joined_without_auto_approval(self):
+        provider = "/System/Test.framework/Test"
+        symbol = "_$sTestExactSymbol"
+        doc = xrefs([hit(symbol, "0x2000", "0x1000", provider=provider)])
+        policy = {
+            "baseline": {
+                "bundle_id": "com.openai.chat",
+                "version": "1.2026.342",
+                "build": "48893747825",
+                "targets": ["ios15", "ios16_2"],
+            },
+            "dependencies": [{
+                "provider": provider,
+                "disposition": {"ios15": "blocked", "ios16_2": "blocked"},
+                "implementation_status": "unresolved",
+                "symbol_dispositions": {
+                    symbol: {
+                        "kind": "swift_async_throwing_method",
+                        "ios15": "blocked_no_framework",
+                        "ios16_2": "blocked_no_framework",
+                        "abi_review": "required",
+                        "implementation_status": "unresolved",
+                    }
+                },
+            }],
+        }
+        result = build_inventory(doc, xrefs([]), policy, {})
+        row = result["images"][0]["symbols"][0]
+        self.assertEqual(row["symbol_policy"]["kind"], "swift_async_throwing_method")
+        self.assertEqual(row["symbol_policy"]["abi_review"], "required")
+        self.assertEqual(result["images"][0]["unmatched_symbol_count"], 0)
+
+    def test_unlisted_symbol_stays_unmatched_and_unapproved(self):
+        provider = "/System/Test.framework/Test"
+        doc = xrefs([hit("_$sUnknown", "0x2000", "0x1000", provider=provider)])
+        policy = {
+            "baseline": {
+                "bundle_id": "com.openai.chat",
+                "version": "1.2026.342",
+                "build": "48893747825",
+                "targets": ["ios15", "ios16_2"],
+            },
+            "dependencies": [{
+                "provider": provider,
+                "disposition": {"ios15": "blocked", "ios16_2": "blocked"},
+                "implementation_status": "unresolved",
+                "symbol_dispositions": {},
+            }],
+        }
+        result = build_inventory(doc, xrefs([]), policy, {})
+        row = result["images"][0]["symbols"][0]
+        self.assertIsNone(row["symbol_policy"])
+        self.assertEqual(result["images"][0]["unmatched_symbol_count"], 1)
+        self.assertEqual(row["review_status"],
+                         "requires_symbol_level_abi_and_use_classification")
+
     def test_rejects_inconsistent_reference_count(self):
         doc = xrefs([hit("_symbolA", "0x2000", "0x1000")])
         doc["reference_count"] = 2
