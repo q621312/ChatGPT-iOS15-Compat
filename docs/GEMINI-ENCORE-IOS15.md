@@ -1,71 +1,69 @@
-# Gemini iOS 15 compatibility: Encore-Lite integration notes
+# Gemini iOS 15 compatibility with Encore-Lite
 
-Date: 2026-12-31
+Updated: 2026-12-31
 
-## Verified input
+## Verified upstream status
 
-- Bundle ID: `com.google.gemini`
-- Version/build: `1.2026.1762302 / 1.2026.1762302.0`
-- Source IPA: release asset `v2026/Gemini.ipa`
-- Source SHA-256: `5f0f034f21adc8d381670fad20a637f17f51e13fe08ddb12aab95982a85d8114`
-- The app's main executable is decrypted (`cryptid=0`).
-- The app and five of its six Mach-O images declare iOS 16.0; SpotifyiOS.framework declares iOS 12.0.
+The previous assessment that iOS 15 support was still in development is obsolete.
 
-## Encore-Lite finding
+Pinned upstream source: `px86-dev/Encore-Lite` commit `5d5828a056efdaa74dcfa4b9a4fe28c8e27bea8a` (the iOS 15 documentation identifies the 0.6.6 test set).
 
-The upstream `px86-dev/Encore-Lite` project explicitly lists Gemini among apps that open to their own screens on an iPhone 6s running iOS 15.8.8. Its iOS 15 notes describe a real compatibility path, not merely a MinimumOSVersion edit:
+The current upstream `docs/IOS15.md` states:
 
-1. Rewrite Mach-O two-level import ordinals so missing imports resolve from a shared compatibility library.
-2. Inject a strong `LC_LOAD_DYLIB` for the compatibility library.
-3. Backport selected iOS 16 Swift runtime, Foundation, SwiftUI and UIKit APIs.
-4. Weak-link unresolved APIs that are not implemented, with the important limitation that calling such a symbol may still crash.
-5. Handle iOS 15 Swift overlay/provider differences and protocol requirement descriptors.
-6. Patch metadata and code signatures as part of the app adaptation.
+- iOS 15.0–15.8 is supported on rootful, rootless and RootHide jailbreaks.
+- On an iPhone 6s (A9), iOS 15.8.8, palera1n rootless, Gemini is among the apps downloaded, decrypted, patched and opened to its own screen.
+- The listed test apps were not signed in, so this is evidence of launch/UI entry, not proof that Gemini authentication, chat generation, voice, camera, or every feature works.
+- The iOS 15 implementation includes a dedicated compatibility library, companion Swift libraries, Swift/Foundation/SwiftUI/UIKit backports, iOS 15 provider routing, Objective-C runtime fixes, metadata/cache rewriting and Mach-O import rewriting.
+- iOS 15.0–15.5 were not tested on a physical device; the documented iPhone 6s result is on iOS 15.8.8.
 
-Upstream references:
-- https://github.com/px86-dev/Encore-Lite
-- https://github.com/px86-dev/Encore-Lite/blob/main/docs/IOS15.md
-- https://github.com/px86-dev/Encore-Lite/blob/main/docs/REWRITE-IOS16.md
-- https://github.com/px86-dev/Encore-Lite/blob/main/scripts/patch_app_ios15.py
+Source: https://github.com/px86-dev/Encore-Lite/blob/5d5828a056efdaa74dcfa4b9a4fe28c8e27bea8a/docs/IOS15.md
 
-## Important deployment boundary
+## Important packaging limitation
 
-The upstream iOS 15 documentation says the supported deployment path is the on-device tweak on a jailbroken iOS 15 device (ElleKit, AppSync Unified, ldid and launchctl). It explicitly says exporting a standalone adapted IPA is not available on iOS 15. The offline `patch_app_ios15.py` helper is documented as a minimal test/diagnostic patcher and requires a locally built iOS 15.6 compatibility dylib plus iOS 15.6 provider declarations. It must not be represented as a supported, jailbreak-free TrollStore output.
+The same upstream document explicitly says **exporting a standalone IPA is not available on iOS 15**. Its tested deployment is the on-device Encore jailbreak package and requires ElleKit 1.2+, AppSync Unified, ldid and launchctl.
 
 Therefore:
-- **Jailbroken iOS 15:** Encore-Lite is a proven route worth testing against this Gemini build.
-- **TrollStore-only / no jailbreak on iOS 15:** upstream does not claim a supported standalone export path. Do not promise that embedding the dylib alone will work.
-- **iOS 16:** upstream Encore's main target and export workflow are different; validate separately rather than assuming the iOS 15 path applies unchanged.
+- On a jailbroken iOS 15 device with the supported Encore package, there is direct upstream evidence that Gemini can open.
+- On TrollStore-only / non-jailbroken iOS 15, this upstream evidence does not establish that a standalone patched IPA can be exported or launched.
+- Do not create a fake “compatible IPA” by only lowering Info.plist or Mach-O minimum OS values.
 
-## This IPA's audit findings
+## Our Gemini source binary
 
-The GitHub Actions dependency/API audit completed successfully (run 52787891887). It found six Mach-O images:
+- Bundle: `com.google.gemini`
+- Version/build: `1.2026.1762302 / 1.2026.1762302.0`
+- Source asset: `v2026/Gemini.ipa`
+- SHA-256: `5f0f034f21adc8d381670fad20a637f17f51e13fe08ddb12aab95982a85d8114`
+- Main executable is decrypted (`cryptid=0`).
+- Six Mach-O images were inventoried; five declare iOS 16.0 and SpotifyiOS.framework declares iOS 12.0.
 
-| Image | Minimum iOS | Linked libraries | Undefined symbol lines |
-|---|---:|---:|---:|
-| GeminiShareExtension | 16.0 | 8 | 167 |
-| GeminiWidgets | 16.0 | 36 | 2,154 |
-| NotificationServiceExtension | 16.0 | 29 | 902 |
-| GeminiBroadcastUploadExtension | 16.0 | 32 | 508 |
-| SpotifyiOS.framework | 12.0 | 10 | 109 |
-| Gemini main executable | 16.0 | 109 | 7,923 |
+The main executable strongly links newer framework families including AppIntents, PDFKit, PhotosUI, Charts, CoreTransferable and QuickLookThumbnailing. The Encore iOS 15 implementation documents inert framework stubs for some features (for example App Intents and charts) so that an app can start, but these features do not become functional merely because their imports resolve.
 
-The main executable strongly links several newer framework families, including AppIntents, PDFKit, PhotosUI, Charts, CoreTransferable and QuickLookThumbnailing. WidgetKit and ActivityKit are weak-linked in the main executable, while AppIntents is strong-linked. The widget extension strongly links AppIntents and SwiftUI. A metadata-only minimum-version change is not a compatibility implementation.
+## Work performed in this repository
 
-## Next engineering steps
+1. Pinned and documented the upstream Encore iOS 15 implementation and Gemini test evidence.
+2. Added `.github/workflows/gemini-encore-ios15-preflight.yml`, which checks out the exact upstream commit and runs its iOS 15 regression tests:
+   - `tests/ios15_baseline.py`
+   - `tests/ios15_cache.py`
+   - `tests/ios15_selectors.py`
+   - `tests/ios15_foundation.py`
+   - `scripts/build_mobile.py --check-inputs`
+3. The preflight is intentionally a source/build-input validation. It does not claim to patch Gemini or produce an IPA.
 
-1. Keep the original IPA immutable and work on a separate candidate copy.
-2. Pin an Encore-Lite upstream commit/release in the compatibility tooling; record its license and exact revision.
-3. Compare every Mach-O import against the iOS 15.6 provider set and the actual EncoreApps16 exports. Classify each import as host-provided, backported, weak/unimplemented, or unresolved.
-4. Start with the main executable. Treat optional extensions as a separate scope; only disable an extension after confirming the host app does not require its embedded executable at launch.
-5. Run Encore's own iOS 15 fixture and package checks before attempting a Gemini rewrite.
-6. Produce a candidate only when the compatibility dylib, provider declarations, import rewrite, signing, and post-patch audit are all available. Do not label it iOS 15 compatible until device launch and basic chat are tested.
+## Next implementation stages
+
+1. Pass the pinned Encore preflight first.
+2. Build or obtain the iOS 15.6 (19G71) compatibility library and provider declarations required by the upstream rewriter.
+3. Run the upstream import-rewrite logic against a disposable copy of the pinned Gemini IPA, retaining the original unchanged.
+4. Audit all six Mach-O images after rewriting: mandatory unresolved imports, strong loads, Swift runtime imports, extension handling, minimum OS commands, entitlements and code signatures.
+5. Prefer the main app's launch-critical binaries first; treat widgets, share, notification and broadcast extensions separately.
+6. For the supported jailbreak route, install/test through Encore on iPhone 6s iOS 15.8.8. Verify launch, sign-in, a new chat, response streaming, keyboard interaction and memory stability.
+7. Do not label the result compatible until these device tests pass. A separate TrollStore-only route remains unproven.
 
 ## Current status
 
-- Baseline IPA inventory: complete.
-- Per-image dependency and undefined-symbol audit: complete.
-- Encore-Lite source and iOS 15 deployment model: inspected.
-- Gemini binary rewrite using Encore: not yet performed.
-- Gemini candidate IPA: not yet produced.
-- Gemini iOS 15 device test: not yet performed.
+- Original Gemini IPA and Mach-O inventory: complete.
+- Gemini dependency/API inventory: complete.
+- Upstream Encore iOS 15 Gemini evidence: confirmed.
+- Pinned Encore regression preflight: added; awaiting GitHub Actions result.
+- Gemini binary rewrite: not yet performed.
+- Gemini iOS 15 runtime test in our project: not yet performed.
