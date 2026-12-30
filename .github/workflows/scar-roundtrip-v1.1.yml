@@ -1,0 +1,116 @@
+name: CoreUI 1011 scar unchanged-roundtrip smoke test (Encore v1.1)
+
+on:
+  push:
+    branches: [encore-v1.1-assets-roundtrip]
+    paths:
+      - ".github/workflows/scar-roundtrip-v1.1.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  roundtrip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Download and verify pinned Encore-Lite v1.1 IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.1/ChatGPT.ipa
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/input" "$RUNNER_TEMP/results"
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" | sha256sum --check -
+      - name: Extract only the two target CoreUI 1011 catalogs
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cars"
+          unzip -p "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" Payload/ChatGPT.app/Assets.car > "$RUNNER_TEMP/cars/app-Assets.car"
+          unzip -p "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" Payload/ChatGPT.app/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car > "$RUNNER_TEMP/cars/chatgpt-framework-Assets.car"
+          test -s "$RUNNER_TEMP/cars/app-Assets.car"
+          test -s "$RUNNER_TEMP/cars/chatgpt-framework-Assets.car"
+      - name: Build scar at immutable upstream commit
+        run: |
+          set -euo pipefail
+          git clone https://github.com/theacrat/scar.git "$RUNNER_TEMP/scar-src"
+          git -C "$RUNNER_TEMP/scar-src" checkout 5b77611275909a2a05a6b57511d843485f4311e7
+          test "$(git -C "$RUNNER_TEMP/scar-src" rev-parse HEAD)" = "5b77611275909a2a05a6b57511d843485f4311e7"
+          cargo build --manifest-path "$RUNNER_TEMP/scar-src/Cargo.toml" --release
+          install -m 0755 "$RUNNER_TEMP/scar-src/target/release/scar" "$RUNNER_TEMP/scar"
+          "$RUNNER_TEMP/scar" --version || true
+      - name: Install independent read-only CoreUI parser
+        run: |
+          set -euo pipefail
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/devcxm/carfile-go/cmd/carfile@v0.8.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Build LZFSE decoder for logical SVG payload comparison
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/lzfse/lzfse.git "$RUNNER_TEMP/lzfse-src"
+          make -C "$RUNNER_TEMP/lzfse-src" -j2
+          echo "$RUNNER_TEMP/lzfse-src/build/bin" >> "$GITHUB_PATH"
+      - name: Decompile and recompile both CoreUI 1011 catalogs without edits
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/roundtrip.sh" <<'EOF'
+          set -euo pipefail
+          name="$1"
+          source_car="$2"
+          root="$RUNNER_TEMP/results/$name"
+          mkdir -p "$root"
+          "$RUNNER_TEMP/scar" info "$source_car" > "$root/scar-info-original.txt"
+          "$RUNNER_TEMP/scar" decompile "$source_car" --out "$root/decompiled"
+          "$RUNNER_TEMP/scar" compile "$root/decompiled" --out "$root/rebuilt.car"
+          "$RUNNER_TEMP/scar" info "$root/rebuilt.car" > "$root/scar-info-rebuilt.txt"
+          carfile -f json -o "$root/original-metadata" "$source_car"
+          carfile -f json -o "$root/rebuilt-metadata" "$root/rebuilt.car"
+          diff -ru "$root/original-metadata" "$root/rebuilt-metadata" > "$root/metadata-diff.txt"
+          mkdir -p "$root/svg-raw-original" "$root/svg-raw-rebuilt" "$root/svg-original" "$root/svg-rebuilt"
+          carfile -f raw -i '*.svg' -o "$root/svg-raw-original" "$source_car"
+          carfile -f raw -i '*.svg' -o "$root/svg-raw-rebuilt" "$root/rebuilt.car"
+          while IFS= read -r -d '' item; do
+            rel="${item#"$root/svg-raw-original/"}"
+            dest="$root/svg-original/$rel"
+            mkdir -p "$(dirname "$dest")"
+            lzfse -decode -i "$item" -o "$dest"
+          done < <(find "$root/svg-raw-original" -type f -name '*.svg' -print0 | sort -z)
+          while IFS= read -r -d '' item; do
+            rel="${item#"$root/svg-raw-rebuilt/"}"
+            dest="$root/svg-rebuilt/$rel"
+            mkdir -p "$(dirname "$dest")"
+            lzfse -decode -i "$item" -o "$dest"
+          done < <(find "$root/svg-raw-rebuilt" -type f -name '*.svg' -print0 | sort -z)
+          diff -ru "$root/svg-original" "$root/svg-rebuilt" > "$root/svg-diff.txt"
+          printf 'PASS: %s metadata and decoded SVG payloads are unchanged after no-edit roundtrip\n' "$name" > "$root/ROUNDTRIP-STATUS.txt"
+          EOF
+          bash "$RUNNER_TEMP/roundtrip.sh" app "$RUNNER_TEMP/cars/app-Assets.car"
+          bash "$RUNNER_TEMP/roundtrip.sh" chatgpt-framework "$RUNNER_TEMP/cars/chatgpt-framework-Assets.car"
+          {
+            echo "scar_commit=5b77611275909a2a05a6b57511d843485f4311e7"
+            echo "ipa_sha256=$EXPECTED_SHA256"
+            find "$RUNNER_TEMP/results" -name ROUNDTRIP-STATUS.txt -exec cat {} \;
+          } > "$RUNNER_TEMP/results/SUMMARY.txt"
+        env:
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+      - name: Upload smoke-test evidence (no IPA or rebuilt CAR)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: encore-v1.1-coreui1011-scar-roundtrip
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove source IPA and temporary CAR binaries
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/input" "$RUNNER_TEMP/cars" "$RUNNER_TEMP/scar-src" "$RUNNER_TEMP/lzfse-src"
