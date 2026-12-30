@@ -153,6 +153,153 @@ def nearby_branch_evidence(instructions, index, before=6, after=2):
     }
 
 
+
+def build_control_flow_graph(instructions):
+    """Build a bounded CFG from direct AArch64 branches in one disassembly window.
+
+    Unknown/out-of-window targets and indirect branches are retained as
+    unresolved exits. BL/BLR calls are not terminators: their fallthrough
+    continuation remains in the intraprocedural graph.
+    """
+    if not instructions:
+        return {"basic_blocks": [], "edges": [], "reachable_block_indices": [],
+                "unresolved_branch_targets": [], "classification": "bounded_cfg_no_instructions"}
+
+    address_to_index = {}
+    for index, row in enumerate(instructions):
+        try:
+            address_to_index[int(str(row.get("address", "")), 16)] = index
+        except (TypeError, ValueError):
+            continue
+
+    conditional_re = re.compile(
+        r"^(?:b\.(?:eq|ne|lt|le|gt|ge|hi|hs|lo|ls|mi|pl|vs|vc|al|nv)|"
+        r"cbz|cbnz|tbz|tbnz)\s+(.+)$", re.IGNORECASE)
+    unconditional_re = re.compile(r"^b\s+(0x[0-9a-f]+|[0-9a-f]+)\s*$", re.IGNORECASE)
+    indirect_re = re.compile(r"^(?:br|braa|brab|braaz|brabz)\s+", re.IGNORECASE)
+    leaders = {0}
+    parsed = []
+    unresolved = []
+
+    for index, row in enumerate(instructions):
+        assembly = row.get("assembly", "").split(";", 1)[0].strip()
+        lower = assembly.lower()
+        conditional = conditional_re.match(lower)
+        unconditional = unconditional_re.match(lower)
+        branch_target = None
+        branch_kind = None
+        if conditional:
+            branch_kind = "conditional"
+            hits = re.findall(r"0x[0-9a-f]+|(?<![a-z0-9])[0-9a-f]+$", conditional.group(1), re.IGNORECASE)
+            if hits:
+                try:
+                    branch_target = int(hits[-1], 16)
+                except ValueError:
+                    branch_target = None
+        elif unconditional:
+            branch_kind = "unconditional"
+            try:
+                branch_target = int(unconditional.group(1), 16)
+            except ValueError:
+                branch_target = None
+
+        target_index = address_to_index.get(branch_target) if branch_target is not None else None
+        if branch_kind and target_index is not None:
+            leaders.add(target_index)
+        elif branch_kind:
+            unresolved.append({"instruction": row.get("address"), "target": hex(branch_target) if branch_target is not None else None,
+                               "branch_kind": branch_kind, "reason": "target_not_in_function_window"})
+        if branch_kind == "conditional" and index + 1 < len(instructions):
+            leaders.add(index + 1)
+        if branch_kind == "unconditional" or lower.startswith("ret") or indirect_re.match(lower):
+            if index + 1 < len(instructions):
+                leaders.add(index + 1)
+        parsed.append({"index": index, "assembly": lower, "branch_kind": branch_kind,
+                       "target_index": target_index, "target_address": hex(branch_target) if branch_target is not None else None,
+                       "indirect_jump": bool(indirect_re.match(lower)),
+                       "return": lower.startswith("ret")})
+
+    starts = sorted(leaders)
+    blocks = []
+    index_to_block = {}
+    for block_id, start in enumerate(starts):
+        end = (starts[block_id + 1] - 1) if block_id + 1 < len(starts) else len(instructions) - 1
+        block = {"block_index": block_id, "start_index": start, "end_index": end,
+                 "start_address": instructions[start].get("address"),
+                 "end_address": instructions[end].get("address")}
+        blocks.append(block)
+        for instruction_index in range(start, end + 1):
+            index_to_block[instruction_index] = block_id
+
+    edges = []
+    for block in blocks:
+        last = parsed[block["end_index"]]
+        source = block["block_index"]
+        next_block = source + 1 if source + 1 < len(blocks) else None
+        if last["branch_kind"] == "conditional":
+            if last["target_index"] is not None:
+                edges.append({"from": source, "to": index_to_block[last["target_index"]], "kind": "conditional_taken"})
+            if next_block is not None:
+                edges.append({"from": source, "to": next_block, "kind": "conditional_fallthrough"})
+        elif last["branch_kind"] == "unconditional":
+            if last["target_index"] is not None:
+                edges.append({"from": source, "to": index_to_block[last["target_index"]], "kind": "unconditional"})
+        elif last["return"] or last["indirect_jump"]:
+            pass
+        elif next_block is not None:
+            edges.append({"from": source, "to": next_block, "kind": "fallthrough"})
+
+    reachable = set()
+    if blocks:
+        pending = [0]
+        adjacency = {}
+        for edge in edges:
+            adjacency.setdefault(edge["from"], []).append(edge["to"])
+        while pending:
+            current = pending.pop()
+            if current in reachable:
+                continue
+            reachable.add(current)
+            pending.extend(adjacency.get(current, []))
+
+    for block in blocks:
+        block["reachable_from_entry"] = block["block_index"] in reachable
+        block["successors"] = sorted({edge["to"] for edge in edges if edge["from"] == block["block_index"]})
+    return {
+        "basic_blocks": blocks,
+        "edges": edges,
+        "reachable_block_indices": sorted(reachable),
+        "unresolved_branch_targets": unresolved,
+        "classification": "bounded_intraprocedural_cfg_direct_branches_only",
+        "limitations": [
+            "indirect_branch_targets_are_unresolved",
+            "branch_targets_outside_disassembly_window_are_unresolved",
+            "call_targets_and_runtime_conditions_are_not_resolved",
+            "reachable_means_graph_reachable_not_runtime_executed",
+        ],
+    }
+
+
+def annotate_sequence_cfg(sequence, cfg, address_to_index):
+    """Attach the bounded CFG block containing a call-site observation."""
+    call_index = address_to_index.get(str(sequence.get("call_instruction", "")).lower())
+    if call_index is None:
+        sequence["cfg_location"] = {"classification": "call_site_not_mapped"}
+        return
+    block = next((row for row in cfg["basic_blocks"]
+                  if row["start_index"] <= call_index <= row["end_index"]), None)
+    if block is None:
+        sequence["cfg_location"] = {"classification": "call_site_not_mapped"}
+    else:
+        sequence["cfg_location"] = {
+            "block_index": block["block_index"],
+            "block_start_address": block["start_address"],
+            "block_end_address": block["end_address"],
+            "reachable_from_entry": block["reachable_from_entry"],
+            "successors": block["successors"],
+            "classification": "bounded_cfg_block_membership_not_runtime_reachability",
+        }
+
 def analyze_callback_pairs(data):
     observations = []
     for function in data.get("functions", []):
@@ -290,6 +437,25 @@ def analyze_callback_pairs(data):
                         "branch_evidence": nearby_branch_evidence(instructions, index + 1),
                     })
 
+    control_flow_graphs = []
+    cfg_by_function = {}
+    for function in data.get("functions", []):
+        instructions = function.get("instructions", [])
+        cfg = build_control_flow_graph(instructions)
+        function_address = function.get("function_address")
+        cfg_by_function[function_address] = cfg
+        address_to_index = {
+            str(row.get("address", "")).lower(): index
+            for index, row in enumerate(instructions)
+        }
+        for sequence in relay_sequences + dispatch_sequences:
+            if sequence.get("function_address") == function_address:
+                annotate_sequence_cfg(sequence, cfg, address_to_index)
+        control_flow_graphs.append({
+            "function_address": function_address,
+            **cfg,
+        })
+
     relay_matches = []
     for relay in relay_sequences:
         for dispatch in dispatch_sequences:
@@ -317,6 +483,7 @@ def analyze_callback_pairs(data):
         "callback_pair_relay_sequence_count": len(relay_sequences),
         "callback_pair_dispatch_sequence_count": len(dispatch_sequences),
         "cross_function_relay_match_count": len(relay_matches),
+        "control_flow_graphs": control_flow_graphs,
         "callback_pair_relay_sequences": relay_sequences,
         "callback_pair_dispatch_sequences": dispatch_sequences,
         "cross_function_relay_matches": relay_matches,
