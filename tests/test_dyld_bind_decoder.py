@@ -112,7 +112,7 @@ class MachOWalkerTests(unittest.TestCase):
         fixups = (struct.pack("<7I", 0, 28, imports_offset, symbols_offset,
                               1, 1, 0)
                   + starts_image + starts_segment
-                  + struct.pack("<I", 1) + b"_integrated_symbol\\0")
+                  + struct.pack("<I", 1) + b"_integrated_symbol\0")
         raw[0x1200:0x1200 + len(fixups)] = fixups
 
         specs = [
@@ -122,14 +122,14 @@ class MachOWalkerTests(unittest.TestCase):
         ]
         segments = []
         for name, vmaddr, vmsize, fileoff, filesize in specs:
-            segname = name + b"\\0" * (16 - len(name))
+            segname = name + b"\0" * (16 - len(name))
             segments.append(struct.pack("<II16sQQQQiiII", 0x19, 72, segname,
                                          vmaddr, vmsize, fileoff, filesize,
                                          3, 3, 0, 0))
-        dylib_name = b"/System/Test.framework/Test\\0"
+        dylib_name = b"/System/Test.framework/Test\0"
         dylib_size = (24 + len(dylib_name) + 7) & ~7
         dylib = struct.pack("<IIIIII", 0x0C, dylib_size, 24, 0, 0, 0)
-        dylib += dylib_name + b"\\0" * (dylib_size - 24 - len(dylib_name))
+        dylib += dylib_name + b"\0" * (dylib_size - 24 - len(dylib_name))
         chained_cmd = struct.pack("<IIII", 0x80000034, 16, 0x1200, len(fixups))
         commands = b"".join(segments) + dylib + chained_cmd
         header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0,
