@@ -107,3 +107,20 @@ The raw SVG export also showed that the extracted `.svg`-named payloads are stil
 2. Determine whether the SVG transform shim actually matches these new vector-glyph assets or whether CoreUI's layout 1017 path bypasses it.
 3. Compare the 9 vector-glyph and 6 internal-reference renditions on iOS 16.2 against a newer supported iOS runtime.
 4. If the vector glyph path is unsupported on iOS 16.2, test a narrowly scoped asset-level fallback using the existing GA8 internal-reference renditions or a generated PNG fallback. Do not change all 40 catalogs or rewrite unrelated assets.
+
+
+## Offline SVG preprocessor prototype — hosted run completed
+
+The decoded catalog artifact is now available from GitHub Actions run `52752017013` (artifact: `chatgpt-v1.1-assets-car-analysis`, 23,542,702 bytes). The workflow successfully built Apple's reference LZFSE/LZVN decoder, decompressed the SVG payloads, audited the XML, ran the offline baker, and uploaded the output.
+
+Results from the actual 5,171 SVG files:
+
+- Before preprocessing: 4,860 were classified as exact Encore transform candidates; 9 had an `id="s"` group but an unsupported matrix; 3 had transformed groups that did not match Encore's exact group pattern; 299 had no relevant transformed group.
+- The new `scripts/encore_svg_baker.py` reproduces the supported upstream path-baking rule: it requires the `-sfsymbols-` marker, the exact `<g id="s" transform="matrix(...)">` structure, an axis-aligned scale/translation matrix, and a parseable `viewBox`. It applies the 0.09 × canvas-height vertical correction, bakes the transform into path coordinates, and removes the group transform.
+- The directory run baked 4,860 files and copied the other 311 unchanged. No unsupported matrix was modified.
+- The post-bake XML audit found zero remaining Encore transform candidates; the 4,860 transformed files now classify as `symbol_group_without_transform`.
+- All 45 app-level vector SVG renditions for the five target symbols (9 each for `codex`, `dot-blossie`, `microphone`, `square-and-pencil`, and `voice`) were included in the baked output.
+
+The preprocessor is deliberately limited to extracted SVG files. It does **not** repack the 40 compiled `Assets.car` files, rewrite the IPA, or prove that the transformed assets render identically on iOS 16.2. The next hard problem is integrating the baked payloads into the catalog while preserving all non-target renditions and internal references, then validating on-device. No new IPA has been built or signed.
+
+The synthetic test for the preprocessor's emitted path spacing was corrected to match Encore's actual output; the static repository checks on branch head `e1dd790a3c853141c2a078758dd70f1b977d43fd` passed. The compatibility-policy validation was still running at the last status check.
