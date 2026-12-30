@@ -62,6 +62,33 @@ class ClassicBindDecoderTests(unittest.TestCase):
         self.assertEqual(errors[0]["stream_offset"], 14)
         self.assertFalse(errors[0]["opcode"] is None)
 
+    def test_accumulated_segment_offset_overflow_is_explained_and_recovered(self):
+        def encode_uleb(value):
+            out = bytearray()
+            while value >= 0x80:
+                out.append((value & 0x7f) | 0x80)
+                value >>= 7
+            out.append(value)
+            return bytes(out)
+
+        stream = (bytes([0x40]) + b"_overflow\0"
+                  + bytes([0x70]) + encode_uleb((1 << 64) - 4)
+                  + bytes([0x80]) + encode_uleb(8)
+                  + bytes([0x90, 0x70]) + encode_uleb(0x20)
+                  + bytes([0x90, 0x00]))
+        segments = [{"name": "__DATA", "vmaddr": 0x1000, "vmsize": 0x100,
+                     "fileoff": 0x200, "filesize": 0x100}]
+        errors = []
+        recovery = {}
+        rows = decode_bind_stream(stream, segments, [], tolerate_invalid=True,
+                                   errors_out=errors, recovery_out=recovery)
+        self.assertEqual([row["segment_offset"] for row in rows], [0x20])
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0]["previous_segment_offset"], (1 << 64) - 4)
+        self.assertEqual(errors[0]["delta"], 8)
+        self.assertEqual(errors[0]["operand_hex"], encode_uleb(8).hex())
+        self.assertEqual(recovery["skipped_bind_operations_after_invalid_offset"], 1)
+
     def test_threaded_bind_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "threaded bind opcode unsupported"):
             decode_bind_stream(bytes([0xD0]), [], [])
