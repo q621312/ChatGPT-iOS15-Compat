@@ -73,6 +73,26 @@ def validate_policy(policy: dict[str, Any]) -> list[str]:
             if availability.get(target) == "absent" and disposition.get(target) == "native":
                 errors.append(f"{name}: absent provider cannot be marked native on {target}")
 
+        symbol_dispositions = dep.get("symbol_dispositions", {})
+        imported_symbols = dep.get("evidence", {}).get("imported_symbols", [])
+        if not isinstance(symbol_dispositions, dict):
+            errors.append(f"{name}: symbol_dispositions must be an object")
+            symbol_dispositions = {}
+        if len(imported_symbols) != len(set(imported_symbols)):
+            errors.append(f"{name}: imported_symbols contains duplicates")
+        for symbol in imported_symbols:
+            record = symbol_dispositions.get(symbol)
+            if not isinstance(record, dict):
+                errors.append(f"{name}: imported symbol lacks exact disposition: {symbol}")
+                continue
+            for target in ("ios15", "ios16_2"):
+                if target not in record:
+                    errors.append(f"{name}: {symbol} lacks {target} symbol disposition")
+            if record.get("implementation_status") == "implemented" and not record.get("implementation_evidence"):
+                errors.append(f"{name}: {symbol} marked implemented without implementation_evidence")
+            if record.get("abi_review") != "complete" and record.get("implementation_status") == "implemented":
+                errors.append(f"{name}: {symbol} cannot be implemented before ABI review is complete")
+
         action = dep.get("action")
         if action == "zero_return_stub":
             proof = dep.get("proof", {})
