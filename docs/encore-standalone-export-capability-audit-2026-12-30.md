@@ -71,3 +71,29 @@ For the standalone target, the next concrete implementation task is an app-local
 - [ ] Validate iOS 16.2 and iOS 15 separately.
 
 No IPA was modified, re-signed, rebuilt or uploaded in this increment.
+
+
+## Upstream runtime update: ChatGPT custom symbols
+
+The current upstream `docs/RUNTIME.md` now records the exact class of issue relevant here: ChatGPT's menu, settings and widget custom icons were blank or clipped on iOS 16 when SVG paths remained under a transformed `<g id="s" transform="matrix(...)">` group. The upstream repair bakes that transform into path coordinates before CoreSVG parses the document. The notes say the vertical correction was measured on three ChatGPT symbols at 30 pt in regular and bold weights.
+
+This strengthens the causal link for the user's incomplete custom-icon rendering, but it does not prove that every icon missing in this particular exported IPA is one of those three symbols. It also does not remove the standalone limitation: the documented upstream repair is installed by hooking `CGSVGDocumentCreateFromData`, which the standalone export cannot do without a function-hook backend.
+
+### New local evidence from the supplied IPA
+
+A read-only SVG triage script was added at `scripts/audit_svg_compat.py`. It classifies loose SVG files against the upstream hook's input shape without changing them or claiming to inspect compiled catalogs.
+
+The supplied IPA contains one loose SVG:
+`ChatGPTSites_ChatGPTSitesInterface.bundle/SitesComposerIcon.svg`.
+It uses `<g transform="scale(2)">`, has no `id="s"` group and no `-sfsymbols-` marker. The classifier reports `transformed_group_not_matched_by_encore`. This is a real structural mismatch with the upstream hook matcher, but it is not evidence that this particular site-composer icon is broken. The app-level custom icons seen in the previous inventory are inside `Assets.car`, which remains undecoded.
+
+The classifier has four synthetic tests (exact candidate, `scale(2)` mismatch, unsupported/skewed matrix, malformed SVG); all four pass locally. It is intentionally a triage tool, not a renderer or SVG rewriter.
+
+### Updated implementation sequence
+
+1. Obtain a CoreUI/Assets.car decoder and extract the exact app-level and ChatGPT feature SVG renditions.
+2. Identify the specific SVGs that match the upstream transformed-group pattern and map them to the affected UI controls.
+3. Implement an offline, app-local SVG preprocessor for only the confirmed supported SVG subset; test path geometry equivalence and preserve all other assets unchanged.
+4. Compare the result on iOS 16.2. Keep the jailbreak-injected hook path and standalone preprocessed-asset path separate.
+
+Do not run the 0.09-canvas-height correction globally: it was calibrated on three upstream ChatGPT symbols and must not be applied to unrelated SVG assets.
