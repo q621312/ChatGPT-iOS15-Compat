@@ -47,6 +47,23 @@ class CompatibilityPolicyTests(unittest.TestCase):
         self.assertTrue(any("implemented status requires implementation_evidence" in e
                             for e in validate_policy(policy)))
 
+    def test_every_imported_financekit_symbol_requires_exact_disposition(self):
+        policy = copy.deepcopy(self.policy)
+        finance = next(d for d in policy["dependencies"] if d["name"] == "FinanceKit")
+        missing = finance["evidence"]["imported_symbols"][0]
+        del finance["symbol_dispositions"][missing]
+        self.assertTrue(any("imported symbol lacks exact disposition" in e
+                            for e in validate_policy(policy)))
+
+    def test_symbol_cannot_be_implemented_before_abi_review(self):
+        policy = copy.deepcopy(self.policy)
+        finance = next(d for d in policy["dependencies"] if d["name"] == "FinanceKit")
+        symbol = finance["evidence"]["imported_symbols"][0]
+        finance["symbol_dispositions"][symbol]["implementation_status"] = "implemented"
+        finance["symbol_dispositions"][symbol]["implementation_evidence"] = "unverified"
+        self.assertTrue(any("cannot be implemented before ABI review" in e
+                            for e in validate_policy(policy)))
+
     def test_minimum_os_only_shortcut_is_forbidden(self):
         policy = copy.deepcopy(self.policy)
         policy["rewrite_invariants"]["no_minimum_os_only_patch"] = False
