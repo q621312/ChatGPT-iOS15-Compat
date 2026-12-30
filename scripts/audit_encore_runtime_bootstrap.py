@@ -57,14 +57,14 @@ def parse_macho(data: bytes) -> dict[str, Any]:
         if cmd == LC_SEGMENT_64:
             if cmdsize < 72:
                 raise ValueError("short LC_SEGMENT_64")
-            segname = data[cursor + 8:cursor + 24].split(b"\\0", 1)[0].decode("ascii", "replace")
+            segname = data[cursor + 8:cursor + 24].split(b"\0", 1)[0].decode("ascii", "replace")
             nsects = struct.unpack_from("<I", data, cursor + 64)[0]
             if 72 + nsects * 80 > cmdsize:
                 raise ValueError("section table exceeds LC_SEGMENT_64")
             for index in range(nsects):
                 pos = cursor + 72 + index * 80
-                sectname = data[pos:pos + 16].split(b"\\0", 1)[0].decode("ascii", "replace")
-                section_seg = data[pos + 16:pos + 32].split(b"\\0", 1)[0].decode("ascii", "replace") or segname
+                sectname = data[pos:pos + 16].split(b"\0", 1)[0].decode("ascii", "replace")
+                section_seg = data[pos + 16:pos + 32].split(b"\0", 1)[0].decode("ascii", "replace") or segname
                 addr, size, offset = struct.unpack_from("<QQI", data, pos + 32)
                 flags = struct.unpack_from("<I", data, pos + 64)[0]
                 if offset + size > len(data) and size:
@@ -87,7 +87,7 @@ def parse_macho(data: bytes) -> dict[str, Any]:
             strx, n_type, _sect, _desc, value = struct.unpack_from("<IBBHQ", data, pos)
             if n_type & N_STAB or not (n_type & N_TYPE) or strx >= strsize:
                 continue
-            end = data.find(b"\\0", stroff + strx, stroff + strsize)
+            end = data.find(b"\0", stroff + strx, stroff + strsize)
             if end < 0:
                 continue
             name = data[stroff + strx:end].decode("utf-8", "replace")
@@ -109,7 +109,7 @@ def parse_macho(data: bytes) -> dict[str, Any]:
             continue
         raw = data[section["offset"]:section["offset"] + section["size"]]
         strings.setdefault(section["name"], set()).update(
-            item.decode("utf-8", "replace") for item in raw.split(b"\\0") if item
+            item.decode("utf-8", "replace") for item in raw.split(b"\0") if item
         )
     return {"min_os": min_os, "sections": sections, "symbols": symbols,
             "initializers": init_offsets, "strings": strings}
@@ -175,7 +175,7 @@ def main() -> None:
     output = json.dumps(result, indent=2, sort_keys=True)
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
-            f.write(output + "\\n")
+            f.write(output + "\n")
     print(output)
 
 if __name__ == "__main__":
