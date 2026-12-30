@@ -61,3 +61,12 @@ python scripts/audit_ipa_resources.py ChatGPT.ipa --json resource-inventory.json
 - [ ] Correlate the user's screenshot defects to exact asset names/renditions.
 
 No IPA content was modified, signed, rebuilt or uploaded.
+
+
+## Loose-SVG compatibility triage
+
+The supplied IPA has exactly one loose SVG, `ChatGPTSites_ChatGPTSitesInterface.bundle/SitesComposerIcon.svg`. It contains a group transform `scale(2)`, not Encore's current custom-symbol matcher form `<g id="s" transform="matrix(...)">`, and it lacks the `-sfsymbols-` marker. The new `scripts/audit_svg_compat.py` classifies it as `transformed_group_not_matched_by_encore`.
+
+This is a structural comparison only. It does not establish that the loose SVG is defective, nor does it inspect the custom icon renditions embedded in the 40 compiled catalogs. Four synthetic tests cover the exact candidate shape, a `scale(2)` mismatch, unsupported/skewed matrix, and malformed SVG.
+
+Upstream's current runtime notes explicitly identify ChatGPT menu/settings/widget icons as affected by transformed SVG groups and describe the hook-based transform baking repair. This makes the compiled catalogs the next high-value target; decoding them is still outstanding.
