@@ -13,9 +13,14 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from audit_initializer_targets import audit_image as resolve_initializers
-from audit_initializer_code import audit_image as disassemble_initializers
-from audit_initializer_call_edges import trace_image
+try:
+    from .audit_initializer_targets import audit_image as resolve_initializers
+    from .audit_initializer_code import audit_image as disassemble_initializers
+    from .audit_initializer_call_edges import trace_image
+except ImportError:  # direct script execution from the scripts directory
+    from audit_initializer_targets import audit_image as resolve_initializers
+    from audit_initializer_code import audit_image as disassemble_initializers
+    from audit_initializer_call_edges import trace_image
 
 TARGETS = {
     "EncoreApps16": "Payload/ChatGPT.app/Frameworks/e/EncoreApps16.dylib",
