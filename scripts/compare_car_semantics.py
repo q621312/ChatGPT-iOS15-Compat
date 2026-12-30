@@ -39,10 +39,17 @@ def compare_catalogs(original_path: str, rebuilt_path: str) -> dict[str, Any]:
     changed_sections = [key for key in sorted(set(left) | set(right)) if left.get(key) != right.get(key)]
     changed_renditions = []
     left_rows, right_rows = left.get("renditions", []), right.get("renditions", [])
+    target_names = {
+        "OpenAI/Symbols/codex", "OpenAI/Symbols/dot-blossie",
+        "OpenAI/Symbols/microphone", "OpenAI/Symbols/square-and-pencil",
+        "OpenAI/Symbols/voice",
+    }
+    target_differences = []
     for index, (a, b) in enumerate(zip(left_rows, right_rows)):
         if a != b:
-            changed_renditions.append({
-                "identity": _rendition_identity(a, index),
+            identity = _rendition_identity(a, index)
+            detail = {
+                "identity": identity,
                 "different_top_level_fields": [
                     key for key in sorted(set(a) | set(b)) if a.get(key) != b.get(key)
                 ],
@@ -50,9 +57,17 @@ def compare_catalogs(original_path: str, rebuilt_path: str) -> dict[str, Any]:
                     key for key in sorted(set(a.get("csi", {})) | set(b.get("csi", {})))
                     if a.get("csi", {}).get(key) != b.get("csi", {}).get(key)
                 ],
-            })
-            if len(changed_renditions) >= 12:
-                break
+            }
+            if len(changed_renditions) < 12:
+                detail["original_tlvs"] = a.get("csi", {}).get("tlvs", [])
+                detail["rebuilt_tlvs"] = b.get("csi", {}).get("tlvs", [])
+                changed_renditions.append(detail)
+            name = a.get("asset_name") or a.get("csi", {}).get("name") or ""
+            if name in target_names:
+                target_differences.append(identity)
+    changed_rendition_count = sum(
+        1 for a, b in zip(left_rows, right_rows) if a != b
+    )
     summary = {
         "original_rendition_count": len(original.get("renditions", [])),
         "rebuilt_rendition_count": len(rebuilt.get("renditions", [])),
@@ -60,6 +75,8 @@ def compare_catalogs(original_path: str, rebuilt_path: str) -> dict[str, Any]:
         "rebuilt_header_rendition_count": rebuilt.get("header", {}).get("rendition_count"),
         "semantic_metadata_equal": left == right,
         "changed_sections": changed_sections,
+        "changed_rendition_count": changed_rendition_count,
+        "target_symbol_changed_renditions": target_differences,
         "first_changed_renditions": changed_renditions,
         "normalizations": [
             "BOM storage offsets and block table",
