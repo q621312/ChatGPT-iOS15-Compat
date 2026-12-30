@@ -299,6 +299,6 @@ def test_bounded_cfg_computes_dominators_across_branch_join():
     blocks = {b["start_address"]: b for b in cfg["basic_blocks"]}
     join = blocks["0x5010"]
     assert join["dominator_block_indices"] == [0, 3]
-    assert join["immediate_dominator"] == 3
+    assert join["immediate_dominator"] == 0
     assert blocks["0x5004"]["dominator_block_indices"] == [0, 1]
     assert blocks["0x500c"]["dominator_block_indices"] == [0, 2]
