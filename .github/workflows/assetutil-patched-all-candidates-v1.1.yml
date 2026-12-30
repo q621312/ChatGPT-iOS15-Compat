@@ -1,0 +1,197 @@
+name: Bake all 4,860 Encore SVG candidates and validate with Apple assetutil
+
+on:
+  push:
+    branches: [encore-v1.1-assets-roundtrip]
+    paths:
+      - ".github/workflows/assetutil-patched-all-candidates-v1.1.yml"
+      - "scripts/encore_svg_baker.py"
+      - "scripts/bake_all_encore_candidates.py"
+      - "scripts/compare_car_semantics.py"
+      - "scripts/compare_svg_dirs.py"
+      - "tests/test_encore_svg_baker.py"
+      - "tests/test_bake_all_encore_candidates.py"
+      - "tests/test_compare_car_semantics.py"
+      - "tests/test_compare_svg_dirs.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-patched-cars:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run full SVG pipeline regression tests
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p 'test_encore_svg_baker.py' -v
+          python -m unittest discover -s tests -p 'test_bake_all_encore_candidates.py' -v
+          python -m unittest discover -s tests -p 'test_compare_car_semantics.py' -v
+          python -m unittest discover -s tests -p 'test_compare_svg_dirs.py' -v
+      - name: Download and verify pinned Encore-Lite v1.1 IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.1/ChatGPT.ipa
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/input" "$RUNNER_TEMP/cars" "$RUNNER_TEMP/results" "$RUNNER_TEMP/patched-cars"
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" | sha256sum --check -
+          unzip -p "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" Payload/ChatGPT.app/Assets.car > "$RUNNER_TEMP/cars/app-Assets.car"
+          unzip -p "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" Payload/ChatGPT.app/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car > "$RUNNER_TEMP/cars/framework-Assets.car"
+          unzip -p "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" Payload/ChatGPT.app/PlugIns/MessagesExtension.appex/Assets.car > "$RUNNER_TEMP/cars/messages-Assets.car"
+          unzip -p "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" Payload/ChatGPT.app/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car > "$RUNNER_TEMP/cars/conversation-Assets.car"
+      - name: Build scar at pinned upstream commit
+        run: |
+          set -euo pipefail
+          git clone https://github.com/theacrat/scar.git "$RUNNER_TEMP/scar-src"
+          git -C "$RUNNER_TEMP/scar-src" checkout 5b77611275909a2a05a6b57511d843485f4311e7
+          test "$(git -C "$RUNNER_TEMP/scar-src" rev-parse HEAD)" = "5b77611275909a2a05a6b57511d843485f4311e7"
+          cargo build --manifest-path "$RUNNER_TEMP/scar-src/Cargo.toml" --release
+          install -m 0755 "$RUNNER_TEMP/scar-src/target/release/scar" "$RUNNER_TEMP/scar"
+      - name: Install independent CoreUI parser and LZFSE decoder
+        run: |
+          set -euo pipefail
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/devcxm/carfile-go/cmd/carfile@v0.8.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          git clone --depth 1 https://github.com/lzfse/lzfse.git "$RUNNER_TEMP/lzfse-src"
+          make -C "$RUNNER_TEMP/lzfse-src" -j2
+          echo "$RUNNER_TEMP/lzfse-src/build/bin" >> "$GITHUB_PATH"
+      - name: No-edit roundtrip, bake all candidates, and verify each catalog
+        run: |
+          set -euo pipefail
+          run_catalog() {
+            name="$1"
+            expected="$2"
+            source_car="$RUNNER_TEMP/cars/$name-Assets.car"
+            root="$RUNNER_TEMP/$name"
+            mkdir -p "$root" "$root/svg-raw-original" "$root/svg-raw-roundtrip" "$root/svg-original" "$root/svg-roundtrip" "$root/svg-raw-patched" "$root/svg-patched"
+            "$RUNNER_TEMP/scar" info "$source_car" > "$RUNNER_TEMP/results/$name-scar-original.txt"
+            "$RUNNER_TEMP/scar" decompile "$source_car" --out "$root/decompiled"
+            carfile -f raw -i '*.svg' -o "$root/svg-raw-original" "$source_car"
+            "$RUNNER_TEMP/scar" compile "$root/decompiled" --out "$root/roundtrip.car"
+            carfile -f json -o "$root/original-metadata" "$source_car"
+            carfile -f json -o "$root/roundtrip-metadata" "$root/roundtrip.car"
+            python scripts/compare_car_semantics.py "$root/original-metadata/catalog.json" "$root/roundtrip-metadata/catalog.json" --report "$RUNNER_TEMP/results/$name-noedit-semantic-check.json"
+            carfile -f raw -i '*.svg' -o "$root/svg-raw-roundtrip" "$root/roundtrip.car"
+            while IFS= read -r -d '' item; do
+              rel="${item#"$root/svg-raw-original/"}"; dest="$root/svg-original/$rel"; mkdir -p "$(dirname "$dest")"; lzfse -decode -i "$item" -o "$dest"
+            done < <(find "$root/svg-raw-original" -type f -name '*.svg' -print0 | sort -z)
+            while IFS= read -r -d '' item; do
+              rel="${item#"$root/svg-raw-roundtrip/"}"; dest="$root/svg-roundtrip/$rel"; mkdir -p "$(dirname "$dest")"; lzfse -decode -i "$item" -o "$dest"
+            done < <(find "$root/svg-raw-roundtrip" -type f -name '*.svg' -print0 | sort -z)
+            diff -ru "$root/svg-original" "$root/svg-roundtrip" > "$RUNNER_TEMP/results/$name-noedit-svg-diff.txt"
+            python scripts/bake_all_encore_candidates.py "$root/decompiled/data" "$root/svg-raw-original/manifest.json" --expected-count "$expected" --report "$RUNNER_TEMP/results/$name-bake-manifest.json"
+            "$RUNNER_TEMP/scar" compile "$root/decompiled" --out "$root/patched.car"
+            "$RUNNER_TEMP/scar" info "$root/patched.car" > "$RUNNER_TEMP/results/$name-scar-patched.txt"
+            carfile -f json -o "$root/patched-metadata" "$root/patched.car"
+            python scripts/compare_car_semantics.py "$root/original-metadata/catalog.json" "$root/patched-metadata/catalog.json" --report "$RUNNER_TEMP/results/$name-patched-semantic-check.json"
+            carfile -f raw -i '*.svg' -o "$root/svg-raw-patched" "$root/patched.car"
+            while IFS= read -r -d '' item; do
+              rel="${item#"$root/svg-raw-patched/"}"; dest="$root/svg-patched/$rel"; mkdir -p "$(dirname "$dest")"; lzfse -decode -i "$item" -o "$dest"
+            done < <(find "$root/svg-raw-patched" -type f -name '*.svg' -print0 | sort -z)
+            python scripts/compare_svg_dirs.py "$root/svg-original" "$root/svg-patched" --expected-changed-file "$RUNNER_TEMP/results/$name-bake-manifest.json" --report "$RUNNER_TEMP/results/$name-svg-delta-check.json"
+            cp "$root/patched.car" "$RUNNER_TEMP/patched-cars/$name-Assets.car"
+          }
+          run_catalog app 45
+          run_catalog framework 4743
+          run_catalog messages 54
+          run_catalog conversation 18
+          python - "$RUNNER_TEMP/results" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          names = ('app', 'framework', 'messages', 'conversation')
+          total = sum(json.loads((root / f'{name}-bake-manifest.json').read_text())['baked_count'] for name in names)
+          if total != 4860:
+              raise SystemExit(f'Expected 4,860 total SVG candidates, baked {total}')
+          (root / 'TOTAL-BAKE-STATUS.txt').write_text(f'PASS: {total}/4860 Encore SVG candidates baked across four catalogs\\n')
+          print(f'PASS: {total}/4860 Encore SVG candidates baked across four catalogs')
+          PY
+      - name: Upload temporary patched CARs for Apple parser job
+        uses: actions/upload-artifact@v4
+        with:
+          name: encore-v1.1-all-4860-patched-cars
+          path: ${{ runner.temp }}/patched-cars/*.car
+          if-no-files-found: error
+          retention-days: 1
+      - name: Upload Linux validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: encore-v1.1-all-4860-linux-validation
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove source IPA and temporary files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/input" "$RUNNER_TEMP/cars" "$RUNNER_TEMP/app" "$RUNNER_TEMP/framework" "$RUNNER_TEMP/messages" "$RUNNER_TEMP/conversation" "$RUNNER_TEMP/scar-src" "$RUNNER_TEMP/lzfse-src"
+  apple-assetutil:
+    runs-on: macos-15
+    needs: build-patched-cars
+    timeout-minutes: 20
+    steps:
+      - name: Download temporary patched CoreUI catalogs
+        uses: actions/download-artifact@v4
+        with:
+          name: encore-v1.1-all-4860-patched-cars
+          path: ${{ runner.temp }}/patched-cars
+      - name: Validate all patched catalogs with Apple's assetutil
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/results"
+          xcodebuild -version | tee "$RUNNER_TEMP/results/xcode-version.txt"
+          ASSETUTIL="$(xcrun --find assetutil)"
+          echo "assetutil=$ASSETUTIL" > "$RUNNER_TEMP/results/assetutil-path.txt"
+          for name in app framework messages conversation; do
+            "$ASSETUTIL" --info "$RUNNER_TEMP/patched-cars/$name-Assets.car" > "$RUNNER_TEMP/results/$name-assetutil.json"
+          done
+          python3 - "$RUNNER_TEMP/results" <<'PY'
+          import collections, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          expected = {
+              'app': {'records': 100, 'vector_glyphs': 45},
+              'framework': {'records': 9555, 'vector_glyphs': 4743},
+              'messages': {'records': 94, 'vector_glyphs': 54},
+              'conversation': {'records': 33, 'vector_glyphs': 18},
+          }
+          target_symbols = {
+              'OpenAI/Symbols/codex', 'OpenAI/Symbols/dot-blossie',
+              'OpenAI/Symbols/microphone', 'OpenAI/Symbols/square-and-pencil',
+              'OpenAI/Symbols/voice',
+          }
+          summary = []
+          for name, want in expected.items():
+              data = json.loads((root / f'{name}-assetutil.json').read_text())
+              if not isinstance(data, list) or len(data) != want['records']:
+                  raise SystemExit(f'{name}: expected {want[\"records\"]} records, got {len(data) if isinstance(data, list) else type(data)}')
+              header = data[0]
+              if header.get('CoreUIVersion') != 1011 or header.get('PlatformVersion') != '18.0':
+                  raise SystemExit(f'{name}: unexpected CoreUI/platform header: {header}')
+              counts = collections.Counter(row.get('AssetType') for row in data[1:])
+              if counts.get('Vector Glyph', 0) != want['vector_glyphs']:
+                  raise SystemExit(f'{name}: expected {want[\"vector_glyphs\"]} vector glyphs, got {counts.get(\"Vector Glyph\", 0)}')
+              names = {row.get('Name') for row in data if row.get('AssetType') == 'Vector Glyph'}
+              if name in ('app', 'framework') and not target_symbols.issubset(names):
+                  raise SystemExit(f'{name}: missing target symbol names: {sorted(target_symbols - names)}')
+              summary.append(f'{name}: records={len(data)}, vector_glyphs={counts.get(\"Vector Glyph\", 0)}, CoreUI=1011, platform=18.0')
+          (root / 'APPLE-ASSETUTIL-STATUS.txt').write_text('\\n'.join(summary) + '\\n')
+          print('\\n'.join(summary))
+          PY
+      - name: Upload Apple parser validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: encore-v1.1-all-4860-apple-assetutil-validation
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: warn
+          retention-days: 14
