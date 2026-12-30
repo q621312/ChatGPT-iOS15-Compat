@@ -81,7 +81,7 @@ This is a validated disposable `Assets.car` edit, not a device rendering test an
 
 ## 2C. Apple assetutil validation
 
-Apple's `assetutil` successfully parsed both original CoreUI 1011 catalogs on a macOS GitHub runner ([run 52761997473](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52761997473)). It returned 100 records for the app-level catalog and 9,555 for ChatGPT.framework, with `CoreUIVersion = 1011` and `PlatformVersion = 18.0`. All five target symbol names were present. The patched-catalog assetutil validation is running separately; no claim of Apple-parser acceptance for the modified CARs is made until that run passes.
+Apple's `assetutil` successfully parsed both original CoreUI 1011 catalogs on a macOS GitHub runner ([run 52761997473](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52761997473)). It returned 100 records for the app-level catalog and 9,555 for ChatGPT.framework, with `CoreUIVersion = 1011` and `PlatformVersion = 18.0`. All five target symbol names were present. The patched-catalog check also passed in [run 52762206842](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52762206842): Apple assetutil parsed the modified app and framework catalogs with 100 and 9,555 records respectively, CoreUI 1011/platform 18.0, and retained 45 and 4,743 Vector Glyph records. The two smaller catalogs are being added to a final all-catalog Apple-parser run.
 
 ## 3. iOS 15 versus iOS 16.2 import-strength boundary
 
@@ -125,6 +125,7 @@ The offline SVG preprocessing output is therefore the most direct route to repro
 - Single-rendition isolated SVG edit: passed; exactly one file changed.
 - App-level target-symbol modification: passed; all 45 expected SVG renditions changed and no other SVG changed.
 - ChatGPT.framework target-symbol modification: passed; all 45 expected SVG renditions changed and no other SVG changed.
-- Original catalogs accepted by Apple assetutil: passed.
-- Patched catalogs accepted by Apple assetutil: pending.
+- Original app/framework catalogs accepted by Apple assetutil: passed.
+- Patched app/framework catalogs accepted by Apple assetutil: passed; 45 and 4,743 Vector Glyph records preserved.
+- Patched MessagesExtension/ChatGPTConversation Apple assetutil validation: pending.
 - New IPA build/sign/release: not performed.
