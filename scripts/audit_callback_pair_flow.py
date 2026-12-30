@@ -328,7 +328,60 @@ def build_control_flow_graph(instructions):
     }
 
 
-def annotate_sequence_cfg(sequence, cfg, address_to_index):
+def trace_branch_condition_sources(instructions, branch_index, max_lookback=32):
+    """Trace nearest visible branch-condition producers; not CFG dataflow."""
+    assembly = instructions[branch_index].get("assembly", "").strip()
+    match = re.match(
+        r"^(?P<mnemonic>b\.(?:eq|ne|lt|le|gt|ge|hi|hs|lo|ls|mi|pl|vs|vc)|cbz|cbnz|tbz|tbnz)\s+(?P<operands>.+)$",
+        assembly, re.IGNORECASE)
+    if not match:
+        return {"classification": "unsupported_branch_condition_form", "branch_assembly": assembly}
+    mnemonic = match.group("mnemonic").lower()
+    registers = []
+    if mnemonic.startswith(("cbz", "cbnz", "tbz", "tbnz")):
+        first = re.match(r"\s*([xw][0-9]+)", match.group("operands"), re.IGNORECASE)
+        if first:
+            reg = first.group(1).lower()
+            registers.append("x" + reg[1:] if reg.startswith("w") else reg)
+    start = max(0, branch_index - max_lookback)
+    sources = []
+    for register in registers:
+        source = None
+        for row in reversed(instructions[start:branch_index]):
+            candidate = row.get("assembly", "").strip()
+            if re.match(r"^(?:bl|blr)\s+", candidate, re.IGNORECASE) and register == "x0":
+                source = {"register": register, "instruction": row.get("address"),
+                          "assembly": candidate, "source_kind": "call_return_value_x0",
+                          "limitation": "callee semantics and runtime return value unknown"}
+                break
+            if register in written_registers(candidate):
+                source = {"register": register, "instruction": row.get("address"),
+                          "assembly": candidate,
+                          "source_kind": "nearest_visible_same_function_definition"}
+                break
+        if source is None:
+            source = {"register": register, "instruction": None, "assembly": None,
+                      "source_kind": "inherited_at_function_entry_or_outside_lookback"}
+        sources.append(source)
+    flag_source = None
+    if mnemonic.startswith("b."):
+        for row in reversed(instructions[start:branch_index]):
+            candidate = row.get("assembly", "").strip()
+            if re.match(r"^(?:cmp|cmn|tst|teq|ccmp|ccmn|adds|subs|ands)\s+", candidate, re.IGNORECASE):
+                flag_source = {"instruction": row.get("address"), "assembly": candidate,
+                               "source_kind": "nearest_visible_nzcv_producer",
+                               "limitation": "prior flag-setting chain and runtime flags not evaluated"}
+                break
+        if flag_source is None:
+            flag_source = {"source_kind": "nzcv_inherited_or_outside_lookback"}
+    return {"branch_assembly": assembly, "tested_register_sources": sources,
+            "nzcv_source": flag_source,
+            "classification": "bounded_linear_nearest_definition_not_cfg_dataflow"}
+
+
+def sequence["_instructions"] = instructions
+                annotate_sequence_cfg(sequence, cfg, address_to_index)
+                sequence.pop("_instructions", None):
     """Attach the bounded CFG block containing a call-site observation."""
     call_index = address_to_index.get(str(sequence.get("call_instruction", "")).lower())
     if call_index is None:
@@ -374,6 +427,7 @@ def annotate_sequence_cfg(sequence, cfg, address_to_index):
                     "branch_block_index": candidate["block_index"],
                     "branch_instruction": candidate["end_address"],
                     "branch_assembly": candidate["terminator_assembly"],
+                    "condition_sources": trace_branch_condition_sources(sequence["_instructions"], candidate["end_index"]),
                     "successor_reachability": reachability,
                     "classification": "conditional_branch_controls_call_in_bounded_cfg",
                 })
