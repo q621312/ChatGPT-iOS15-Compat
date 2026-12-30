@@ -27,6 +27,52 @@ RELEASE_URL = (
 RELEASE_SHA256 = "cee7a761ba17d570b27a7551db10a3e1e37803cd7c06a84c573bdd47d871b286"
 
 
+
+def fat_arm64_slices(data: bytes) -> list[tuple[int, bytes, str]]:
+    """Return every bounded ARM64 slice from thin or FAT/FAT64 Mach-O bytes."""
+    magic = data[:4]
+    if magic == THIN64_LE:
+        if len(data) < 8:
+            raise ValueError("truncated thin Mach-O header")
+        cpu, subtype = struct.unpack_from("<ii", data, 4)
+        return [(subtype, data, "thin")] if cpu == ARM64 else []
+
+    if magic not in FAT_MAGICS:
+        return []
+    little = magic in (b"\\xbe\\xba\\xfe\\xca", b"\\xbf\\xba\\xfe\\xca")
+    endian = "<" if little else ">"
+    is_64 = magic in (b"\\xca\\xfe\\xba\\xbf", b"\\xbf\\xba\\xfe\\xca")
+    _, count = struct.unpack_from(endian + "II", data, 0)
+    entry_size = 32 if is_64 else 20
+    table_end = 8 + count * entry_size
+    if count > 128 or table_end > len(data):
+        raise ValueError("invalid FAT architecture table bounds")
+
+    slices = []
+    for index in range(count):
+        pos = 8 + index * entry_size
+        if is_64:
+            cpu, subtype, offset, size, _, _ = struct.unpack_from(
+                endian + "iiQQII", data, pos
+            )
+        else:
+            cpu, subtype, offset, size, _ = struct.unpack_from(
+                endian + "iiIII", data, pos
+            )
+        if offset > len(data) or size > len(data) - offset:
+            raise ValueError(f"FAT slice {index} exceeds container bounds")
+        if cpu != ARM64:
+            continue
+        image = data[offset:offset + size]
+        if image[:4] != THIN64_LE or len(image) < 8:
+            raise ValueError(f"FAT ARM64 slice {index} is not thin little-endian 64-bit Mach-O")
+        inner_cpu, inner_subtype = struct.unpack_from("<ii", image, 4)
+        if inner_cpu != ARM64:
+            raise ValueError(f"FAT ARM64 slice {index} CPU header mismatch")
+        slices.append((inner_subtype if inner_subtype else subtype,
+                       image, f"fat-slice-{index}"))
+    return slices
+
 def app_executables(archive: zipfile.ZipFile) -> dict[str, str]:
     found: dict[str, str] = {}
     for name in archive.namelist():
@@ -80,55 +126,57 @@ def audit(ipa_path: str) -> dict:
                 ):
                     continue
                 data = magic + stream.read()
-            if magic != THIN64_LE:
-                unsupported.append({
-                    "path": path, "size": info.file_size,
-                    "magic": magic.hex(),
-                    "reason": "fat/universal, 32-bit, or non-little-endian Mach-O; slice selection not implemented",
-                })
-                continue
-            if len(data) < 8:
-                errors.append({"path": path, "error": "truncated Mach-O header"})
-                continue
-            cpu, subtype = struct.unpack_from("<ii", data, 4)
-            if cpu != ARM64:
-                unsupported.append({
-                    "path": path, "size": info.file_size, "cpu_type": cpu,
-                    "cpu_subtype": subtype, "reason": "not arm64",
-                })
-                continue
             try:
-                report = inspect_macho_bytes(data)
-                slots = report.get("fixup_slots", [])
-                for slot in slots:
-                    symbol = slot.get("symbol")
-                    if symbol:
-                        symbol_totals[(
-                            slot.get("library", "UNKNOWN"),
-                            symbol,
-                            bool(slot.get("weak_import", False)),
-                        )] += 1
-                images.append({
-                    "path": path,
-                    "size": info.file_size,
-                    "cpu_type": cpu,
-                    "cpu_subtype": subtype,
-                    "classic_bind_count": report["classic_bind_count"],
-                    "classic_bind_errors": report.get("classic_bind_errors", []),
-                    "chained_import_count": report["chained_import_count"],
-                    "chained_pointer_count": report["chained_pointer_count"],
-                    "chained_bind_slot_count": report["chained_bind_slot_count"],
-                    "chained_rebase_slot_count": report["chained_rebase_slot_count"],
-                    "chained_pointer_walk_error": report.get("chained_pointer_walk_error"),
-                    "fixup_slot_count": report["fixup_slot_count"],
-                    "duplicate_slot_count": report["duplicate_slot_count"],
-                    "dylibs_in_ordinal_order": report["dylibs_in_ordinal_order"],
-                    "fixup_formats_seen": report["fixup_formats_seen"],
-                    "fixup_slots": slots,
-                })
+                slices = fat_arm64_slices(data)
             except Exception as exc:
                 errors.append({"path": path, "size": info.file_size,
                                "error": type(exc).__name__ + ": " + str(exc)})
+                continue
+            if not slices:
+                unsupported.append({
+                    "path": path, "size": info.file_size,
+                    "magic": magic.hex(),
+                    "reason": "Mach-O container has no supported ARM64 slice",
+                })
+                continue
+
+            for subtype, image_data, slice_label in slices:
+                try:
+                    report = inspect_macho_bytes(image_data)
+                    slots = report.get("fixup_slots", [])
+                    for slot in slots:
+                        symbol = slot.get("symbol")
+                        if symbol:
+                            symbol_totals[(
+                                slot.get("library", "UNKNOWN"),
+                                symbol,
+                                bool(slot.get("weak_import", False)),
+                            )] += 1
+                    images.append({
+                        "path": path,
+                        "slice": slice_label,
+                        "slice_size": len(image_data),
+                        "size": info.file_size,
+                        "cpu_type": ARM64,
+                        "cpu_subtype": subtype,
+                        "classic_bind_count": report["classic_bind_count"],
+                        "classic_bind_errors": report.get("classic_bind_errors", []),
+                        "chained_import_count": report["chained_import_count"],
+                        "chained_pointer_count": report["chained_pointer_count"],
+                        "chained_bind_slot_count": report["chained_bind_slot_count"],
+                        "chained_rebase_slot_count": report["chained_rebase_slot_count"],
+                        "chained_pointer_walk_error": report.get("chained_pointer_walk_error"),
+                        "fixup_slot_count": report["fixup_slot_count"],
+                        "duplicate_slot_count": report["duplicate_slot_count"],
+                        "dylibs_in_ordinal_order": report["dylibs_in_ordinal_order"],
+                        "fixup_formats_seen": report["fixup_formats_seen"],
+                        "fixup_slots": slots,
+                    })
+                except Exception as exc:
+                    errors.append({
+                        "path": path, "slice": slice_label, "size": info.file_size,
+                        "error": type(exc).__name__ + ": " + str(exc)
+                    })
 
     main_parsed = any(row["path"] == main_executable for row in images)
     summary = {
@@ -155,7 +203,7 @@ def audit(ipa_path: str) -> dict:
     ]
     return {
         "schema_version": 1,
-        "scope": "read-only IPA archive scan; thin little-endian arm64 Mach-O images only",
+        "scope": "read-only IPA scan; thin ARM64 Mach-O and ARM64 slices selected from FAT/FAT64 containers",
         "summary": summary,
         "images": images,
         "unsupported_images": unsupported,
