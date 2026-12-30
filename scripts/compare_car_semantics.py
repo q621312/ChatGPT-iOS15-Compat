@@ -14,6 +14,15 @@ def normalize_catalog(data: dict[str, Any]) -> dict[str, Any]:
     for rendition in result.get("renditions", []):
         csi = rendition.get("csi", {})
         csi.pop("bitmap_lengths", None)
+        for tlv in csi.get("tlvs", []):
+            linked_key = tlv.get("linked_key")
+            if isinstance(linked_key, list):
+                # Internal Link TLVs encode a typed key/value set; order is not
+                # part of the linked rendition identity.
+                tlv["linked_key"] = sorted(
+                    linked_key,
+                    key=lambda item: (item.get("type", 0), item.get("value", 0)),
+                )
         csi["tlvs"] = sorted(
             csi.get("tlvs", []),
             key=lambda item: (item.get("type", 0), item.get("name", "")),
