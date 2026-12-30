@@ -148,7 +148,7 @@ def main() -> int:
     policy = json.loads(args.policy.read_text(encoding="utf-8"))
     result = build_inventory(audit, policy, args.target)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(result, indent=2, sort_keys=True) + "\\n",
+    args.out.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n",
                         encoding="utf-8")
     print(
         f"Matched {result['summary']['matched_symbol_count']} symbols and "
