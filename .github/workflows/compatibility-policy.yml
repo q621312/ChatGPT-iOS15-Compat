@@ -12,8 +12,10 @@ on:
       - "scripts/plan_import_rewrites.py"
       - "scripts/dyld_bind_decoder.py"
       - "scripts/audit_ipa_machos.py"
+      - "scripts/build_fixup_slot_inventory.py"
       - "tests/test_dyld_bind_decoder.py"
       - "tests/test_audit_ipa_machos.py"
+      - "tests/test_fixup_slot_inventory.py"
       - "tests/test_plan_import_rewrites.py"
       - "tests/test_demangle_import_symbols.py"
       - "tests/test_compatibility_policy.py"
@@ -87,5 +89,26 @@ jobs:
         with:
           name: chatgpt-v1-original-ipa-macho-fixup-audit
           path: audit-output/chatgpt-v1-macho-fixup-audit.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Join exact fixup slots to the symbol-level policy
+        run: |
+          python3 scripts/build_fixup_slot_inventory.py \
+            --audit audit-output/chatgpt-v1-macho-fixup-audit.json \
+            --policy compat/compatibility-policy.json \
+            --target ios15 \
+            --out audit-output/fixup-slot-inventory-ios15.json
+          python3 scripts/build_fixup_slot_inventory.py \
+            --audit audit-output/chatgpt-v1-macho-fixup-audit.json \
+            --policy compat/compatibility-policy.json \
+            --target ios16_2 \
+            --out audit-output/fixup-slot-inventory-ios16_2.json
+      - name: Upload policy-linked fixup slot inventories
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatgpt-v1-policy-linked-fixup-slots
+          path: |
+            audit-output/fixup-slot-inventory-ios15.json
+            audit-output/fixup-slot-inventory-ios16_2.json
           if-no-files-found: error
           retention-days: 14
