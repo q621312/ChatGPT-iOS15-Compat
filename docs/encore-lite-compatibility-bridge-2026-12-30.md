@@ -77,6 +77,31 @@ The builder `scripts/build_compat_import_inventory.py` joins each imported symbo
 
 Local smoke tests against the Run #208 artifact produced 175 references / 82 slots / 82 unique symbols and passed the repeated-slot and count-consistency checks. The GitHub Actions workflow now includes the inventory regression suite; its remote CI result is not yet confirmed.
 
+
+## Run #208 Swift demangling: ABI-family classification
+
+I downloaded artifact `18219948091` from Run #208 and ran Apple's `swift-demangle` over all imported Swift symbols. This is the first complete demangled inventory across the five missing providers: **82 distinct symbols, 175 instruction references and 82 import slots**.
+
+| Provider | Async entrypoints | Conformance / witness metadata | Type / opaque metadata | Enum cases / static values |
+|---|---:|---:|---:|---:|
+| AppIntents | 9 | 17 | 9 | 14 |
+| ActivityKit | 3 | 6 | 2 | 5 |
+| FinanceKit | 2 | 0 | 0 | 8 |
+| MarketplaceKit | 1 | 0 | 0 | 5 |
+| Observation | 0 | 0 | 1 | 0 |
+| **Total** | **15** | **23** | **12** | **32** |
+
+This matters because the old provider-level inventory hid the actual ABI shape. AppIntents has 26 metadata/conformance imports (17 protocol conformance descriptors and 9 type/opaque metadata entries) alongside 9 async entrypoints. Treating those as ordinary C functions or zero-return stubs would be unsafe. ActivityKit also contains async update/end methods and AsyncSequence/AsyncIterator conformances. MarketplaceKit is mostly distributor enum cases plus an async static current getter. Observation's imported symbol is the `ObservationRegistrar` type metadata accessor; the separate 207 bind-site count remains a distinct metric.
+
+The reusable tool `scripts/demangle_import_symbols.py` now demangles xref artifacts, groups references separately from slots, and classifies each symbol into ABI families. Every output row remains `unresolved_blocker`, `abi_review=required`, and `safe_to_stub=false`. It does not decide that a symbol can be rewritten.
+
+### FinanceKit type-name correction
+
+Demangling also exposed an implementation defect in the first Swift source prototype: the class imported by ChatGPT is **`FinanceKit.FinanceStore`**, not `FinanceKit.Store`. The source has been corrected to declare `FinanceStore`, and the contract tests now assert that exact demangled type identity. The async imported methods remain `FinanceStore.authorizationStatus()` and `FinanceStore.requestAuthorization()`; both still require compiler-emitted symbol comparison before the shim can be considered linkable.
+
+The local demangling pass validated all 82 inputs and produced the counts above. GitHub Actions Run #14 passed the policy validator, policy tests, import inventory tests, FinanceKit contract tests and the new demangle-classification regression tests:
+https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52703091213
+
 ## Implementation order
 
 1. **Policy and safety gate (started in this branch).** Record every missing dependency, target-OS availability, evidence and allowed strategy. Fail CI on unsafe blanket stubs or unproven inert modules.
