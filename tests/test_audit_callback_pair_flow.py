@@ -146,3 +146,23 @@ def test_keeps_blr_correlation_when_only_another_register_is_overwritten():
     observation = result["observations"][0]
     assert observation["followed_by_indirect_call"] is True
     assert observation["indirect_call_instruction"] == "0x100c"
+
+
+def test_reports_offset_only_layout_candidate_when_register_allocation_differs():
+    data = {"functions": [
+        {"function_address": "0x1000", "instructions": [
+            {"address": "0x1010", "assembly": "stp x8, x20, [x22, #0x198]"},
+        ]},
+        {"function_address": "0x2000", "instructions": [
+            {"address": "0x2010", "assembly": "ldp x9, x21, [x24, #0x198]"},
+        ]},
+    ]}
+    result = analyze_callback_pairs(data)
+    assert result["cross_function_pair_count"] == 0
+    assert result["offset_layout_candidate_count"] == 1
+    candidate = result["offset_layout_candidates"][0]
+    assert candidate["field_offset"] == "0x198"
+    assert candidate["register_pair_width"] == 2
+    assert candidate["classification"] == "offset_only_layout_candidate_not_identity"
+    assert candidate["store_function_addresses"] == ["0x1000"]
+    assert candidate["load_function_addresses"] == ["0x2000"]
