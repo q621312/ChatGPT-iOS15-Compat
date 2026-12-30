@@ -130,10 +130,26 @@ def nearby_branch_evidence(instructions, index, before=6, after=2):
         assembly = row.get("assembly", "").strip()
         if conditional.match(assembly):
             following.append({"instruction": row.get("address"), "assembly": assembly})
+    address_to_index = {
+        str(row.get("address", "")).lower(): position
+        for position, row in enumerate(instructions)
+    }
+    for branch in prior + following:
+        operands = branch["assembly"].split(None, 1)[1] if " " in branch["assembly"] else ""
+        targets = re.findall(r"0x[0-9a-f]+", operands, re.IGNORECASE)
+        target = targets[-1].lower() if targets else None
+        target_index = address_to_index.get(target) if target else None
+        branch["branch_target"] = target
+        branch["branch_target_index"] = target_index
+        branch["target_relation_to_call"] = (
+            "target_before_call" if target_index is not None and target_index < index
+            else "target_at_or_after_call" if target_index is not None and target_index >= index
+            else "target_not_resolved_in_function_window"
+        )
     return {
         "preceding_conditional_branches": prior,
         "following_conditional_branches": following,
-        "classification": "nearby_branch_evidence_not_control_flow_proof",
+        "classification": "nearby_branch_target_indexed_not_full_cfg_proof",
     }
 
 
