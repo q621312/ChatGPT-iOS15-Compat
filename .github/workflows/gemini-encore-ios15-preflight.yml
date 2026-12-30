@@ -1,0 +1,78 @@
+name: Gemini Encore iOS 15 compatibility preflight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/gemini-encore-ios15-preflight.yml"
+      - "docs/GEMINI-ENCORE-IOS15.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  encore-ios15-preflight:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Gemini compatibility project
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned Encore-Lite source
+        uses: actions/checkout@v4
+        with:
+          repository: px86-dev/Encore-Lite
+          ref: 5d5828a056efdaa74dcfa4b9a4fe28c8e27bea8a
+          path: Encore-Lite
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install test dependency
+        run: python -m pip install --upgrade numpy
+
+      - name: Verify upstream Gemini iOS 15 evidence
+        run: |
+          set -euo pipefail
+          grep -q "Gemini" Encore-Lite/docs/IOS15.md
+          grep -q "iPhone 6s" Encore-Lite/docs/IOS15.md
+          grep -q "15.8.8" Encore-Lite/docs/IOS15.md
+          grep -q "0.6.6" Encore-Lite/docs/IOS15.md
+          grep -q "Not there on iOS 15: exporting an IPA" Encore-Lite/docs/IOS15.md
+
+      - name: Run Encore iOS 15 compatibility regression tests
+        working-directory: Encore-Lite
+        run: |
+          set -euo pipefail
+          python3 tests/ios15_baseline.py
+          python3 tests/ios15_cache.py
+          python3 tests/ios15_selectors.py
+          python3 tests/ios15_foundation.py
+          python3 scripts/build_mobile.py --check-inputs
+
+      - name: Record preflight manifest
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/gemini-encore-preflight"
+          {
+            echo "Encore commit: 5d5828a056efdaa74dcfa4b9a4fe28c8e27bea8a"
+            echo "Gemini bundle: com.google.gemini"
+            echo "Gemini IPA SHA256: 5f0f034f21adc8d381670fad20a637f17f51e13fe08ddb12aab95982a85d8114"
+            echo "Scope: source-level iOS 15 regression and build-input checks"
+            echo "This is not a patched IPA or a device runtime test."
+            git -C Encore-Lite status --short
+          } | tee "$RUNNER_TEMP/gemini-encore-preflight/manifest.txt"
+
+      - name: Upload preflight manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gemini-Encore-iOS15-preflight
+          path: ${{ runner.temp }}/gemini-encore-preflight/manifest.txt
+          if-no-files-found: error
+          retention-days: 14
