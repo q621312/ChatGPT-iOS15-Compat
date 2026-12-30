@@ -119,7 +119,7 @@ class ChainedPointerWalkTests(unittest.TestCase):
         fixups = (struct.pack("<7I", 0, 28, imports_offset, symbols_offset,
                               1, 1, 0)
                   + starts_image + starts_segment
-                  + struct.pack("<I", 1) + b"_chained_slot_symbol\\0")
+                  + struct.pack("<I", 1) + b"_chained_slot_symbol\0")
         raw[0x1200:0x1200 + len(fixups)] = fixups
         segments = [
             {"name": "__TEXT", "vmaddr": 0x100000000, "vmsize": 0x200,
