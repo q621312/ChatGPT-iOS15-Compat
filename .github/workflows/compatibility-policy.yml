@@ -6,13 +6,17 @@ on:
     paths:
       - "compat/compatibility-policy.json"
       - "scripts/validate_compatibility_policy.py"
+      - "scripts/build_compat_import_inventory.py"
       - "tests/test_compatibility_policy.py"
+      - "tests/test_compat_import_inventory.py"
       - ".github/workflows/compatibility-policy.yml"
   pull_request:
     paths:
       - "compat/compatibility-policy.json"
       - "scripts/validate_compatibility_policy.py"
+      - "scripts/build_compat_import_inventory.py"
       - "tests/test_compatibility_policy.py"
+      - "tests/test_compat_import_inventory.py"
       - ".github/workflows/compatibility-policy.yml"
   workflow_dispatch:
 
@@ -28,3 +32,5 @@ jobs:
         run: python3 scripts/validate_compatibility_policy.py
       - name: Run compatibility policy regression tests
         run: python3 -m unittest discover -s tests -p "test_compatibility_policy.py" -v
+      - name: Run symbol-level import inventory regression tests
+        run: python3 -m unittest discover -s tests -p "test_compat_import_inventory.py" -v
