@@ -9,20 +9,20 @@ from audit_encore_runtime_bootstrap import parse_macho, version_tuple
 
 
 def section(name, seg, addr, size, offset, flags):
-    return struct.pack("<16s16sQQIIIIIIII", name.encode().ljust(16, b"\\0"),
-        seg.encode().ljust(16, b"\\0"), addr, size, offset, 0, 0, 0, flags, 0, 0, 0)
+    return struct.pack("<16s16sQQIIIIIIII", name.encode().ljust(16, b"\0"),
+        seg.encode().ljust(16, b"\0"), addr, size, offset, 0, 0, 0, flags, 0, 0, 0)
 
 
 def fixture():
     init = struct.pack("<I", 0x4228)
-    names = b"inlinePredictionType\\0setInlinePredictionType:\\0"
+    names = b"inlinePredictionType\0setInlinePredictionType:\0"
     seg_size = 72 + 2 * 80
-    seg = struct.pack("<II16sQQQQiiII", 0x19, seg_size, b"__TEXT".ljust(16, b"\\0"),
+    seg = struct.pack("<II16sQQQQiiII", 0x19, seg_size, b"__TEXT".ljust(16, b"\0"),
         0, 0x1000, 0, 0x1000, 7, 5, 2, 0)
     seg += section("__init_offsets", "__TEXT", 0x1000, len(init), 0x200, 0x16)
     seg += section("__objc_methname", "__TEXT", 0x1004, len(names), 0x204, 0x2)
     symoff, stroff = 0x240, 0x250
-    strings = b"\\0_activate\\0"
+    strings = b"\0_activate\0"
     sym = struct.pack("<IBBHQ", 1, 0x0f, 1, 0, 0x4228)
     symcmd = struct.pack("<IIIIII", 0x2, 24, symoff, 1, stroff, len(strings))
     commands = seg + symcmd
