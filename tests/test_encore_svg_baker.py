@@ -22,6 +22,38 @@ class EncoreSVGBakerTests(unittest.TestCase):
         self.assertNotIn('transform="matrix(', text)
         self.assertIn('d="M 1 4.7L 3 6.7H 5V 8.7A 2 3 0 0 1 7 10.7"', text)
 
+    def test_does_not_transform_paths_outside_the_matched_group(self):
+        data = (
+            b'<svg viewBox="0 0 30 30"><metadata>-sfsymbols-</metadata>'
+            b'<g id="s" transform="matrix(1 0 0 1 0 0)"><path d="M1 2"/></g>'
+            b'<path id="outside" d="M9 10"/></svg>'
+        )
+        result, status = bake_svg(data)
+        self.assertEqual(status, "baked")
+        text = result.decode()
+        self.assertIn('<path id="outside" d="M9 10"/>', text)
+        self.assertIn('<path d="M 1 4.7"/>', text)
+
+    def test_rejects_multiple_matching_groups(self):
+        data = (
+            b'<svg viewBox="0 0 30 30"><metadata>-sfsymbols-</metadata>'
+            b'<g id="s" transform="matrix(1 0 0 1 0 0)"><path d="M1 2"/></g>'
+            b'<g id="s" transform="matrix(1 0 0 1 0 0)"><path d="M3 4"/></g></svg>'
+        )
+        result, status = bake_svg(data)
+        self.assertIsNone(result)
+        self.assertEqual(status, "multiple_matching_groups")
+
+    def test_rejects_nested_group_without_partial_bake(self):
+        data = (
+            b'<svg viewBox="0 0 30 30"><metadata>-sfsymbols-</metadata>'
+            b'<g id="s" transform="matrix(1 0 0 1 0 0)">'
+            b'<g transform="scale(2)"><path d="M1 2"/></g></g></svg>'
+        )
+        result, status = bake_svg(data)
+        self.assertIsNone(result)
+        self.assertEqual(status, "nested_groups_unsupported")
+
     def test_applies_upstream_nine_percent_canvas_offset(self):
         result, status = bake_svg(self.svg(matrix='matrix(0.17 0 0 0.17 0 14.489)'))
         self.assertEqual(status, "baked")
