@@ -18,37 +18,42 @@ Date: 2026-12-30
 | Unsupported Mach-O images | 0 |
 | Mach-O parse failures | 0 |
 | Main ChatGPT executable parsed | Yes |
-| Classic bind slots successfully decoded | 2,504 |
+| Classic bind slots successfully decoded | 5,238 |
 | Chained bind slots | 167,299 |
 | Chained rebase slots | 1,041,387 |
-| Total fixup-slot entries | 1,211,190 |
-| Unique physical fixup slots | 1,211,188 |
+| Total fixup-slot entries | 1,213,924 |
+| Unique physical fixup slots | 1,213,922 |
 | Overlapping physical slot entries | 2 |
-| Unique library/symbol pairs represented by fixup slots | 19,744 |
-| Classic bind offset-overflow recovery events | 101 |
+| Unique library/symbol pairs represented by fixup slots | 19,854 |
+| Classic bind stream errors | 0 |
 
 The scan selected ARM64 slices from FAT/FAT64 containers and walked thin ARM64 images. The two Watch app binaries that were initially classified as unsupported FAT containers were subsequently covered by ARM64 slice selection.
 
-## Classic-bind offset recovery status
+## Classic-bind cursor arithmetic and recovery status
 
-The tolerant-decoder pass shows that the original oversized offsets are not just two isolated malformed records. The regular bind streams contain repeated offset-accumulation overflows:
+The original audit reported 101 classic-bind offset overflow events in the regular bind streams of LiveKitWebRTC and Lottie. The first recovery change correctly stopped cascaded diagnostics after an invalid cursor, reducing the count to 11, but the remaining records all had the same opcode pattern: `BIND_OPCODE_ADD_ADDR_ULEB` (`0x80`) with a valid 10-byte ULEB operand whose unsigned value was near `2^64`.
 
-- LiveKitWebRTC.framework/LiveKitWebRTC: 8 overflow events in the regular bind stream; 12 valid bind slots retained from that stream and 1,009 bind operations skipped while the segment offset was invalid. Its lazy-bind stream decoded 381 slots.
-- Lottie.framework/Lottie: 93 overflow events in the regular bind stream; 1,519 valid bind slots retained and 1,725 bind operations skipped while the segment offset was invalid. Its lazy-bind stream decoded 581 slots and its weak-bind stream decoded 2 slots.
+The raw operand and cursor values showed that these were intentional modulo-`2^64` cursor movements, not invalid positive offsets. For example, LiveKitWebRTC's first record had a prior segment offset of 101,392 and an unsigned delta of `2^64 - 101,344`, producing offset 48 under 64-bit unsigned arithmetic.
 
-These are offset recovery events, not Mach-O parser failures. All 19 ARM64 images still parse, with zero unsupported images and zero parser-level errors. The decoder fails closed during each invalid-offset interval, does not fabricate addresses, and resumes only after a later valid segment-and-offset opcode.
+This interpretation was checked against dyld's implementation: the classic bind cursor is a `uintptr_t`; `BIND_OPCODE_ADD_ADDR_ULEB` performs `address += read_uleb128(...)`; and segment-end validation occurs when a bind is emitted, not during cursor-only movement. See [dyld source: ADD_ADDR_ULEB and bind-time bounds check](https://github.com/aosm/dyld/blob/master/src/ImageLoaderMachOCompressed.cpp#L3801-L3841). The decoder now mirrors that behavior: cursor arithmetic wraps modulo 64 bits, and an out-of-segment cursor is rejected only if a bind is attempted there. A cursor may move outside and then return inside the segment before the next bind.
 
-The audit also identifies two overlapping physical slot addresses in Lottie (0x1a4b80 and 0x1a4b88), each represented in both the regular bind and weak-bind streams. They are retained as two stream records per physical address; the unique physical-slot total excludes those two extra entries.
+The read-only rerun of the exact v1.0.0 IPA then produced:
 
-The 2,504 classic bind slots are successfully decoded records, not a claim that every bind operation in the two affected regular streams was recovered. The 101 overflow events and 2,734 skipped bind operations remain an explicit inventory gap. The latest decoder additionally records the segment offset before overflow, the overflowing delta, the operand bytes, and the last segment-reset opcode offset to support opcode-level diagnosis.
+- LiveKitWebRTC regular bind stream: 1,021 slots recovered, 0 skipped; lazy bind: 381 slots.
+- Lottie regular bind stream: 3,244 slots recovered, 0 skipped; lazy bind: 581 slots; weak bind: 2 slots.
+- All 11 previous offset errors eliminated; all 2,734 previously skipped regular-bind operations recovered.
+- All 19 ARM64 images parsed, with zero unsupported images and zero parser-level errors.
 
+The total classic-bind inventory rose from 2,504 to 5,238. This increase is the 2,734 recovered slots, not fabricated records. Chained bind/rebase counts remain unchanged. The two overlapping physical slot addresses in Lottie remain separately represented by their regular and weak-bind stream records; unique physical-slot accounting still excludes the two duplicate entries.
+
+The decoder still validates each emitted bind against its selected segment and file-backed range. It does not relax malformed ULEB checks, invent slots, or treat cursor-only movement as a binding.
 ## Validation
 
-- Latest compatibility/policy workflow run #79: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52712116777
-- Latest audit artifact: `chatgpt-v1-original-ipa-macho-fixup-audit` (run #79)
+- Earlier compatibility/policy workflow run #79: https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52712116777
+- Latest successful wraparound-semantics audit: [run #22](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52714667176), artifact `chatgpt-v1-original-ipa-macho-fixup-audit`
 - Latest policy-linked slot artifact: `chatgpt-v1-policy-linked-fixup-slots` (run #79)
 
-The policy, decoder, fixup-slot join, FAT/FAT64 ARM64 slice-selection, and Python syntax-check stages passed in run #79. The original IPA digest was verified again before the read-only scan.
+Run #22 verified the original IPA digest and completed the read-only audit with 0 classic-bind stream errors. The policy workflow for the final regression-test fixture correction is tracked separately; do not treat its checks as passed until its run completes.
 
 ## What this does not establish
 
@@ -58,4 +63,4 @@ The policy, decoder, fixup-slot join, FAT/FAT64 ARM64 slice-selection, and Pytho
 - The audit does not establish that a particular unavailable API is reached during launch, or that a proposed shim has correct Swift ABI and runtime semantics.
 - No modified IPA has been installed or tested on iOS 15 or iOS 16.2 hardware.
 
-Next engineering target: use the newly recorded offset-before/delta/operand/segment-reset trace to explain why the two regular bind streams accumulate offsets beyond the 64-bit range; recover additional slots only where the opcode stream proves a valid reset; then extend ABI review across the 543 imported symbols that still lack exact symbol-level policy.
+Next engineering target: regenerate the policy-linked fixup inventory against the recovered classic-bind slots, then extend ABI and caller-path review across the 543 imported symbols that still lack exact symbol-level policy.
