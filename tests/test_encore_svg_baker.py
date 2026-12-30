@@ -20,7 +20,7 @@ class EncoreSVGBakerTests(unittest.TestCase):
         self.assertEqual(status, "baked")
         text = result.decode()
         self.assertNotIn('transform="matrix(', text)
-        self.assertIn('d="M 1 4.7 L 3 6.7 H 5 V 8.7 A 2 3 0 0 1 7 10.7"', text)
+        self.assertIn('d="M 1 4.7L 3 6.7H 5V 8.7A 2 3 0 0 1 7 10.7"', text)
 
     def test_applies_upstream_nine_percent_canvas_offset(self):
         result, status = bake_svg(self.svg(matrix='matrix(0.17 0 0 0.17 0 14.489)'))
