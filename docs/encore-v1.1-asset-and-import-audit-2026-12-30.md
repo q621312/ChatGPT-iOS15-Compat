@@ -10,9 +10,9 @@ Evidence:
 - Assets.car extraction and SVG preprocessing: Actions artifact `18242110771`, workflow run `52752017013`.
 - Startup/loader and legacy import-strength audit: [run 52758121368](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52758121368), artifact `18243919510`.
 - EncoreApps16/EncoreUIKit16 initializer disassembly: [run 52758598799](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52758598799), artifact `18244766258`.
-- CoreUI 1011 scar round-trip smoke test: [run 52759489957](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52759489957). The pinned scar build and source-IPA verification have passed; catalog round-trip is still running.
+- CoreUI 1011 scar round-trip smoke test: [run 52759489957](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52759489957). The pinned scar build and source-IPA verification have passed. The final no-edit round-trip passed for both target catalogs in [run 52761350626](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52761350626).
 
-No catalog or IPA has been rewritten, signed, installed, or published.
+No IPA has been rewritten, signed, installed, or published. The catalog changes below were performed only in disposable runner copies; the resulting CAR files were not published.
 
 ## 1. Assets.car inventory and offline SVG transform results
 
@@ -39,7 +39,7 @@ Important limits:
 - This is an extracted-file preprocessing result, not a rebuilt Assets.car.
 - The baker's success status is a structural transformation result, not a visual-rendering test.
 - Unsupported and noncandidate files were copied unchanged.
-- No baked SVG has yet been inserted back into a catalog or IPA.
+- The main App catalog's 45 target symbol renditions have now been inserted into a disposable CoreUI 1011 rebuild and passed independent validation (details below). No baked SVG has been inserted into the IPA itself.
 
 ## 2. ChatGPT-specific symbol targets
 
@@ -54,6 +54,29 @@ The catalog metadata audit found five target symbol families in the app-level ca
 Each symbol has 15 rendition records: six internal-reference/raster-layout records and nine vector-layout records (layout ID 1017, pixel format ` GVS`). This yields 45 vector renditions in the app-level catalog and another 45 in the ChatGPT framework catalog.
 
 These are concrete candidates for a no-hook asset fallback. They are not yet confirmed as the exact assets visible in every screenshot or broken UI state.
+
+## 2A. No-edit CoreUI 1011 round-trip gate
+
+The pinned scar commit `5b77611275909a2a05a6b57511d843485f4311e7` successfully decompiled and recompiled both target catalogs without edits.
+
+| Catalog | CoreUI | Renditions | Facets | Semantic metadata | Decoded SVG payloads |
+|---|---:|---:|---:|---|---|
+| App-level `Assets.car` | 1011 | 99 | 18 | Identical | Byte-identical |
+| ChatGPT.framework `Assets.car` | 1011 | 9,554 | 1,079 | Identical after normalizing storage-only ordering | Byte-identical |
+
+The framework catalog initially showed 114 Internal Link TLVs whose typed `linked_key` pairs were serialized in a different order. The parsed type/value pairs, linked rectangle, and linked layout were unchanged. The semantic comparator now treats that typed key as an unordered set and excludes the redundant raw `hex` serialization field for this TLV type. All 9,554 rendition records then compare equal. This is a semantic comparison; it is not a byte-for-byte CAR comparison.
+
+## 2B. App-level five-symbol patch experiment
+
+The isolated patch workflow [run 52761121182](https://github.com/q621312/ChatGPT-iOS15-Compat/actions/runs/52761121182) baked all 45 target vector renditions in the app-level catalog:
+
+- Five symbol families × nine SVG renditions each = 45.
+- The rebuilt catalog remains CoreUI 1011 with 99/99 rendition records and 18 facets.
+- Semantic metadata comparison reports no changed rendition metadata.
+- The catalog contains 46 SVG payloads before and after; exactly the 45 expected target files changed, and the remaining logo payload stayed byte-identical.
+- The output was parsed by scar and carfile-go after recompilation.
+
+This is a validated disposable `Assets.car` edit, not a device rendering test and not an IPA build. The equivalent 45-rendition patch for the ChatGPT.framework catalog is being validated separately.
 
 ## 3. iOS 15 versus iOS 16.2 import-strength boundary
 
@@ -94,6 +117,6 @@ The offline SVG preprocessing output is therefore the most direct route to repro
 - 4,860 exact-pattern SVG offline transforms: complete as a scratch output.
 - Encore dylib initializer resolution/disassembly: complete for 56/56 entries.
 - iOS 15 strong-framework dependency blocker: identified.
-- CoreUI 1011 unchanged scar round-trip: in progress.
-- Assets.car modification/repack: not yet authorized by the validation gates.
+- CoreUI 1011 unchanged scar round-trip: passed for both app and ChatGPT.framework catalogs.
+- App-level Assets.car target-symbol modification: passed in a disposable copy; framework target-symbol modification is being validated.
 - New IPA build/sign/release: not performed.
