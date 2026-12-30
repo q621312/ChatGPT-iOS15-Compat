@@ -163,6 +163,23 @@ class ChainedPointerWalkTests(unittest.TestCase):
         self.assertTrue(slot["authenticated"])
         self.assertEqual(slot["pointer_addend"], 0)
 
+    def test_arm64e_authenticated_bind_preserves_pac_signing_metadata(self):
+        raw, fixups, segments, walk = self._fixture(pointer_format=1)
+        mutable = bytearray(raw)
+        diversity = 0xA1B2
+        addr_div = 1
+        key = 2
+        pointer = ((1 << 63) | (1 << 62) | (diversity << 32)
+                   | (addr_div << 48) | (key << 49))
+        struct.pack_into("<Q", mutable, 0x200, pointer)
+        report = walk(bytes(mutable), 0x1200, len(fixups), segments,
+                      ["/System/Test.framework/Test"])
+        slot = report["bind_slots"][0]
+        self.assertTrue(slot["authenticated"])
+        self.assertEqual(slot["auth_diversity"], diversity)
+        self.assertTrue(slot["auth_addr_div"])
+        self.assertEqual(slot["auth_key"], key)
+
     def test_arm64e_non_authenticated_addend_is_sign_extended(self):
         raw, fixups, segments, walk = self._fixture(pointer_format=9)
         pointer = (1 << 62) | (0x7FFFF << 32)
