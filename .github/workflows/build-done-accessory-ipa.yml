@@ -1,0 +1,118 @@
+name: Build standalone IPA with scoped composer Done accessory
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-done-accessory-ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Download pinned Encore-Lite v1.1 source IPA
+        env:
+          IPA_URL: https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v1.1/ChatGPT.ipa
+          EXPECTED_SHA256: cc09b625c47e0757d34181809b1ead015d14c678b2f1569c499f75c04e7d5c43
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/input" "$RUNNER_TEMP/patched-cars" "$RUNNER_TEMP/work" "$RUNNER_TEMP/output"
+          curl --fail --location --retry 3 --retry-delay 2 "$IPA_URL" -o "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa"
+          printf '%s  %s\\n' "$EXPECTED_SHA256" "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" | shasum -a 256 --check -
+
+      - name: Download validated SVG catalog artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: encore-v1.1-all-4860-patched-cars
+          repository: q621312/ChatGPT-iOS15-Compat
+          run-id: 52763521103
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/patched-cars
+
+      - name: Prepare app and replace four validated asset catalogs
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/work"
+          unzip -q "$RUNNER_TEMP/input/ChatGPT-encore-v1.1.ipa" -d source
+          APP="$RUNNER_TEMP/work/source/Payload/ChatGPT.app"
+          test -d "$APP"
+          cp "$RUNNER_TEMP/patched-cars/app-Assets.car" "$APP/Assets.car"
+          cp "$RUNNER_TEMP/patched-cars/framework-Assets.car" "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car"
+          cp "$RUNNER_TEMP/patched-cars/messages-Assets.car" "$APP/PlugIns/MessagesExtension.appex/Assets.car"
+          cp "$RUNNER_TEMP/patched-cars/conversation-Assets.car" "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car"
+          ASSETUTIL="$(xcrun --find assetutil)"
+          for car in "$APP/Assets.car" "$APP/Frameworks/ChatGPT.framework/Assets_Assets.bundle/Assets.car" "$APP/PlugIns/MessagesExtension.appex/Assets.car" "$APP/Frameworks/ChatGPT.framework/ChatGPTConversation_ChatGPTConversation.bundle/Assets.car"; do
+            "$ASSETUTIL" --info "$car" > "$RUNNER_TEMP/work/assetutil.json"
+            python3 - "$RUNNER_TEMP/work/assetutil.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1], encoding="utf-8"))
+          if not isinstance(data, list) or not data:
+              raise SystemExit("assetutil returned no catalog records")
+          versions = {str(x.get("CoreUIVersion")) for x in data if x.get("CoreUIVersion") is not None}
+          if versions != {"1011"}:
+              raise SystemExit(f"Unexpected CoreUI versions: {versions}")
+          PY
+          done
+
+      - name: Compile Done accessory and read-only keyboard diagnostics
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/work/source/Payload/ChatGPT.app"
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          mkdir -p "$APP/Frameworks/e"
+          xcrun --sdk iphoneos clang -fobjc-arc -dynamiclib -arch arm64 -isysroot "$SDK" -miphoneos-version-min=16.0 -framework UIKit -framework Foundation -Wl,-install_name,@rpath/ChatGPTDoneAccessory.dylib runtime/ChatGPTDoneAccessory.m -o "$APP/Frameworks/e/ChatGPTDoneAccessory.dylib"
+          xcrun --sdk iphoneos clang -fobjc-arc -dynamiclib -arch arm64 -isysroot "$SDK" -miphoneos-version-min=15.0 -framework UIKit -framework Foundation -Wl,-install_name,@rpath/ChatGPTInputDiagnostics.dylib runtime/ChatGPTInputDiagnostics.m -o "$APP/Frameworks/e/ChatGPTInputDiagnostics.dylib"
+          EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+          python3 scripts/patch_load_dylib.py "$APP/$EXECUTABLE" "@loader_path/Frameworks/e/ChatGPTDoneAccessory.dylib" --output "$RUNNER_TEMP/work/executable-done"
+          python3 scripts/patch_load_dylib.py "$RUNNER_TEMP/work/executable-done" "@loader_path/Frameworks/e/ChatGPTInputDiagnostics.dylib" --output "$RUNNER_TEMP/work/executable-final"
+          cp "$RUNNER_TEMP/work/executable-final" "$APP/$EXECUTABLE"
+          python3 - "$APP/Info.plist" <<'PY'
+          import plistlib, sys
+          path = sys.argv[1]
+          with open(path, "rb") as f:
+              info = plistlib.load(f)
+          info["UIFileSharingEnabled"] = True
+          info["LSSupportsOpeningDocumentsInPlace"] = True
+          with open(path, "wb") as f:
+              plistlib.dump(info, f, fmt=plistlib.FMT_XML, sort_keys=False)
+          PY
+          plutil -lint "$APP/Info.plist"
+          xcrun otool -L "$APP/$EXECUTABLE" | grep -F "ChatGPTDoneAccessory.dylib"
+          xcrun otool -L "$APP/$EXECUTABLE" | grep -F "ChatGPTInputDiagnostics.dylib"
+
+      - name: Package and verify one IPA
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/work/source"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/output/ChatGPT-1.2026.342-encore-v1.1-svgfix-DONE.ipa"
+          unzip -t "$RUNNER_TEMP/output/ChatGPT-1.2026.342-encore-v1.1-svgfix-DONE.ipa"
+          unzip -p "$RUNNER_TEMP/output/ChatGPT-1.2026.342-encore-v1.1-svgfix-DONE.ipa" Payload/ChatGPT.app/Info.plist > "$RUNNER_TEMP/work/Info.plist"
+          plutil -extract CFBundleIdentifier raw -o - "$RUNNER_TEMP/work/Info.plist" | grep -Fx "com.openai.chat"
+          plutil -extract MinimumOSVersion raw -o - "$RUNNER_TEMP/work/Info.plist" | grep -Fx "16.2"
+          shasum -a 256 "$RUNNER_TEMP/output/ChatGPT-1.2026.342-encore-v1.1-svgfix-DONE.ipa" > "$RUNNER_TEMP/output/SHA256SUMS.txt"
+          cat > "$RUNNER_TEMP/output/BUILD-MANIFEST.txt" <<'EOF'
+          ChatGPT 1.2026.342 / Encore-Lite v1.1 / TrollStore test IPA
+          Includes scoped Done accessory for ChatGPTMessageInputUI.MessageInputUITextView.
+          Preserves any existing inputAccessoryView; Done resigns first responder only.
+          Includes read-only keyboard responder diagnostics; does not record typed text or conversation content.
+          MinimumOSVersion: 16.2. Not an iOS 15 build.
+          No device-side behavior is claimed until tested.
+          EOF
+
+      - name: Upload IPA and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChatGPT-1.2026.342-encore-v1.1-svgfix-DONE-IPA
+          path: ${{ runner.temp }}/output/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Clean temporary files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/input" "$RUNNER_TEMP/patched-cars" "$RUNNER_TEMP/work"
