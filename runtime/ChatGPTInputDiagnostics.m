@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import <stdarg.h>
 
 static NSString *GPTClassChain(id object) {
     if (!object) return @"(nil)";
