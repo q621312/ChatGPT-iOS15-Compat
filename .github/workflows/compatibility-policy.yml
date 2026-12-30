@@ -9,6 +9,8 @@ on:
       - "scripts/build_compat_import_inventory.py"
       - "scripts/demangle_import_symbols.py"
       - "scripts/plan_import_rewrites.py"
+      - "scripts/dyld_bind_decoder.py"
+      - "tests/test_dyld_bind_decoder.py"
       - "tests/test_plan_import_rewrites.py"
       - "tests/test_demangle_import_symbols.py"
       - "tests/test_compatibility_policy.py"
@@ -48,3 +50,5 @@ jobs:
         run: python3 -m unittest discover -s tests -p "test_demangle_import_symbols.py" -v
       - name: Run dry-run import rewrite planner regression tests
         run: python3 -m unittest discover -s tests -p "test_plan_import_rewrites.py" -v
+      - name: Run dyld bind and chained-import decoder regression tests
+        run: python3 -m unittest discover -s tests -p "test_dyld_bind_decoder.py" -v
