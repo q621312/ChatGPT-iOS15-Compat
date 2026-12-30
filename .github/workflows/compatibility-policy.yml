@@ -7,6 +7,8 @@ on:
       - "compat/compatibility-policy.json"
       - "scripts/validate_compatibility_policy.py"
       - "scripts/build_compat_import_inventory.py"
+      - "scripts/demangle_import_symbols.py"
+      - "tests/test_demangle_import_symbols.py"
       - "tests/test_compatibility_policy.py"
       - "tests/test_compat_import_inventory.py"
       - "tests/test_financekit_shim_contract.py"
@@ -38,3 +40,5 @@ jobs:
         run: python3 -m unittest discover -s tests -p "test_compat_import_inventory.py" -v
       - name: Run FinanceKit shim contract checks
         run: python3 -m unittest discover -s tests -p "test_financekit_shim_contract.py" -v
+      - name: Run Swift symbol demangling regression tests
+        run: python3 -m unittest discover -s tests -p "test_demangle_import_symbols.py" -v
