@@ -51,7 +51,7 @@ class RuntimeBootstrapAuditTests(unittest.TestCase):
 
     def test_rejects_truncated_header(self):
         with self.assertRaises(ValueError):
-            parse_macho(b"\\xcf\\xfa\\xed\\xfe")
+            parse_macho(bytes([207, 250, 237, 254]))
 
 
 if __name__ == "__main__":
