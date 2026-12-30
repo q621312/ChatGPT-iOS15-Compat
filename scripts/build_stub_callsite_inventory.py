@@ -60,7 +60,7 @@ def parse_macho(raw: bytes, image_path: str):
                 p = pos + 72 + i * 80
                 sectname = raw[p:p+16].split(b"\\0",1)[0].decode("ascii","replace")
                 segname = raw[p+16:p+32].split(b"\\0",1)[0].decode("ascii","replace")
-                addr, length, offset, align, reloff, nreloc, flags, reserved1, reserved2, reserved3 = struct.unpack_from("<QQIIIIIIIII", raw, p+32)
+                addr, length, offset, align, reloff, nreloc, flags, reserved1, reserved2, reserved3 = struct.unpack_from("<QQIIIIIIII", raw, p+32)
                 sections.append({"name":sectname,"segment":segname,"addr":addr,"size":length,
                     "offset":offset,"flags":flags,"reserved1":reserved1,"reserved2":reserved2})
         elif cmd == LC_SYMTAB:
