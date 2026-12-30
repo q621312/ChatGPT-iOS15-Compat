@@ -389,14 +389,14 @@ def trace_branch_condition_sources_cfg(instructions, branch_index, cfg):
     """
     branch_asm = instructions[branch_index].get("assembly", "").strip()
     match = re.match(
-        r"^(?P<mnemonic>b\\.(?:eq|ne|lt|le|gt|ge|hi|hs|lo|ls|mi|pl|vs|vc)|cbz|cbnz|tbz|tbnz)\\s+(?P<operands>.+)$",
+        r"^(?P<mnemonic>b\.(?:eq|ne|lt|le|gt|ge|hi|hs|lo|ls|mi|pl|vs|vc)|cbz|cbnz|tbz|tbnz)\s+(?P<operands>.+)$",
         branch_asm, re.IGNORECASE)
     if not match or not cfg.get("basic_blocks"):
         return {"classification": "branch_not_mapped_or_unsupported", "branch_assembly": branch_asm}
     mnemonic = match.group("mnemonic").lower()
     tested = []
     if mnemonic.startswith(("cbz", "cbnz", "tbz", "tbnz")):
-        reg_match = re.match(r"\\s*([xw][0-9]+)", match.group("operands"), re.IGNORECASE)
+        reg_match = re.match(r"\s*([xw][0-9]+)", match.group("operands"), re.IGNORECASE)
         if reg_match:
             reg = reg_match.group(1).lower()
             tested.append("x" + reg[1:] if reg.startswith("w") else reg)
@@ -408,8 +408,8 @@ def trace_branch_condition_sources_cfg(instructions, branch_index, cfg):
     for edge in cfg.get("edges", []):
         preds.setdefault(edge["to"], []).append(edge["from"])
     ins, outs = {b["block_index"]: {} for b in blocks}, {b["block_index"]: {} for b in blocks}
-    call_re = re.compile(r"^(?:bl|blr)\\s+", re.IGNORECASE)
-    flags_re = re.compile(r"^(?:cmp|cmn|tst|teq|ccmp|ccmn|adds|subs|ands)\\s+", re.IGNORECASE)
+    call_re = re.compile(r"^(?:bl|blr)\s+", re.IGNORECASE)
+    flags_re = re.compile(r"^(?:cmp|cmn|tst|teq|ccmp|ccmn|adds|subs|ands)\s+", re.IGNORECASE)
     caller_saved = {"x" + str(n) for n in range(19)}
 
     def merge(states):
