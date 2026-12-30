@@ -182,7 +182,7 @@ def inspect_macho_bytes(raw):
             raise ValueError("invalid load-command size")
         if cmd == _LC_SEGMENT_64:
             if size < 72: raise ValueError("truncated segment command")
-            name = raw[cursor+8:cursor+24].split(b"\\0", 1)[0].decode("ascii", "replace")
+            name = raw[cursor+8:cursor+24].split(b"\0", 1)[0].decode("ascii", "replace")
             vmaddr, vmsize, fileoff, filesize = struct.unpack_from("<QQQQ", raw, cursor+24)
             segments.append({"name": name, "vmaddr": vmaddr, "vmsize": vmsize,
                              "fileoff": fileoff, "filesize": filesize})
@@ -190,7 +190,7 @@ def inspect_macho_bytes(raw):
             if size < 24: raise ValueError("truncated dylib command")
             nameoff = struct.unpack_from("<I", raw, cursor+8)[0]
             if nameoff >= size: raise ValueError("dylib name offset out of range")
-            end = raw.find(b"\\0", cursor+nameoff, cursor+size)
+            end = raw.find(b"\0", cursor+nameoff, cursor+size)
             if end < 0: raise ValueError("unterminated dylib name")
             dylibs.append({"name": raw[cursor+nameoff:end].decode("utf-8", "strict"),
                            "kind": _DYLIB_COMMANDS[cmd]})
