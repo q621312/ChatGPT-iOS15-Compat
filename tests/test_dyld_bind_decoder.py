@@ -107,7 +107,7 @@ class MachOWalkerTests(unittest.TestCase):
         dylib_size = (24 + len(dylib_name) + 7) & ~7
         dylib = struct.pack("<IIIIII", 0x0C, dylib_size, 24, 0, 0, 0)
         dylib += dylib_name + b"\0" * (dylib_size - 24 - len(dylib_name))
-        bind = bytes([0x40]) + b"_out_of_range\0" + bytes([0x70, 0, 8, 0x90, 0])
+        bind = bytes([0x40]) + b"_out_of_range\0" + bytes([0x70, 8, 0x90, 0])
         commands_size = len(segment) + len(dylib) + 48
         bind_offset = 32 + commands_size
         dyld = struct.pack("<12I", 0x80000022, 48, 0, 0,
