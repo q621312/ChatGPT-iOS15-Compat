@@ -32,7 +32,7 @@ class ClassicBindDecoderTests(unittest.TestCase):
             decode_bind_stream(bytes([0xD0]), [], [])
 
     def test_out_of_segment_bind_is_rejected(self):
-        stream = bytes([0x40]) + b"_x\0" + bytes([0x70, 0x00, 0x7f, 0x90])
+        stream = bytes([0x40]) + b"_x\0" + bytes([0x70, 0x00, 0x80, 0x7f, 0x90])
         seg = [{"name": "__DATA", "vmaddr": 0, "vmsize": 8, "fileoff": 0, "filesize": 8}]
         with self.assertRaisesRegex(ValueError, "exceeds segment"):
             decode_bind_stream(stream, seg, [])
