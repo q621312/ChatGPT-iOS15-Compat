@@ -58,6 +58,8 @@ jobs:
         run: python3 -m unittest discover -s tests -p "test_demangle_import_symbols.py" -v
       - name: Run dry-run import rewrite planner regression tests
         run: python3 -m unittest discover -s tests -p "test_plan_import_rewrites.py" -v
+      - name: Compile Mach-O audit and fixup inventory tools
+        run: python3 -m py_compile scripts/dyld_bind_decoder.py scripts/audit_ipa_machos.py scripts/build_fixup_slot_inventory.py
       - name: Run dyld bind and chained-import decoder regression tests
         run: python3 -m unittest discover -s tests -p "test_dyld_bind_decoder.py" -v
       - name: Run real fixup slot policy-join regression tests
