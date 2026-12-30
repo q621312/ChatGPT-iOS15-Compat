@@ -18,6 +18,7 @@ on:
       - "scripts/build_compat_import_inventory.py"
       - "tests/test_compatibility_policy.py"
       - "tests/test_compat_import_inventory.py"
+      - "tests/test_financekit_shim_contract.py"
       - ".github/workflows/compatibility-policy.yml"
   workflow_dispatch:
 
