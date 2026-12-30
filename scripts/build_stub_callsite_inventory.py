@@ -58,8 +58,8 @@ def parse_macho(raw: bytes, image_path: str):
                 raise ValueError("section table exceeds segment command")
             for i in range(nsects):
                 p = pos + 72 + i * 80
-                sectname = raw[p:p+16].split(b"\\0",1)[0].decode("ascii","replace")
-                segname = raw[p+16:p+32].split(b"\\0",1)[0].decode("ascii","replace")
+                sectname = raw[p:p+16].split(b"\0",1)[0].decode("ascii","replace")
+                segname = raw[p+16:p+32].split(b"\0",1)[0].decode("ascii","replace")
                 addr, length, offset, align, reloff, nreloc, flags, reserved1, reserved2, reserved3 = struct.unpack_from("<QQIIIIIIII", raw, p+32)
                 sections.append({"name":sectname,"segment":segname,"addr":addr,"size":length,
                     "offset":offset,"flags":flags,"reserved1":reserved1,"reserved2":reserved2})
@@ -83,7 +83,7 @@ def parse_macho(raw: bytes, image_path: str):
         strx, typ, sect, desc, value = struct.unpack_from("<IbbHQ", raw, symoff+i*16)
         if strx >= len(strings):
             symbols.append(None); continue
-        end = strings.find(b"\\0",strx)
+        end = strings.find(b"\0",strx)
         if end < 0: symbols.append(None); continue
         symbols.append(strings[strx:end].decode("utf-8","replace"))
     indirectoff, nindirect = dysymtab[12], dysymtab[13]
@@ -140,7 +140,7 @@ def scan_ipa(path: str):
                 continue
             with z.open(info) as f:
                 head=f.read(4)
-                if head != b"\\xcf\\xfa\\xed\\xfe":
+                if head != b"\xcf\xfa\xed\xfe":
                     continue
                 raw=head+f.read()
             try:
@@ -161,7 +161,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--ipa",required=True); p.add_argument("--output",required=True)
     a=p.parse_args(); report=scan_ipa(a.ipa)
-    with open(a.output,"w",encoding="utf-8") as f: json.dump(report,f,indent=2,sort_keys=True); f.write("\\n")
+    with open(a.output,"w",encoding="utf-8") as f: json.dump(report,f,indent=2,sort_keys=True); f.write("\n")
     print(json.dumps({k:v for k,v in report.items() if k not in ("matches","images")},indent=2))
 if __name__=="__main__":
     main()
