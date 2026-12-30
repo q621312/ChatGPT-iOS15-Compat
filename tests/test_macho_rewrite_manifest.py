@@ -126,7 +126,9 @@ class MachORewriteManifestTests(unittest.TestCase):
         self.assertIn("no_exact_compatibility_export", result["blocked"][0]["reasons"])
 
     def test_target_mismatch_blocks_rewrite(self):
-        result = build_manifest(inventory(), policy(), exports(), "ios16_2")
+        inv = inventory()
+        inv["target"] = "ios16_2"
+        result = build_manifest(inv, policy(), exports(), "ios16_2")
         self.assertEqual(result["authorized_import_rewrite_count"], 0)
         self.assertIn("target_policy_does_not_authorize_redirect",
                       result["blocked"][0]["reasons"])
