@@ -216,9 +216,53 @@ def inspect_macho_bytes(raw):
             classic.extend(decode_bind_stream(raw[offset:offset+size], segments,
                                                dylib_names, label))
     chained_rows = []
+    chained_pointer_report = {
+        "chain_pointer_count": 0, "bind_slot_count": 0, "bind_slots": [],
+        "rebase_slot_count": 0, "rebase_slots": [],
+        "supported_pointer_formats": [1, 2, 6, 9, 12],
+        "unsupported_pointer_formats_fail_closed": True,
+    }
     if chained:
         offset, size = chained
         chained_rows = decode_chained_imports(raw, offset, size, dylib_names)
+        chained_pointer_report = walk_chained_pointer_slots(
+            raw, offset, size, segments, dylib_names
+        )
+
+    # Produce one address-level inventory across classic binds, chained binds,
+    # and chained rebases. Preserve original decoder records and normalize only
+    # the file offset used for duplicate detection.
+    fixup_slots = []
+    for row in classic:
+        slot = dict(row)
+        slot["slot_source"] = "classic_dyld_bind"
+        slot["slot_kind"] = "bind"
+        fixup_slots.append(slot)
+    for row in chained_pointer_report["bind_slots"]:
+        slot = dict(row)
+        slot["slot_source"] = "chained_fixups"
+        slot["slot_kind"] = "bind"
+        fixup_slots.append(slot)
+    for row in chained_pointer_report["rebase_slots"]:
+        slot = dict(row)
+        slot["slot_source"] = "chained_fixups"
+        slot["slot_kind"] = "rebase"
+        fixup_slots.append(slot)
+
+    offset_owners = {}
+    for row in fixup_slots:
+        raw_offset = row.get("file_offset")
+        if raw_offset is None:
+            continue
+        normalized = int(raw_offset, 16) if isinstance(raw_offset, str) else raw_offset
+        offset_owners.setdefault(normalized, []).append(row)
+    duplicate_slots = [
+        {"file_offset": hex(offset), "entries": len(rows),
+         "sources": [row["slot_source"] for row in rows],
+         "kinds": [row["slot_kind"] for row in rows]}
+        for offset, rows in sorted(offset_owners.items()) if len(rows) > 1
+    ]
+
     return {
         "architecture": "arm64",
         "dylibs_in_ordinal_order": dylibs,
@@ -226,6 +270,15 @@ def inspect_macho_bytes(raw):
         "classic_binds": classic,
         "chained_import_count": len(chained_rows),
         "chained_imports": chained_rows,
+        "chained_pointer_count": chained_pointer_report["chain_pointer_count"],
+        "chained_bind_slot_count": chained_pointer_report["bind_slot_count"],
+        "chained_bind_slots": chained_pointer_report["bind_slots"],
+        "chained_rebase_slot_count": chained_pointer_report["rebase_slot_count"],
+        "chained_rebase_slots": chained_pointer_report["rebase_slots"],
+        "fixup_slot_count": len(fixup_slots),
+        "fixup_slots": fixup_slots,
+        "duplicate_slot_count": len(duplicate_slots),
+        "duplicate_slot_file_offsets": duplicate_slots,
         "fixup_formats_seen": [
             name for name, present in (("classic_dyld_bind", bool(dyld_info)),
                                        ("chained_fixups", bool(chained))) if present
