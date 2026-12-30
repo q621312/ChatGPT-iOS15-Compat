@@ -9,6 +9,7 @@ on:
       - "scripts/build_compat_import_inventory.py"
       - "tests/test_compatibility_policy.py"
       - "tests/test_compat_import_inventory.py"
+      - "tests/test_financekit_shim_contract.py"
       - ".github/workflows/compatibility-policy.yml"
   pull_request:
     paths:
@@ -34,3 +35,5 @@ jobs:
         run: python3 -m unittest discover -s tests -p "test_compatibility_policy.py" -v
       - name: Run symbol-level import inventory regression tests
         run: python3 -m unittest discover -s tests -p "test_compat_import_inventory.py" -v
+      - name: Run FinanceKit shim contract checks
+        run: python3 -m unittest discover -s tests -p "test_financekit_shim_contract.py" -v
