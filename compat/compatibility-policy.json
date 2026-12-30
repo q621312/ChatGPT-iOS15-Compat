@@ -172,7 +172,9 @@
           "0x78ff0ec": [
             "_$s10FinanceKit0A5StoreC8DataTypeO09financialD0yA2EmFWC"
           ]
-        }
+        },
+        "demangled_type_name": "FinanceKit.FinanceStore",
+        "demangling_tool": "swift-demangle (Apple Swift toolchain)"
       },
       "availability": {
         "ios15": "absent",
