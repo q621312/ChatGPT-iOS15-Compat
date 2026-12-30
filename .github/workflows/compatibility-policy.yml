@@ -103,7 +103,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: chatgpt-v1-original-ipa-macho-fixup-audit
-          path: |\n            audit-output/chatgpt-v1-macho-fixup-audit.json\n            audit-output/chatgpt-v1-stub-callsite-inventory.json
+          path: |
+            audit-output/chatgpt-v1-macho-fixup-audit.json
+            audit-output/chatgpt-v1-stub-callsite-inventory.json
           if-no-files-found: error
           retention-days: 14
       - name: Join exact fixup slots to the symbol-level policy
