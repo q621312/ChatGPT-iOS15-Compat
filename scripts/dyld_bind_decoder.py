@@ -141,12 +141,16 @@ def decode_bind_stream(data, segments, dylibs, stream_kind="bind", pointer_size=
         elif op == 0x60: addend, pos = sleb(data, pos)
         elif op == 0x70:
             seg_index = imm
+            operand_offset = pos
             try:
                 seg_offset, pos = uleb(data, pos)
             except ValueError as exc:
                 if not tolerate_invalid: raise
                 seg_offset, pos = _read_uleb_unbounded(data, pos)
-                record_error(str(exc), opcode_offset, byte)
+                record_error(str(exc), opcode_offset, byte,
+                             operand_offset=operand_offset,
+                             operand_hex=data[operand_offset:pos].hex(),
+                             decoded_operand=seg_offset)
                 # The operand is intentionally not trusted after overflow.
                 seg_index, seg_offset = None, 0
             if seg_index is not None and seg_index >= len(segments):
