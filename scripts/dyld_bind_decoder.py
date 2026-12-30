@@ -216,6 +216,7 @@ def inspect_macho_bytes(raw):
             classic.extend(decode_bind_stream(raw[offset:offset+size], segments,
                                                dylib_names, label))
     chained_rows = []
+    chained_pointer_error = None
     chained_pointer_report = {
         "chain_pointer_count": 0, "bind_slot_count": 0, "bind_slots": [],
         "rebase_slot_count": 0, "rebase_slots": [],
@@ -225,9 +226,15 @@ def inspect_macho_bytes(raw):
     if chained:
         offset, size = chained
         chained_rows = decode_chained_imports(raw, offset, size, dylib_names)
-        chained_pointer_report = walk_chained_pointer_slots(
-            raw, offset, size, segments, dylib_names
-        )
+        try:
+            chained_pointer_report = walk_chained_pointer_slots(
+                raw, offset, size, segments, dylib_names
+            )
+        except ValueError as exc:
+            # Keep the independently decoded import table and classic binds
+            # visible when one pointer format cannot be walked. Never guess
+            # slot addresses for an unsupported or malformed chain format.
+            chained_pointer_error = str(exc)
 
     # Produce one address-level inventory across classic binds, chained binds,
     # and chained rebases. Preserve original decoder records and normalize only
@@ -275,6 +282,7 @@ def inspect_macho_bytes(raw):
         "chained_bind_slots": chained_pointer_report["bind_slots"],
         "chained_rebase_slot_count": chained_pointer_report["rebase_slot_count"],
         "chained_rebase_slots": chained_pointer_report["rebase_slots"],
+        "chained_pointer_walk_error": chained_pointer_error,
         "fixup_slot_count": len(fixup_slots),
         "fixup_slots": fixup_slots,
         "duplicate_slot_count": len(duplicate_slots),
