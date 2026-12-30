@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify that an offline CoreUI SVG edit changes only the expected rendition."""
+"""Verify that an offline CoreUI SVG edit changes exactly the expected renditions."""
 from __future__ import annotations
 
 import argparse
@@ -17,7 +17,7 @@ def _hash(path: Path) -> str:
     return digest.hexdigest()
 
 
-def compare_directories(original: str, rebuilt: str, expected_changed: str) -> dict[str, Any]:
+def compare_directories(original: str, rebuilt: str, expected_changed: str | list[str]) -> dict[str, Any]:
     left_root, right_root = Path(original), Path(rebuilt)
     left = {p.relative_to(left_root).as_posix(): p for p in left_root.rglob("*.svg")}
     right = {p.relative_to(right_root).as_posix(): p for p in right_root.rglob("*.svg")}
@@ -30,14 +30,17 @@ def compare_directories(original: str, rebuilt: str, expected_changed: str) -> d
         name for name in sorted(left)
         if _hash(left[name]) != _hash(right[name])
     ]
+    expected = sorted([expected_changed] if isinstance(expected_changed, str) else expected_changed)
     return {
         "original_svg_count": len(left),
         "rebuilt_svg_count": len(right),
         "changed_svg_files": changed,
-        "expected_changed_svg": expected_changed,
-        "exactly_expected_file_changed": changed == [expected_changed],
-        "original_sha256": _hash(left[expected_changed]) if expected_changed in left else None,
-        "rebuilt_sha256": _hash(right[expected_changed]) if expected_changed in right else None,
+        "expected_changed_svgs": expected,
+        "exactly_expected_file_changed": changed == expected,
+        "changed_sha256": {
+            name: {"original": _hash(left[name]), "rebuilt": _hash(right[name])}
+            for name in changed
+        },
     }
 
 
@@ -45,10 +48,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("original")
     parser.add_argument("rebuilt")
-    parser.add_argument("--expected-changed", required=True)
+    parser.add_argument("--expected-changed", action="append", default=[])
+    parser.add_argument("--expected-changed-file")
     parser.add_argument("--report", required=True)
     args = parser.parse_args()
-    result = compare_directories(args.original, args.rebuilt, args.expected_changed)
+    expected = list(args.expected_changed)
+    if args.expected_changed_file:
+        data = json.loads(Path(args.expected_changed_file).read_text(encoding="utf-8"))
+        expected.extend(data.get("expected_changed_files", []))
+    if not expected:
+        parser.error("provide --expected-changed or --expected-changed-file")
+    result = compare_directories(args.original, args.rebuilt, expected)
     Path(args.report).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
     return 0 if result["exactly_expected_file_changed"] else 1
