@@ -1,4 +1,4 @@
-name: Gemini Encore iOS 15 Apple Silicon host probe
+name: Gemini Encore iOS 15 Intel fallback host probe
 
 on:
   push:
@@ -11,9 +11,10 @@ permissions:
   contents: read
 
 jobs:
-  apple-silicon-probe:
-    # macos-26 is the Apple Silicon runner; macos-26-intel is the separate Intel pool.
-    runs-on: macos-26
+  intel-fallback-probe:
+    # Use the already-proven responsive Intel pool instead of waiting for the Apple Silicon queue.
+    # Xcode can cross-compile arm64 iOS targets; this probe does not claim upstream's full build is validated on Intel.
+    runs-on: macos-26-intel
     timeout-minutes: 10
     steps:
       - name: Probe architecture and build tools (no large downloads)
@@ -68,8 +69,21 @@ jobs:
             echo "[limits]"
             sysctl hw.ncpu hw.memsize 2>/dev/null || true
           } | tee "$OUT"
-          grep -Eq '^machine=arm64$' "$OUT" || {
-            echo "This runner is not Apple Silicon; stop before expensive iOS 15 build inputs." >&2
+          grep -Eq '^machine=x86_64
+          grep -q 'Xcode' "$OUT" || {
+            echo "Xcode is unavailable; stop before expensive iOS 15 build inputs." >&2
+            exit 1
+          }
+      - name: Upload host probe manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gemini-Encore-iOS15-Intel-fallback-host-probe
+          path: ${{ runner.temp }}/gemini-host-probe/host-manifest.txt
+          if-no-files-found: error
+          retention-days: 14
+ "$OUT" || {
+            echo "Expected the responsive Intel fallback runner; stop before expensive iOS 15 build inputs." >&2
             exit 1
           }
           grep -q 'Xcode' "$OUT" || {
