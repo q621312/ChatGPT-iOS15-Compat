@@ -253,3 +253,125 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+
+def walk_chained_pointer_slots(raw, dataoff, datasize, segments, dylibs):
+    """Map supported PTR_64/PTR_64_OFFSET chains to concrete file/VM slots.
+
+    ARM64e and other pointer formats fail closed until their bit layouts and
+    authentication semantics are implemented and tested.
+    """
+    imports = decode_chained_imports(raw, dataoff, datasize, dylibs)
+    end = dataoff + datasize
+    header = struct.unpack_from("<7I", raw, dataoff)
+    _, starts_off, _, _, _, _, _ = header
+    starts_base = dataoff + starts_off
+    if starts_base + 4 > end:
+        raise ValueError("truncated starts-in-image header")
+    segment_count = struct.unpack_from("<I", raw, starts_base)[0]
+    offsets_base = starts_base + 4
+    if segment_count > len(segments) or offsets_base + segment_count * 4 > end:
+        raise ValueError("starts-in-image segment table is invalid")
+
+    image_base = min((s["vmaddr"] for s in segments), default=0)
+    bind_slots = []
+    pointer_count = 0
+
+    for seg_index in range(segment_count):
+        info_rel = struct.unpack_from("<I", raw, offsets_base + seg_index * 4)[0]
+        if info_rel == 0:
+            continue
+        info = starts_base + info_rel
+        if info + 22 > end:
+            raise ValueError("truncated starts-in-segment record")
+        info_size, page_size, pointer_format, segment_offset, _, page_count = struct.unpack_from(
+            "<IHHQIH", raw, info
+        )
+        if info_size < 22 or info + info_size > end or page_size == 0:
+            raise ValueError("invalid starts-in-segment bounds")
+        if pointer_format not in (2, 6):
+            raise ValueError(f"unsupported chained pointer format {pointer_format}")
+        if page_count > (info_size - 22) // 2:
+            raise ValueError("page-start array exceeds starts-in-segment record")
+        page_starts = list(struct.unpack_from("<" + "H" * page_count, raw, info + 22))
+        overflow_base = info + 22 + page_count * 2
+        overflow_count = (info_size - 22 - page_count * 2) // 2
+        segment = segments[seg_index]
+        segment_vm_start = image_base + segment_offset
+
+        for page_index, page_entry in enumerate(page_starts):
+            if page_entry == 0xFFFF:
+                continue
+            if page_entry & 0x8000:
+                overflow_index = page_entry & 0x7FFF
+                if overflow_index >= overflow_count:
+                    raise ValueError("multi-start overflow index is out of range")
+                starts = []
+                for _ in range(overflow_count - overflow_index):
+                    value = struct.unpack_from("<H", raw, overflow_base + overflow_index * 2)[0]
+                    overflow_index += 1
+                    starts.append(value & 0x7FFF)
+                    if value & 0x8000:
+                        break
+                else:
+                    raise ValueError("unterminated multi-start overflow list")
+            else:
+                starts = [page_entry]
+
+            for start in starts:
+                if start >= page_size:
+                    raise ValueError("chain start exceeds page size")
+                vm = segment_vm_start + page_index * page_size + start
+                page_vm_end = segment_vm_start + (page_index + 1) * page_size
+                chain_vm = vm
+                chain_steps = 0
+                while True:
+                    chain_steps += 1
+                    pointer_count += 1
+                    if chain_steps > page_size // 4 + 1:
+                        raise ValueError("chained pointer loop or excessive chain length")
+                    if chain_vm < vm or chain_vm + 8 > page_vm_end:
+                        raise ValueError("chained pointer leaves its page")
+                    if not (segment["vmaddr"] <= chain_vm and
+                            chain_vm + 8 <= segment["vmaddr"] + segment["filesize"]):
+                        raise ValueError("chained pointer is not file-backed by its segment")
+                    file_offset = segment["fileoff"] + chain_vm - segment["vmaddr"]
+                    if file_offset + 8 > len(raw):
+                        raise ValueError("chained pointer exceeds file bounds")
+                    word = struct.unpack_from("<Q", raw, file_offset)[0]
+                    is_bind = bool(word >> 63)
+                    next_delta = (word >> 51) & 0xFFF
+                    if is_bind:
+                        import_index = word & 0xFFFFFF
+                        pointer_addend = signed((word >> 24) & 0xFF, 8)
+                        if import_index >= len(imports):
+                            raise ValueError("chained pointer import ordinal is out of range")
+                        imported = imports[import_index]
+                        bind_slots.append({
+                            "segment_index": seg_index,
+                            "segment": segment["name"],
+                            "page_index": page_index,
+                            "vm_address": hex(chain_vm),
+                            "file_offset": hex(file_offset),
+                            "import_index": import_index,
+                            "symbol": imported["symbol"],
+                            "library_ordinal": imported["library_ordinal"],
+                            "library": imported["library"],
+                            "weak_import": imported["weak_import"],
+                            "import_addend": imported["addend"],
+                            "pointer_addend": pointer_addend,
+                            "combined_addend": imported["addend"] + pointer_addend,
+                            "pointer_format": pointer_format,
+                        })
+                    if next_delta == 0:
+                        break
+                    chain_vm += next_delta * 4
+
+    return {
+        "chain_pointer_count": pointer_count,
+        "bind_slot_count": len(bind_slots),
+        "bind_slots": bind_slots,
+        "supported_pointer_formats": [2, 6],
+        "unsupported_pointer_formats_fail_closed": True,
+    }
