@@ -114,7 +114,6 @@ jobs:
           path: |
             audit-output/chatgpt-v1-macho-fixup-audit.json
             audit-output/chatgpt-v1-stub-callsite-inventory.json
-            audit-output/appintents-callsite-summary.json
           if-no-files-found: error
           retention-days: 14
       - name: Join exact fixup slots to the symbol-level policy
@@ -151,5 +150,6 @@ jobs:
             audit-output/fixup-slot-inventory-ios16_2.json
             audit-output/appintents-review-matrix.json
             audit-output/appintents-review-matrix.md
+            audit-output/appintents-callsite-summary.json
           if-no-files-found: error
           retention-days: 14
