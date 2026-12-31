@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: gemini-encore-ios15-build
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-ios15-candidate:
