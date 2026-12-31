@@ -66,3 +66,16 @@ The workflow has been changed to persist generated JSON reports in the repositor
 - No claim of iOS 15 compatibility is justified yet.
 
 The next gate is a reproducible, read-only full-bundle audit on the verified `macos-26-intel` runner. Only after its report identifies a feasible set of standalone remedies should a patcher be written. The original IPA must remain unchanged.
+
+## Follow-up dependency classification work (2026-12-31)
+
+The audit pipeline now includes a separate static risk classifier. It distinguishes strong/weak/reexport loads and explicitly flags known post-iOS-15 framework families rather than treating every modern framework as equally fatal.
+
+- `AppIntents`, `Charts`, `CoreTransferable` are iOS 16 framework families. If the app executable strongly loads them, they are launch blockers on iOS 15 until the load is removed/replaced or safely made optional.
+- `DeclaredAgeRange` is newer still; a weak load may be survivable only if all runtime use is availability-guarded.
+- `PhotosUI`, `PDFKit`, `QuickLookThumbnailing` need symbol/API-level review; their framework names alone do not prove the whole framework is unavailable on iOS 15.
+- Extensions are classified independently. Disabling an extension is not assumed safe until host-app references and user-facing features are checked.
+
+The classifier has regression tests for strong-vs-weak load parsing and framework extraction. The audit workflow runs those tests before downloading and inspecting the pinned IPA. Reports are uploaded as a best-effort artifact; the workflow no longer pushes generated reports back into `main`, avoiding non-fast-forward races.
+
+**Important limitation:** the current report still inventories undefined symbols; it does not yet compare every symbol against iOS 15.8 SDK exports. The next technical gate is that symbol/API availability comparison, followed by a targeted patch plan. No IPA patch or device compatibility claim has been made.
