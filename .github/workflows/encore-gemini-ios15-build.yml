@@ -8,6 +8,7 @@ on:
       - ".github/workflows/encore-gemini-ios15-build.yml"
       - "scripts/build_gemini_encore_ios15.py"
       - "scripts/encore_fit_processor.cpp"
+      - "scripts/encore_embed_libraries.cpp"
 
 permissions:
   contents: read
@@ -115,6 +116,14 @@ jobs:
             scripts/encore_fit_processor.cpp \\
             encore-lite/tweak/patcher/processor.cpp \\
             -o artifacts/encore-fit-processor
+          clang++ -std=c++17 -O2 -Wall -Werror \
+            -I encore-lite/tweak/patcher \
+            scripts/encore_embed_libraries.cpp \
+            encore-lite/tweak/patcher/rewrite.cpp \
+            encore-lite/tweak/patcher/exports.cpp \
+            encore-lite/tweak/patcher/fixups.cpp \
+            encore-lite/tweak/patcher/processor.cpp \
+            -o artifacts/encore-embed-libraries
 
       - name: Validate the offline patcher with upstream fixture
         working-directory: encore-lite
