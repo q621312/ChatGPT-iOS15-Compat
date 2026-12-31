@@ -91,6 +91,30 @@ class GeminiEncorePackagingTests(unittest.TestCase):
                 mod.system_install_names(root), {"/usr/lib/libSystem.B.dylib"}
             )
 
+    def test_converts_loctable_to_older_strings_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "Gemini.app"
+            resources = app / "Resources"
+            resources.mkdir(parents=True)
+            table = resources / "Localizable.loctable"
+            source = {
+                "en": {
+                    "hello": "Hello",
+                    "count": {
+                        "NSStringLocalizedFormatKey": "%#@count@",
+                        "count": {"NSStringPluralRuleType": "cardinal", "one": "one", "other": "many"},
+                    },
+                },
+                "LocProvenance": {"version": "test"},
+            }
+            table.write_bytes(mod.plistlib.dumps(source, fmt=mod.plistlib.FMT_BINARY))
+            created = mod.write_older_texts(app)
+            strings = app / "Resources/en.lproj/Localizable.strings"
+            stringsdict = app / "Resources/en.lproj/Localizable.stringsdict"
+            self.assertIn("Resources/en.lproj/Localizable.strings", created)
+            self.assertEqual(mod.plistlib.loads(strings.read_bytes()), {"hello": "Hello"})
+            self.assertIn("count", mod.plistlib.loads(stringsdict.read_bytes()))
+
     def test_rejects_path_traversal_in_ipa(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
