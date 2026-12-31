@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Build a TrollStore-oriented iOS 15.6 IPA using Encore-Lite's offline patcher.
+"""Build a standalone TrollStore candidate using Encore-Lite's full iOS 15 path.
 
-The upstream patcher rewrites every thin arm64 Mach-O in the app bundle, but
-its current helper signs the main executable and embedded compatibility
-library only. This wrapper re-signs each original Mach-O with its original
-entitlements plus Encore's compatibility entitlements, seals nested bundles,
-and packages the result as an IPA. It fails closed on unprocessed binaries.
+This wrapper reuses Encore-Lite's Python Mach-O rewriter, iOS 15 data tables,
+library set, C++ install-name relocation routine, and A9 processor engine.
+It fails closed when an app binary is encrypted, skipped, has unresolved weak
+imports, has an unresolved strong dylib load, or targets a system newer than
+iOS 15.6. A successful static build is not a substitute for device testing.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -17,17 +18,20 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import zipfile
 
 EXPECTED_GEMINI_SHA256 = "5f0f034f21adc8d381670fad20a637f17f51e13fe08ddb12aab95982a85d8114"
 EXPECTED_BUNDLE_ID = "com.google.gemini"
-MINIMUM_OS = (15, 6)
+MINIMUM_HEX = 0x000F0600
 MH_MAGIC_64 = 0xFEEDFACF
 LC_ENCRYPTION_INFO = 0x21
 LC_ENCRYPTION_INFO_64 = 0x2C
 LC_VERSION_MIN_IPHONEOS = 0x25
 LC_BUILD_VERSION = 0x32
+DYLIB_LOAD_COMMANDS = {0x0C, 0x80000018, 0x8000001F, 0x80000023, 0x20}
+LC_RPATH = 0x8000001C
 
 
 def run(args, **kwargs):
@@ -106,8 +110,7 @@ def minimum_os(path):
         raise ValueError(f"Mach-O is not arm64: {path}")
     ncmds = struct.unpack_from("<I", data, 16)[0]
     offset = 32
-    found = []
-    encrypted = []
+    found, encrypted = [], []
     for _ in range(ncmds):
         command, size = struct.unpack_from("<II", data, offset)
         if size < 8 or offset + size > len(data):
@@ -129,21 +132,6 @@ def minimum_os(path):
     if not found:
         raise ValueError("No iOS deployment target load command: " + str(path))
     return max(found)
-
-
-
-DYLIB_LOAD_COMMANDS = {0x0C, 0x80000018, 0x8000001F, 0x80000023, 0x20}
-LC_RPATH = 0x8000001C
-
-
-def system_install_names(tbds):
-    names = set()
-    for stub in Path(tbds).rglob("*.tbd"):
-        text = stub.read_text(errors="replace")
-        match = re.search(r"install-name:\s*['\"]([^'\"]+)['\"]", text)
-        if match:
-            names.add(match.group(1))
-    return names
 
 
 def macho_loads(path):
@@ -168,6 +156,16 @@ def macho_loads(path):
                 loads.append((command == 0x80000018, value))
         offset += size
     return loads, rpaths
+
+
+def system_install_names(tbds):
+    names = set()
+    for stub in Path(tbds).rglob("*.tbd"):
+        text = stub.read_text(errors="replace")
+        match = re.search(r"install-name:\s*['\"]([^'\"]+)['\"]", text)
+        if match:
+            names.add(match.group(1))
+    return names
 
 
 def executable_root_for(binary, app):
@@ -240,23 +238,57 @@ def validate_all_strong_loads(app, tbds, macho):
             "ios15_system_provider_count": len(providers)}
 
 
-def sign_all_binaries(source_app, patched_app, macho):
-    originals = thin_arm64_files(source_app, macho)
-    for source in originals:
-        rel = source.relative_to(source_app)
-        target = patched_app / rel
-        if not target.is_file():
-            raise ValueError("Patched Mach-O is missing: " + str(rel))
-        entitlements = macho.read_entitlements(str(source))
-        with tempfile.NamedTemporaryFile(suffix=".plist", delete=False) as stream:
-            plist_path = Path(stream.name)
-            plistlib.dump(entitlements, stream)
+def write_older_texts(app):
+    created = []
+    for table in app.rglob("*.loctable"):
         try:
-            run(["codesign", "--force", "--sign", "-", "--entitlements", plist_path, target])
-        finally:
-            plist_path.unlink(missing_ok=True)
+            languages = plistlib.loads(table.read_bytes())
+        except Exception as exc:
+            raise ValueError(f"Cannot parse localization table {table}: {exc}")
+        if not isinstance(languages, dict):
+            continue
+        for language, texts in languages.items():
+            if language == "LocProvenance" or "/" in language or not isinstance(texts, dict):
+                continue
+            plain = {key: value for key, value in texts.items() if isinstance(value, str)}
+            counted = {key: value for key, value in texts.items() if isinstance(value, dict)}
+            base = table.parent / (language + ".lproj") / table.stem
+            for suffix, values in ((".strings", plain), (".stringsdict", counted)):
+                target = Path(str(base) + suffix)
+                if values and not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(plistlib.dumps(values, fmt=plistlib.FMT_BINARY))
+                    created.append(str(target.relative_to(app)))
+    return created
 
-    # Seal nested code from the deepest framework/extension outward, then the app.
+
+def remove_old_signatures(app):
+    for path in sorted(app.rglob("_CodeSignature"), key=lambda p: len(p.parts), reverse=True):
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+    for path in sorted(app.rglob("SC_Info"), key=lambda p: len(p.parts), reverse=True):
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+
+
+def sign_all_binaries(source_app, patched_app, macho):
+    source_map = {p.relative_to(source_app): p for p in thin_arm64_files(source_app, macho)}
+    binaries = thin_arm64_files(patched_app, macho)
+    for target in binaries:
+        rel = target.relative_to(patched_app)
+        source = source_map.get(rel)
+        if source is not None:
+            entitlements = macho.read_entitlements(str(source))
+            with tempfile.NamedTemporaryFile(suffix=".plist", delete=False) as stream:
+                plist_path = Path(stream.name)
+                plistlib.dump(entitlements, stream)
+            try:
+                run(["codesign", "--force", "--sign", "-", "--entitlements", plist_path, target])
+            finally:
+                plist_path.unlink(missing_ok=True)
+        else:
+            run(["codesign", "--force", "--sign", "-", target])
+
     bundles = []
     for path in patched_app.rglob("*"):
         if path.is_dir() and path.suffix in {".framework", ".appex", ".app", ".xpc"}:
@@ -267,7 +299,14 @@ def sign_all_binaries(source_app, patched_app, macho):
         run(["codesign", "--force", "--sign", "-",
              "--preserve-metadata=entitlements,requirements,flags", bundle])
     run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", patched_app])
-    return len(originals), len(bundles)
+    return len(binaries), len(bundles)
+
+
+def relocate_with_tool(tool, mode, relative, target, work):
+    temp_out = work / ("relocate-" + hashlib.sha256((mode + str(relative)).encode()).hexdigest())
+    output = subprocess.check_output([tool, mode, str(relative), target, temp_out], text=True)
+    shutil.move(temp_out, target)
+    return [line for line in output.splitlines() if line.startswith("/")]
 
 
 def main():
@@ -275,8 +314,10 @@ def main():
     parser.add_argument("--ipa", required=True, help="Decrypted Gemini.ipa")
     parser.add_argument("--encore-root", required=True, help="Pinned Encore-Lite source checkout")
     parser.add_argument("--tbds", required=True, help="Generated iOS 15.6 (19G71) provider declarations")
+    parser.add_argument("--ios16-tbds", required=True, help="Generated iOS 16.7 declarations for overlay analysis")
     parser.add_argument("--library", required=True, help="Built iOS 15 EncoreApps16.dylib")
-    parser.add_argument("--processor-tool", required=True, help="Host tool built from Encore-Lite processor.cpp for the A9 baseline")
+    parser.add_argument("--processor-tool", required=True, help="Host A9 instruction patcher")
+    parser.add_argument("--embed-tool", required=True, help="Host tool using encore_move_libraries")
     parser.add_argument("--out", required=True, help="Output patched IPA")
     parser.add_argument("--expected-sha256", default=EXPECTED_GEMINI_SHA256)
     parser.add_argument("--bundle-id", default=EXPECTED_BUNDLE_ID)
@@ -285,20 +326,40 @@ def main():
     ipa = Path(args.ipa).resolve()
     encore = Path(args.encore_root).resolve()
     tbds = Path(args.tbds).resolve()
+    ios16_tbds = Path(args.ios16_tbds).resolve()
     library = Path(args.library).resolve()
     processor_tool = Path(args.processor_tool).resolve()
+    embed_tool = Path(args.embed_tool).resolve()
     out = Path(args.out).resolve()
-    if not ipa.is_file() or not tbds.is_dir() or not library.is_file() or not processor_tool.is_file():
-        raise SystemExit("Missing IPA, iOS 15.6 declarations, or Encore compatibility library")
+    for required in (ipa, library, processor_tool, embed_tool):
+        if not required.is_file():
+            raise SystemExit("Missing required input: " + str(required))
+    if not tbds.is_dir() or not ios16_tbds.is_dir():
+        raise SystemExit("Missing iOS 15.6 or iOS 16.7 provider declarations")
     source_hash = sha256(ipa)
     if args.expected_sha256 and source_hash.lower() != args.expected_sha256.lower():
         raise SystemExit(f"Source IPA SHA256 mismatch: {source_hash}")
-    patcher = encore / "scripts/patch_app_ios15.py"
-    if not patcher.is_file():
-        raise SystemExit("Pinned Encore-Lite patch_app_ios15.py is missing")
-    import sys
-    sys.path.insert(0, str(encore / "scripts"))
-    import macho  # imported from the pinned Encore-Lite checkout
+
+    scripts = encore / "scripts"
+    rewrite_script = scripts / "rewrite_app.py"
+    patcher_script = scripts / "patch_app_ios15.py"
+    if not rewrite_script.is_file() or not patcher_script.is_file():
+        raise SystemExit("Pinned Encore-Lite offline rewrite scripts are missing")
+
+    sys.path.insert(0, str(scripts))
+    import macho
+    patch_spec = importlib.util.spec_from_file_location("encore_patch_app_ios15", patcher_script)
+    patch_module = importlib.util.module_from_spec(patch_spec)
+    patch_spec.loader.exec_module(patch_module)
+
+    sys.path.insert(0, str(encore / "tweak" / "ios15"))
+    import parts
+    parts.texts()
+    data_dir = encore / "build/ios15/19G71/data"
+    catalog = data_dir / "catalog.tsv"
+    forced = data_dir / "forced.txt"
+    if not catalog.is_file() or not forced.is_file():
+        raise SystemExit("Encore iOS 15 catalog/forced tables were not generated")
 
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="gemini-encore-ios15-") as temp:
@@ -311,56 +372,101 @@ def main():
             raise ValueError("IPA has no Payload directory")
         source_app = find_app(payload, args.bundle_id)
         source_info = plistlib.loads((source_app / "Info.plist").read_bytes())
-        if source_info.get("CFBundleExecutable") is None:
+        executable = source_info.get("CFBundleExecutable")
+        if not executable:
             raise ValueError("App Info.plist has no CFBundleExecutable")
-
-        patched_root = work / "patched"
-        patch_report = work / "patch-report.json"
-        run([
-            sys.executable, patcher, source_app, patched_root,
-            "--tbds", tbds, "--library", library, "--embed-compat",
-            "--scope-bundle-id", args.bundle_id, "--signer", "codesign",
-            "--report", patch_report,
-        ], cwd=encore)
-        patched_app = patched_root / source_app.name
-        report = json.loads(patch_report.read_text())
-        patch = report.get("ios15_patch", {}).get("audit", {})
-        file_reports = report.get("files", [])
-        if not patched_app.is_dir():
-            raise ValueError("Encore patcher did not produce the app bundle")
-        if any("skipped" in item for item in file_reports):
-            raise ValueError("Encore skipped one or more Mach-O files")
-        if any(item.get("weak_missing", 0) for item in file_reports):
-            raise ValueError("Encore reported weak imports unresolved in one or more binaries")
-        if patch.get("mandatory_missing") or patch.get("absent_strong_loads") or patch.get("weak_linked"):
-            raise ValueError("Encore main-executable import/load audit did not pass")
-
         source_machos = thin_arm64_files(source_app, macho)
-        if len(source_machos) != len(file_reports):
+        if not source_machos:
+            raise ValueError("No thin arm64 Mach-O files found in Gemini.app")
+        for source in source_machos:
+            minimum_os(source)
+
+        patched_root = work / "rewritten"
+        rewrite_report = work / "rewrite-report.json"
+        empty_missing = work / "missing.json"
+        empty_missing.write_text("{}")
+        env = os.environ.copy()
+        env["ENCORE_IOS16_TBDS"] = str(ios16_tbds)
+        env["ENCORE_PREFER_HOST_PROVIDERS"] = "1"
+        run([
+            sys.executable, rewrite_script, source_app, patched_root,
+            "--compat", "/usr/lib/EncoreApps16.dylib",
+            "--compat-lib", library,
+            "--catalog", catalog,
+            "--missing", empty_missing,
+            "--forced", forced,
+            "--no-sign",
+            "--report", rewrite_report,
+        ], cwd=encore, env=env)
+
+        patched_app = patched_root / source_app.name
+        report = json.loads(rewrite_report.read_text())
+        file_reports = report.get("files", [])
+        skipped = [item for item in file_reports if "skipped" in item]
+        weak_missing = [item for item in file_reports if item.get("weak_missing", 0)]
+        if skipped:
+            raise ValueError("Encore skipped Mach-O files: " + json.dumps(skipped[:40], indent=1))
+        if weak_missing:
+            raise ValueError("Encore reports unresolved weak imports: " + json.dumps(weak_missing[:40], indent=1))
+        if len(file_reports) != len(source_machos):
             raise ValueError(
                 f"Mach-O coverage mismatch: source has {len(source_machos)}, "
                 f"rewrite report has {len(file_reports)}"
             )
-        load_audit = validate_all_strong_loads(patched_app, tbds, macho)
+
+        # Match makeStandalone(): embed the complete iOS 15 provider set in Frameworks/e.
+        embedded_dir = patched_app / "Frameworks/e"
+        embedded_dir.mkdir(parents=True, exist_ok=True)
+        embedded_names = []
+        for name, source in parts.LIBRARIES.items():
+            source = Path(source)
+            if not source.is_file():
+                raise ValueError("Missing Encore iOS 15 companion: " + str(source))
+            destination = embedded_dir / name
+            shutil.copy2(source, destination)
+            embedded_names.append(name)
+
+        # Lower app and extension deployment targets and plist declarations.
+        for source in source_machos:
+            patch_module.lower_minimum(patched_app / source.relative_to(source_app))
+        for name in embedded_names:
+            patch_module.lower_minimum(embedded_dir / name)
+        patch_module.lower_info_plists(patched_app)
+
+        # Reuse Encore's per-binary relocation logic for every app Mach-O.
+        relocated = []
+        for source in source_machos:
+            rel = source.relative_to(source_app)
+            target = patched_app / rel
+            relocated.extend(relocate_with_tool(embed_tool, "app", rel.as_posix(), target, work))
+
+        # Each companion library finds the other provided libraries beside itself.
+        for name in embedded_names:
+            target = embedded_dir / name
+            relocated.extend(relocate_with_tool(embed_tool, "beside", name, target, work))
+
+        # Offline equivalent of fitProcessor() in rewriteApp(): target A9 so A10 also works.
         processor_replacements = 0
         for source in source_machos:
             rel = source.relative_to(source_app)
             target = patched_app / rel
-            processor_output = work / ("processor-" + hashlib.sha256(str(rel).encode()).hexdigest() + ".macho")
+            processor_output = work / ("processor-" + hashlib.sha256(str(rel).encode()).hexdigest())
             result = subprocess.check_output([processor_tool, target, processor_output], text=True).strip().split()
             if len(result) != 2 or int(result[1]) != 0:
                 raise ValueError(f"Invalid A9 processor-patch result for {rel}: {result}")
             processor_replacements += int(result[0])
             shutil.move(processor_output, target)
+
+        older_texts = write_older_texts(patched_app)
+        remove_old_signatures(patched_app)
+
         patched_machos = thin_arm64_files(patched_app, macho)
         for target in patched_machos:
             minos = minimum_os(target)
-            if minos > 0x0F0600:
+            if minos > MINIMUM_HEX:
                 raise ValueError(f"Deployment target remains above iOS 15.6: {target.relative_to(patched_app)}")
 
-        embedded = patched_app / "Frameworks/EncoreApps16.dylib"
-        if not embedded.is_file():
-            raise ValueError("Embedded EncoreApps16.dylib is missing")
+        load_audit = validate_all_strong_loads(patched_app, tbds, macho)
         binary_count, bundle_count = sign_all_binaries(source_app, patched_app, macho)
 
         patched_info = plistlib.loads((patched_app / "Info.plist").read_bytes())
@@ -370,7 +476,6 @@ def main():
         stage = work / "stage"
         (stage / "Payload").mkdir(parents=True)
         shutil.copytree(patched_app, stage / "Payload" / patched_app.name, symlinks=True)
-        out.parent.mkdir(parents=True, exist_ok=True)
         run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", "Payload", out], cwd=stage)
 
         final = {
@@ -383,18 +488,24 @@ def main():
             "version": patched_info.get("CFBundleShortVersionString"),
             "minimum_os": patched_info.get("MinimumOSVersion"),
             "source_macho_count": len(source_machos),
-            "load_audit": load_audit,
             "rewrite_report_count": len(file_reports),
+            "patched_macho_count": len(patched_machos),
             "resigned_macho_count": binary_count,
+            "sealed_bundle_count": bundle_count,
+            "embedded_compat_libraries": embedded_names,
+            "relocated_install_names": sorted(set(relocated)),
             "a9_unsupported_instructions_replaced": processor_replacements,
             "processor_target": "iPhone 6s A9 baseline (also suitable for A10 iPhone 7)",
-            "sealed_bundle_count": bundle_count,
-            "embedded_compat_library": "Payload/" + patched_app.name + "/Frameworks/EncoreApps16.dylib",
-            "main_executable_audit": patch,
+            "older_localization_files_created": older_texts,
+            "load_audit": load_audit,
+            "rewrite_report": {
+                "redirected": sum(item.get("redirected", 0) for item in file_reports),
+                "weak_missing": sum(item.get("weak_missing", 0) for item in file_reports),
+                "stand_ins": sum(item.get("stand_ins", 0) for item in file_reports),
+            },
             "limitations": [
-                "Static patch and signature verification do not prove non-jailbroken runtime compatibility.",
-                "The upstream iOS 15 compatibility path was device-tested under a jailbreak; TrollStore standalone operation remains to be tested.",
-                "The main executable receives the upstream mandatory-import audit; all nested Mach-O files are rewritten, counted, A9 instruction-patched, deployment-target checked and re-signed, but need a further provider-exact import audit."
+                "This is a static compatibility candidate; non-jailbroken TrollStore runtime and sign-in still require real-device testing.",
+                "The provider audit checks all strong dylib loads against iOS 15.6 stubs and app-embedded files; dynamic runtime behavior and every Objective-C/Swift selector are not proven.",
             ],
         }
         report_path = out.with_suffix(out.suffix + ".json")
