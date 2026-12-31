@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/encore-lite-ios15.yml"
       - "docs/ENCORE-LITE-0.6.8-INTEGRATION.md"
+      - "scripts/build_gemini_encore_ios15.py"
+      - "tests/test_build_gemini_encore_ios15.py"
 
 permissions:
   contents: read
@@ -50,6 +52,8 @@ jobs:
           ../.venv/bin/python tests/ios15_foundation.py
           ../.venv/bin/python scripts/build_mobile.py --check-inputs
           ../.venv/bin/python -m py_compile scripts/patch_app_ios15.py scripts/rewrite_app.py scripts/build_mobile.py
+          ../.venv/bin/python -m py_compile ../scripts/build_gemini_encore_ios15.py
+          ../.venv/bin/python ../tests/test_build_gemini_encore_ios15.py
           ../.venv/bin/python scripts/patch_app_ios15.py --help
 
       - name: Record pinned upstream provenance
