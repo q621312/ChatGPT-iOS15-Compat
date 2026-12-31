@@ -1,0 +1,127 @@
+name: Build Gemini with Encore-Lite iOS 15.6 compatibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/encore-gemini-ios15-build.yml"
+      - "scripts/build_gemini_encore_ios15.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gemini-encore-ios15-build
+  cancel-in-progress: false
+
+jobs:
+  build-ios15-candidate:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - name: Checkout compatibility project
+        uses: actions/checkout@v4
+
+      - name: Verify Apple Silicon toolchain
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "arm64"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Fetch pinned Encore-Lite 0.6.8 source
+        run: |
+          set -euo pipefail
+          git init encore-lite
+          git -C encore-lite remote add origin https://github.com/px86-dev/Encore-Lite.git
+          git -C encore-lite fetch --depth 1 origin 6669eab6950fb94d7de6272e084ceacd8917868f
+          git -C encore-lite checkout --detach FETCH_HEAD
+          test "$(sed -n 's/^Version: //p' encore-lite/tweak/package/control)" = "0.6.8"
+          test "$(git -C encore-lite rev-parse HEAD)" = "6669eab6950fb94d7de6272e084ceacd8917868f"
+
+      - name: Restore iOS 15 compatibility build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            encore-lite/build/ios15
+            encore-lite/build/sdk131/ios16_tbds
+            encore-lite/build/modern/swiftrt/swift-6.4.2
+          key: encore-ios15-0.6.8-macos26-arm64-6669eab6950fb94d7de6272e084ceacd8917868f
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          brew install blacktop/tap/ipsw opus
+          python3 -m venv .venv
+          .venv/bin/python -m pip install numpy
+          ipsw version
+          brew list --versions opus
+
+      - name: Prepare pinned iOS 15.0, 15.6 and iOS 16.7 declarations
+        working-directory: encore-lite
+        run: |
+          set -euo pipefail
+          mkdir -p build/ios15/19A346/tbds
+          if [ ! -s build/ios15/19G71/tbds/SwiftUI.tbd ]; then
+            bash scripts/ios15_baseline.sh 19G71
+          fi
+          if [ ! -s build/sdk131/ios16_tbds/SwiftUI.tbd ]; then
+            bash scripts/ios15_baseline.sh 20H19
+          fi
+          if [ ! -s build/ios15/19A346/tbds/SwiftUI.tbd ]; then
+            ipsw download ipsw --device iPhone8,1 --build 19A346 --dyld
+            CACHE="$(find . -type f -name dyld_shared_cache_arm64 -print -quit)"
+            test -n "$CACHE"
+            ../.venv/bin/python scripts/build_ios16_tbds.py --cache "$CACHE" --out build/ios15/19A346/tbds
+          fi
+          test -s build/ios15/19A346/tbds/SwiftUI.tbd
+          test -s build/ios15/19G71/tbds/SwiftUI.tbd
+          test -s build/sdk131/ios16_tbds/SwiftUI.tbd
+
+      - name: Build Encore-Lite iOS 15 compatibility libraries
+        working-directory: encore-lite
+        run: |
+          set -euo pipefail
+          ../.venv/bin/python scripts/build_lite.py --ios15 --prepared
+          ../.venv/bin/python scripts/build_observation.py --ios15
+          ../.venv/bin/python scripts/build_synchronization.py --ios15
+          ../.venv/bin/python scripts/build_image_playground.py --ios15
+          ../.venv/bin/python scripts/build_contact_provider.py --ios15
+          bash shims/swift-darwin/build.sh build/ios15/19G71/tbds 15.0 build/ios15/19G71/swift-darwin
+          bash shims/swift-signal/build.sh build/ios15/19G71/tbds 15.0 build/ios15/19G71/swift-signal
+          ../.venv/bin/python scripts/check_lite_ios15.py
+
+      - name: Validate the offline patcher with upstream fixture
+        working-directory: encore-lite
+        run: ../.venv/bin/python scripts/build_patched_fixture.py
+
+      - name: Download and verify decrypted Gemini source IPA
+        run: |
+          set -euo pipefail
+          mkdir -p input artifacts
+          curl --fail --location --retry 3 \
+            https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v2026/Gemini.ipa \
+            --output input/Gemini.ipa
+          echo "5f0f034f21adc8d381670fad20a637f17f51e13fe08ddb12aab95982a85d8114  input/Gemini.ipa" | shasum -a 256 -c -
+
+      - name: Patch, embed, sign and package Gemini
+        run: |
+          set -euo pipefail
+          .venv/bin/python scripts/build_gemini_encore_ios15.py \
+            --ipa input/Gemini.ipa \
+            --encore-root encore-lite \
+            --tbds encore-lite/build/ios15/19G71/tbds \
+            --library encore-lite/build/ios15/19G71/compat/EncoreApps16.dylib \
+            --out artifacts/Gemini-Encore-0.6.8-iOS15.ipa
+
+      - name: Upload candidate IPA and audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gemini-Encore-Lite-0.6.8-iOS15-candidate
+          path: |
+            artifacts/Gemini-Encore-0.6.8-iOS15.ipa
+            artifacts/Gemini-Encore-0.6.8-iOS15.ipa.json
+            encore-lite/build/ios15/19G71/compat/ios15-imports.txt
+            encore-lite/build/ios15/19G71/companion-imports.txt
+          retention-days: 30
