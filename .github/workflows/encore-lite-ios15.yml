@@ -9,6 +9,7 @@ on:
       - "docs/ENCORE-LITE-0.6.8-INTEGRATION.md"
       - "scripts/build_gemini_encore_ios15.py"
       - "scripts/encore_fit_processor.cpp"
+      - "scripts/encore_embed_libraries.cpp"
       - "tests/test_build_gemini_encore_ios15.py"
 
 permissions:
@@ -55,6 +56,7 @@ jobs:
           ../.venv/bin/python -m py_compile scripts/patch_app_ios15.py scripts/rewrite_app.py scripts/build_mobile.py
           ../.venv/bin/python -m py_compile ../scripts/build_gemini_encore_ios15.py
           clang++ -std=c++17 -Wall -Werror -fsyntax-only -I tweak/patcher ../scripts/encore_fit_processor.cpp tweak/patcher/processor.cpp
+          clang++ -std=c++17 -Wall -Werror -fsyntax-only -I tweak/patcher ../scripts/encore_embed_libraries.cpp tweak/patcher/rewrite.cpp tweak/patcher/exports.cpp tweak/patcher/fixups.cpp tweak/patcher/processor.cpp
           ../.venv/bin/python ../tests/test_build_gemini_encore_ios15.py
           ../.venv/bin/python scripts/patch_app_ios15.py --help
 
