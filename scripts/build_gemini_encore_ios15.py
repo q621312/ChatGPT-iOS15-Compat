@@ -166,6 +166,7 @@ def main():
     parser.add_argument("--encore-root", required=True, help="Pinned Encore-Lite source checkout")
     parser.add_argument("--tbds", required=True, help="Generated iOS 15.6 (19G71) provider declarations")
     parser.add_argument("--library", required=True, help="Built iOS 15 EncoreApps16.dylib")
+    parser.add_argument("--processor-tool", required=True, help="Host tool built from Encore-Lite processor.cpp for the A9 baseline")
     parser.add_argument("--out", required=True, help="Output patched IPA")
     parser.add_argument("--expected-sha256", default=EXPECTED_GEMINI_SHA256)
     parser.add_argument("--bundle-id", default=EXPECTED_BUNDLE_ID)
@@ -175,8 +176,9 @@ def main():
     encore = Path(args.encore_root).resolve()
     tbds = Path(args.tbds).resolve()
     library = Path(args.library).resolve()
+    processor_tool = Path(args.processor_tool).resolve()
     out = Path(args.out).resolve()
-    if not ipa.is_file() or not tbds.is_dir() or not library.is_file():
+    if not ipa.is_file() or not tbds.is_dir() or not library.is_file() or not processor_tool.is_file():
         raise SystemExit("Missing IPA, iOS 15.6 declarations, or Encore compatibility library")
     source_hash = sha256(ipa)
     if args.expected_sha256 and source_hash.lower() != args.expected_sha256.lower():
@@ -229,9 +231,16 @@ def main():
                 f"Mach-O coverage mismatch: source has {len(source_machos)}, "
                 f"rewrite report has {len(file_reports)}"
             )
+        processor_replacements = 0
         for source in source_machos:
             rel = source.relative_to(source_app)
             target = patched_app / rel
+            processor_output = work / ("processor-" + hashlib.sha256(str(rel).encode()).hexdigest() + ".macho")
+            result = subprocess.check_output([processor_tool, target, processor_output], text=True).strip().split()
+            if len(result) != 2 or int(result[1]) != 0:
+                raise ValueError(f"Invalid A9 processor-patch result for {rel}: {result}")
+            processor_replacements += int(result[0])
+            shutil.move(processor_output, target)
             minos = minimum_os(target)
             if minos > 0x0F0600:
                 raise ValueError(f"Deployment target remains above iOS 15.6: {rel}")
@@ -263,13 +272,15 @@ def main():
             "source_macho_count": len(source_machos),
             "rewrite_report_count": len(file_reports),
             "resigned_macho_count": binary_count,
+            "a9_unsupported_instructions_replaced": processor_replacements,
+            "processor_target": "iPhone 6s A9 baseline (also suitable for A10 iPhone 7)",
             "sealed_bundle_count": bundle_count,
             "embedded_compat_library": "Payload/" + patched_app.name + "/Frameworks/EncoreApps16.dylib",
             "main_executable_audit": patch,
             "limitations": [
                 "Static patch and signature verification do not prove non-jailbroken runtime compatibility.",
                 "The upstream iOS 15 compatibility path was device-tested under a jailbreak; TrollStore standalone operation remains to be tested.",
-                "The main executable receives the upstream mandatory-import audit; all nested Mach-O files are rewritten, counted, deployment-target checked and re-signed, but need a further provider-exact import audit."
+                "The main executable receives the upstream mandatory-import audit; all nested Mach-O files are rewritten, counted, A9 instruction-patched, deployment-target checked and re-signed, but need a further provider-exact import audit."
             ],
         }
         report_path = out.with_suffix(out.suffix + ".json")
