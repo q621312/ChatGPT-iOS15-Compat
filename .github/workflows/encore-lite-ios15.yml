@@ -34,7 +34,9 @@ jobs:
           test "$(git -C encore-lite rev-parse HEAD)" = "6669eab6950fb94d7de6272e084ceacd8917868f"
 
       - name: Install Python test dependency
-        run: python3 -m pip install --user numpy
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install numpy
 
       - name: Validate upstream iOS 15 compatibility tests
         working-directory: encore-lite
@@ -42,13 +44,13 @@ jobs:
           set -euo pipefail
           clang -Wall -Werror tests/uikit/Eligibility.c -o /tmp/encore-eligibility
           /tmp/encore-eligibility
-          python3 tests/ios15_baseline.py
-          python3 tests/ios15_cache.py
-          python3 tests/ios15_selectors.py
-          python3 tests/ios15_foundation.py
-          python3 scripts/build_mobile.py --check-inputs
-          python3 -m py_compile scripts/patch_app_ios15.py scripts/rewrite_app.py scripts/build_mobile.py
-          python3 scripts/patch_app_ios15.py --help
+          ../../.venv/bin/python tests/ios15_baseline.py
+          ../../.venv/bin/python tests/ios15_cache.py
+          ../../.venv/bin/python tests/ios15_selectors.py
+          ../../.venv/bin/python tests/ios15_foundation.py
+          ../../.venv/bin/python scripts/build_mobile.py --check-inputs
+          ../../.venv/bin/python -m py_compile scripts/patch_app_ios15.py scripts/rewrite_app.py scripts/build_mobile.py
+          ../../.venv/bin/python scripts/patch_app_ios15.py --help
 
       - name: Record pinned upstream provenance
         run: |
