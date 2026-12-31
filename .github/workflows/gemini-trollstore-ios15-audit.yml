@@ -9,6 +9,7 @@ on:
       - "scripts/inspect_macho.py"
       - "scripts/audit_gemini_ios15.py"
       - "scripts/classify_ios15_risks.py"
+      - "tests/test_classify_ios15_risks.py"
 
 permissions:
   contents: write
@@ -25,6 +26,9 @@ jobs:
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
+
+      - name: Test iOS 15 risk classifier
+        run: python3 -m unittest discover -s tests -v
 
       - name: Download immutable source IPA
         run: |
