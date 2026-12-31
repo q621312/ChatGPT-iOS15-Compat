@@ -123,10 +123,10 @@ def minimum_os(path):
             if cryptid:
                 encrypted.append(cryptid)
         offset += size
-    if not found:
-        raise ValueError("No iOS deployment target load command: " + str(path))
     if encrypted:
         raise ValueError(f"Mach-O remains encrypted (cryptid={encrypted}): {path}")
+    if not found:
+        raise ValueError("No iOS deployment target load command: " + str(path))
     return max(found)
 
 
