@@ -32,7 +32,7 @@ This is meaningful evidence that the iOS 15 compatibility layer can get Gemini p
 - The full Encore-Lite on-device package requires a jailbreak, ElleKit and AppSync Unified.
 - Upstream explicitly says IPA export is not available on iOS 15.
 - The offline `patch_app_ios15.py` path is separate from the official export feature. It can embed a compatibility dylib, but is not yet a turnkey standalone IPA exporter.
-- The upstream patcher defaults to an iOS 15.6 baseline. It rejects encrypted input and expects a thin arm64 main executable.
+- The upstream patcher defaults to an iOS 15.6 baseline. It rejects encrypted input and expects a thin arm64 main executable. Its minimal offline helper does not itself run the device-side A9 instruction-rewriting pass or package every iOS 15 companion library; our wrapper adds an A9 pass, while companion-library closure and provider-exact import validation remain active engineering work.
 - Its audit is centered on the main executable. For Gemini we must extend verification to every embedded framework, extension and nested Mach-O, and verify all strong loads/imports.
 - The upstream documentation's successful Gemini launch test used a jailbroken phone. A TrollStore-installed IPA on a non-jailbroken iOS 15 phone remains unverified.
 
@@ -41,9 +41,10 @@ This is meaningful evidence that the iOS 15 compatibility layer can get Gemini p
 1. Pin and continuously validate the upstream iOS 15 source and its independent tests.
 2. Build the iOS 15.6 compatibility library and companion dependencies from the pinned source, with reproducible hashes and full provenance.
 3. Run the offline patcher against the decrypted Gemini IPA in an isolated work directory.
-4. Extend the patch/audit path to all Mach-O files in the app bundle, not just the main executable. Preserve required extensions and entitlements; remove nothing unless dependency analysis proves it safe.
-5. Package a standalone IPA with the compatibility library embedded under `@loader_path`, and validate every Mach-O load command, import, deployment target, signature and bundle structure.
-6. Install and test on a non-jailbroken iOS 15 device using TrollStore. Verify cold launch, login, chat, attachments, keyboard, settings, history and extension behavior.
+4. Apply Encore-Lite's processor.cpp compatibility engine offline to every app Mach-O, targeting the A9 baseline so both iPhone 6s and iPhone 7 are covered. Fail if unsupported instructions remain.
+5. Extend the patch/audit path to all Mach-O files in the app bundle, not just the main executable. Preserve required extensions and entitlements; remove nothing unless dependency analysis proves it safe.
+6. Package a standalone IPA with the compatibility library embedded under `@loader_path`, and validate every Mach-O load command, import, deployment target, signature and bundle structure.
+7. Install and test on a non-jailbroken iOS 15 device using TrollStore. Verify cold launch, login, chat, attachments, keyboard, settings, history and extension behavior.
 
 ## Acceptance criteria
 
