@@ -44,13 +44,13 @@ jobs:
           set -euo pipefail
           clang -Wall -Werror tests/uikit/Eligibility.c -o /tmp/encore-eligibility
           /tmp/encore-eligibility
-          ../../.venv/bin/python tests/ios15_baseline.py
-          ../../.venv/bin/python tests/ios15_cache.py
-          ../../.venv/bin/python tests/ios15_selectors.py
-          ../../.venv/bin/python tests/ios15_foundation.py
-          ../../.venv/bin/python scripts/build_mobile.py --check-inputs
-          ../../.venv/bin/python -m py_compile scripts/patch_app_ios15.py scripts/rewrite_app.py scripts/build_mobile.py
-          ../../.venv/bin/python scripts/patch_app_ios15.py --help
+          ../.venv/bin/python tests/ios15_baseline.py
+          ../.venv/bin/python tests/ios15_cache.py
+          ../.venv/bin/python tests/ios15_selectors.py
+          ../.venv/bin/python tests/ios15_foundation.py
+          ../.venv/bin/python scripts/build_mobile.py --check-inputs
+          ../.venv/bin/python -m py_compile scripts/patch_app_ios15.py scripts/rewrite_app.py scripts/build_mobile.py
+          ../.venv/bin/python scripts/patch_app_ios15.py --help
 
       - name: Record pinned upstream provenance
         run: |
