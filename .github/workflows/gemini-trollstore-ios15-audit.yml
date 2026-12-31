@@ -8,6 +8,7 @@ on:
       - ".github/workflows/gemini-trollstore-ios15-audit.yml"
       - "scripts/inspect_macho.py"
       - "scripts/audit_gemini_ios15.py"
+      - "scripts/classify_ios15_risks.py"
 
 permissions:
   contents: write
@@ -53,22 +54,6 @@ jobs:
                       print(f'  {dylib["kind"]}: {dylib["name"]}')
           print("Detailed symbol/dependency records:", len(audit["binaries"]))
           PY
-
-      - name: Persist audit reports in repository
-        if: success()
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports/*.json
-          if git diff --cached --quiet; then
-            echo "Audit reports unchanged"
-          else
-            git commit -m "Add Gemini standalone iOS 15 audit reports"
-            git fetch origin main
-            git rebase origin/main
-            git push origin HEAD:main
-          fi
 
       - name: Upload standalone feasibility reports
         continue-on-error: true
