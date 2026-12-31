@@ -140,7 +140,7 @@ def system_install_names(tbds):
     names = set()
     for stub in Path(tbds).rglob("*.tbd"):
         text = stub.read_text(errors="replace")
-        match = re.search(r"install-name:\\s*['\\\"]([^'\\\"]+)['\\\"]", text)
+        match = re.search(r"install-name:\s*['\"]([^'\"]+)['\"]", text)
         if match:
             names.add(match.group(1))
     return names
@@ -160,7 +160,7 @@ def macho_loads(path):
         if command in DYLIB_LOAD_COMMANDS or command == LC_RPATH:
             name_offset = struct.unpack_from("<I", data, offset + 8)[0]
             start = offset + name_offset
-            end = data.index(b"\\0", start, offset + size)
+            end = data.index(b"\0", start, offset + size)
             value = data[start:end].decode("utf-8", "replace")
             if command == LC_RPATH:
                 rpaths.append(value)
