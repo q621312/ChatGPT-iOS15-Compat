@@ -111,8 +111,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          clang++ -std=c++17 -Wall -Werror \\
-            -I encore-lite/tweak/patcher \\
+          clang++ -std=c++17 -Wall -Werror \
+            -I encore-lite/tweak/patcher \
             scripts/encore_fit_processor.cpp \\
             encore-lite/tweak/patcher/processor.cpp \\
             -o artifacts/encore-fit-processor
