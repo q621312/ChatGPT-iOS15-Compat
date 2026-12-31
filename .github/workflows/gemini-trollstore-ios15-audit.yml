@@ -67,6 +67,20 @@ jobs:
           set -euo pipefail
           python3 scripts/classify_ios15_risks.py reports/otool-symbol-audit.json --out reports/ios15-risk-classification.json
 
+      - name: Compare undefined symbols with iOS 15.6 SDK exports
+        run: |
+          set -euo pipefail
+          mkdir -p sdk
+          curl --fail --location --retry 3 \
+            https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS15.6.sdk.tar.xz \
+            --output sdk/iPhoneOS15.6.sdk.tar.xz
+          tar -xJf sdk/iPhoneOS15.6.sdk.tar.xz -C sdk
+          test -d sdk/iPhoneOS15.6.sdk
+          python3 scripts/compare_ios15_sdk.py reports/otool-symbol-audit.json \
+            --sdk sdk/iPhoneOS15.6.sdk \
+            --sdk-provenance "theos/sdks release master-146e41f; patched iPhoneOS15.6 SDK export stubs" \
+            --out reports/ios15-sdk-symbol-comparison.json
+
       - name: Upload standalone feasibility reports
         continue-on-error: true
         uses: actions/upload-artifact@v4
