@@ -238,6 +238,53 @@ def validate_all_strong_loads(app, tbds, macho):
             "ios15_system_provider_count": len(providers)}
 
 
+def metal_version_supported(air, language):
+    # iOS 15 tops out at AIR 2.4 / Metal Shading Language 2.4.
+    return tuple(air) <= (2, 4) and tuple(language) <= (2, 4)
+
+
+def audit_ios15_metallibs(app, encore):
+    modern = encore / "scripts/modern"
+    sys.path.insert(0, str(modern))
+    import retarget_metallib
+    files = sorted(app.rglob("*.metallib"))
+    functions = 0
+    unsupported = []
+    maximum_air = (0, 0)
+    maximum_language = (0, 0)
+    for path in files:
+        if path.is_symlink() or not path.is_file():
+            continue
+        data = path.read_bytes()
+        if data[:4] != b"MTLB":
+            continue
+        library = retarget_metallib.read_metallib(data)
+        for function in library.funcs:
+            functions += 1
+            version = function.tags.get(b"VERS")
+            if version is None or len(version) < 8:
+                unsupported.append({"file": str(path.relative_to(app)), "function": function.name,
+                                    "reason": "missing or malformed VERS tag"})
+                continue
+            air_major, air_minor, lang_major, lang_minor = struct.unpack("<HHHH", version[:8])
+            air, language = (air_major, air_minor), (lang_major, lang_minor)
+            maximum_air = max(maximum_air, air)
+            maximum_language = max(maximum_language, language)
+            if not metal_version_supported(air, language):
+                unsupported.append({"file": str(path.relative_to(app)), "function": function.name,
+                                    "air": f"{air_major}.{air_minor}",
+                                    "metal_shading_language": f"{lang_major}.{lang_minor}"})
+    if unsupported:
+        raise ValueError(
+            "Gemini contains Metal functions newer than iOS 15's AIR/MSL 2.4; "
+            "Encore-Lite's retargeter targets iOS 16 MSL 3.0 and is not safe here: "
+            + json.dumps(unsupported[:50], indent=1)
+        )
+    return {"metallib_files": len(files), "functions_checked": functions,
+            "maximum_air": ".".join(map(str, maximum_air)),
+            "maximum_metal_shading_language": ".".join(map(str, maximum_language)),
+            "target": "iOS 15 AIR 2.4 / MSL 2.4", "unsupported": []}
+
 def write_older_texts(app):
     created = []
     for table in app.rglob("*.loctable"):
@@ -381,6 +428,19 @@ def main():
     if not rewrite_script.is_file() or not patcher_script.is_file():
         raise SystemExit("Pinned Encore-Lite offline rewrite scripts are missing")
 
+    # The upstream Python rewriter normally retargets Metal to iOS 16 MSL 3.0.
+    # That is not valid on iOS 15, so preserve the original metallibs and audit
+    # them against the iOS 15 AIR/MSL 2.4 ceiling below.
+    rewrite_source = rewrite_script.read_text()
+    retarget_call = "    retarget_metallibs(dest)\n"
+    if retarget_call not in rewrite_source:
+        raise SystemExit("Could not safely disable the iOS 16-only Metal retargeter")
+    rewrite_script.write_text(rewrite_source.replace(
+        retarget_call,
+        '    if os.environ.get("ENCORE_TARGET_IOS15") != "1":\n        retarget_metallibs(dest)\n',
+        1,
+    ))
+
     sys.path.insert(0, str(scripts))
     import macho
     patch_spec = importlib.util.spec_from_file_location("encore_patch_app_ios15", patcher_script)
@@ -410,6 +470,7 @@ def main():
         executable = source_info.get("CFBundleExecutable")
         if not executable:
             raise ValueError("App Info.plist has no CFBundleExecutable")
+        metal_audit = audit_ios15_metallibs(source_app, encore)
         source_machos = thin_arm64_files(source_app, macho)
         if not source_machos:
             raise ValueError("No thin arm64 Mach-O files found in Gemini.app")
@@ -423,6 +484,7 @@ def main():
         env = os.environ.copy()
         env["ENCORE_IOS16_TBDS"] = str(ios16_tbds)
         env["ENCORE_PREFER_HOST_PROVIDERS"] = "1"
+        env["ENCORE_TARGET_IOS15"] = "1"
         run([
             sys.executable, rewrite_script, source_app, patched_root,
             "--compat", "/usr/lib/EncoreApps16.dylib",
@@ -533,6 +595,7 @@ def main():
             "processor_target": "iPhone 6s A9 baseline (also suitable for A10 iPhone 7)",
             "older_localization_files_created": older_texts,
             "load_audit": load_audit,
+            "metal_audit": metal_audit,
             "rewrite_report": {
                 "redirected": sum(item.get("redirected", 0) for item in file_reports),
                 "weak_missing": sum(item.get("weak_missing", 0) for item in file_reports),
