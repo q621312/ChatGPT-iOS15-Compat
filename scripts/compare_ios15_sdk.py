@@ -61,6 +61,7 @@ def main():
     ap.add_argument("audit_json")
     ap.add_argument("--sdk", required=True, help="Path to iPhoneOS15.x.sdk")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--sdk-provenance", default="unspecified")
     args = ap.parse_args()
     sdk = Path(args.sdk)
     tbd_files = list(sdk.rglob("*.tbd"))
@@ -84,12 +85,14 @@ def main():
     report = {
         "classification": "sdk_export_comparison_candidates",
         "sdk_path": str(sdk),
+        "sdk_provenance": args.sdk_provenance,
         "tbd_file_count": len(tbd_files),
         "unique_sdk_export_count": len(exports),
         "binaries": rows,
         "limitations": [
             "Only symbols represented in .tbd stubs are compared; Objective-C selectors, classes, Swift metadata and runtime behavior are not fully covered.",
             "An unmatched symbol is a candidate for manual review, not automatic proof of iOS 15 incompatibility.",
+            "Patched SDK distributions may include private exports; a match proves only that a symbol is represented in that SDK export set, not that it is a public API or imported from the correct dylib.",
             "Use an actual iOS 15.8 SDK, not the runner's current iOS SDK."
         ]
     }
