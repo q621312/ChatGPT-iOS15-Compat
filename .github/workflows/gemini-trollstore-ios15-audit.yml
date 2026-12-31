@@ -55,6 +55,11 @@ jobs:
           print("Detailed symbol/dependency records:", len(audit["binaries"]))
           PY
 
+      - name: Classify iOS 15 compatibility risks
+        run: |
+          set -euo pipefail
+          python3 scripts/classify_ios15_risks.py reports/otool-symbol-audit.json --out reports/ios15-risk-classification.json
+
       - name: Upload standalone feasibility reports
         continue-on-error: true
         uses: actions/upload-artifact@v4
