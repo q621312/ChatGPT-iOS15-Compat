@@ -17,7 +17,7 @@ def macho_with_command(command, command_size, payload=b""):
     return data
 
 def macho_with_load(path, command=0x0C):
-    name = path.encode() + b"\\0"
+    name = path.encode() + b"\0"
     size = (24 + len(name) + 7) & ~7
     payload = bytearray(size)
     struct.pack_into("<IIIIII", payload, 0, command, size, 24, 0, 0, 0)
@@ -85,7 +85,7 @@ class GeminiEncorePackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "libSystem.tbd").write_text(
-                "tbd-version: 4\\ninstall-name: '/usr/lib/libSystem.B.dylib'\\n"
+                "tbd-version: 4\ninstall-name: '/usr/lib/libSystem.B.dylib'\n"
             )
             self.assertEqual(
                 mod.system_install_names(root), {"/usr/lib/libSystem.B.dylib"}
