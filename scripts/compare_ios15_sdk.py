@@ -93,7 +93,7 @@ def main():
             "Only symbols represented in .tbd stubs are compared; Objective-C selectors, classes, Swift metadata and runtime behavior are not fully covered.",
             "An unmatched symbol is a candidate for manual review, not automatic proof of iOS 15 incompatibility.",
             "Patched SDK distributions may include private exports; a match proves only that a symbol is represented in that SDK export set, not that it is a public API or imported from the correct dylib.",
-            "Use an actual iOS 15.8 SDK, not the runner's current iOS SDK."
+            "Pinned iOS 15.6 SDK coverage does not include APIs first introduced in iOS 15.7 or 15.8; those need separate checks."
         ]
     }
     Path(args.out).write_text(json.dumps(report, indent=2) + "\\n")
