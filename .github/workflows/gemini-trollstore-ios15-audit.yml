@@ -10,15 +10,15 @@ on:
       - "scripts/audit_gemini_ios15.py"
       - "scripts/classify_ios15_risks.py"
       - "scripts/compare_ios15_sdk.py"
-      - "tests/test_classify_ios15_risks.py"\n      - "tests/test_compare_ios15_sdk.py"
+      - "tests/test_classify_ios15_risks.py"
+      - "tests/test_compare_ios15_sdk.py"
 
 permissions:
-  contents: write
+  contents: read
 
-# Serialize audit runs so report commits cannot race each other.
 concurrency:
   group: gemini-trollstore-ios15-audit-main
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   standalone-ipa-audit:
