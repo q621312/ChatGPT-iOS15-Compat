@@ -99,6 +99,7 @@ jobs:
       - name: Compile offline A9 processor patcher
         run: |
           set -euo pipefail
+          mkdir -p artifacts
           clang++ -std=c++17 -Wall -Werror \\
             -I encore-lite/tweak/patcher \\
             scripts/encore_fit_processor.cpp \\
