@@ -91,6 +91,12 @@ class GeminiEncorePackagingTests(unittest.TestCase):
                 mod.system_install_names(root), {"/usr/lib/libSystem.B.dylib"}
             )
 
+    def test_ios15_metal_version_ceiling(self):
+        self.assertTrue(mod.metal_version_supported((2, 4), (2, 4)))
+        self.assertTrue(mod.metal_version_supported((2, 3), (2, 4)))
+        self.assertFalse(mod.metal_version_supported((2, 5), (3, 0)))
+        self.assertFalse(mod.metal_version_supported((2, 4), (3, 0)))
+
     def test_converts_loctable_to_older_strings_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             app = Path(tmp) / "Gemini.app"
