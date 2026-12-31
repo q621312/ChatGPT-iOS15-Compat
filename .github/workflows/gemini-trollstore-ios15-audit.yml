@@ -12,6 +12,11 @@ on:
 permissions:
   contents: write
 
+# Serialize audit runs so report commits cannot race each other.
+concurrency:
+  group: gemini-trollstore-ios15-audit-main
+  cancel-in-progress: false
+
 jobs:
   standalone-ipa-audit:
     runs-on: macos-26-intel
@@ -60,7 +65,9 @@ jobs:
             echo "Audit reports unchanged"
           else
             git commit -m "Add Gemini standalone iOS 15 audit reports"
-            git push
+            git fetch origin main
+            git rebase origin/main
+            git push origin HEAD:main
           fi
 
       - name: Upload standalone feasibility reports
