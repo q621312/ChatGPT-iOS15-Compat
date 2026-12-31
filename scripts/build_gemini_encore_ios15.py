@@ -65,7 +65,8 @@ def find_app(payload, bundle_id):
 
 def is_macho_file(path):
     try:
-        head = Path(path).read_bytes()[:4]
+        with Path(path).open("rb") as stream:
+            head = stream.read(4)
     except OSError:
         return False
     if len(head) != 4:
@@ -99,6 +100,9 @@ def minimum_os(path):
     data = Path(path).read_bytes()
     if len(data) < 32 or struct.unpack_from("<I", data, 0)[0] != MH_MAGIC_64:
         raise ValueError("Not a thin arm64 Mach-O: " + str(path))
+    cputype = struct.unpack_from("<I", data, 4)[0]
+    if cputype != 0x0100000C:
+        raise ValueError(f"Mach-O is not arm64: {path}")
     ncmds = struct.unpack_from("<I", data, 16)[0]
     offset = 32
     found = []
