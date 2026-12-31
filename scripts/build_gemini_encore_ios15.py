@@ -271,23 +271,47 @@ def remove_old_signatures(app):
             shutil.rmtree(path, ignore_errors=True)
 
 
+def bundle_executable(bundle):
+    info_paths = [
+        bundle / "Info.plist",
+        bundle / "Resources/Info.plist",
+        bundle / "Versions/Current/Resources/Info.plist",
+        bundle / "Versions/A/Resources/Info.plist",
+    ]
+    for info_path in info_paths:
+        if not info_path.is_file():
+            continue
+        try:
+            info = plistlib.loads(info_path.read_bytes())
+        except Exception:
+            continue
+        name = info.get("CFBundleExecutable")
+        if not name:
+            continue
+        for candidate in (
+            bundle / name,
+            bundle / "Versions/Current" / name,
+            bundle / "Versions/A" / name,
+        ):
+            if candidate.is_file():
+                return candidate
+    return None
+
+
 def sign_all_binaries(source_app, patched_app, macho):
     source_map = {p.relative_to(source_app): p for p in thin_arm64_files(source_app, macho)}
     binaries = thin_arm64_files(patched_app, macho)
     for target in binaries:
         rel = target.relative_to(patched_app)
         source = source_map.get(rel)
-        if source is not None:
-            entitlements = macho.read_entitlements(str(source))
-            with tempfile.NamedTemporaryFile(suffix=".plist", delete=False) as stream:
-                plist_path = Path(stream.name)
-                plistlib.dump(entitlements, stream)
-            try:
-                run(["codesign", "--force", "--sign", "-", "--entitlements", plist_path, target])
-            finally:
-                plist_path.unlink(missing_ok=True)
-        else:
-            run(["codesign", "--force", "--sign", "-", target])
+        entitlements = macho.read_entitlements(str(source)) if source is not None else {}
+        with tempfile.NamedTemporaryFile(suffix=".plist", delete=False) as stream:
+            plist_path = Path(stream.name)
+            plistlib.dump(entitlements, stream)
+        try:
+            run(["codesign", "--force", "--sign", "-", "--entitlements", plist_path, target])
+        finally:
+            plist_path.unlink(missing_ok=True)
 
     bundles = []
     for path in patched_app.rglob("*"):
@@ -296,11 +320,22 @@ def sign_all_binaries(source_app, patched_app, macho):
     bundles.sort(key=lambda p: len(p.parts), reverse=True)
     bundles.append(patched_app)
     for bundle in bundles:
-        run(["codesign", "--force", "--sign", "-",
-             "--preserve-metadata=entitlements,requirements,flags", bundle])
+        executable = bundle_executable(bundle)
+        if executable is None:
+            run(["codesign", "--force", "--sign", "-", bundle])
+            continue
+        rel_exec = executable.relative_to(patched_app)
+        source_exec = source_app / rel_exec
+        entitlements = macho.read_entitlements(str(source_exec)) if source_exec.is_file() else {}
+        with tempfile.NamedTemporaryFile(suffix=".plist", delete=False) as stream:
+            plist_path = Path(stream.name)
+            plistlib.dump(entitlements, stream)
+        try:
+            run(["codesign", "--force", "--sign", "-", "--entitlements", plist_path, bundle])
+        finally:
+            plist_path.unlink(missing_ok=True)
     run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", patched_app])
     return len(binaries), len(bundles)
-
 
 def relocate_with_tool(tool, mode, relative, target, work):
     temp_out = work / ("relocate-" + hashlib.sha256((mode + str(relative)).encode()).hexdigest())
