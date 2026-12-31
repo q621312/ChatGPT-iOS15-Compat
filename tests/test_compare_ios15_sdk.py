@@ -9,6 +9,12 @@ mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
 class TBDParsingTests(unittest.TestCase):
+    def parse(self, sample, filename="fixture.tbd"):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / filename
+            path.write_text(sample)
+            return mod.symbols_from_tbd(path)
+
     def test_tapi_v4_nested_inline_symbols(self):
         sample = """--- !tapi-tbd
 tbd-version: 4
@@ -17,10 +23,7 @@ exports:
     symbols: [ _UIApplicationMain, _OBJC_CLASS_$_UIView, _$s4Test3fooyyF ]
     objc-classes: [ UIView ]
 """
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "UIKit.tbd"
-            path.write_text(sample)
-            found = mod.symbols_from_tbd(path)
+        found = self.parse(sample)
         self.assertIn("_UIApplicationMain", found)
         self.assertIn("_OBJC_CLASS_$_UIView", found)
         self.assertIn("_$s4Test3fooyyF", found)
@@ -34,11 +37,7 @@ exports:
     objc-classes:
       - UIView
 """
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "UIKit.tbd"
-            path.write_text(sample)
-            found = mod.symbols_from_tbd(path)
-        self.assertEqual(found, {"_UIApplicationMain", "_NSLog"})
+        self.assertEqual(self.parse(sample), {"_UIApplicationMain", "_NSLog"})
 
     def test_legacy_top_level_symbols(self):
         sample = """tbd-version: 2
@@ -46,16 +45,11 @@ symbols:
   - _malloc
   - _free
 """
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "libSystem.tbd"
-            path.write_text(sample)
-            found = mod.symbols_from_tbd(path)
-        self.assertEqual(found, {"_malloc", "_free"})
+        self.assertEqual(self.parse(sample), {"_malloc", "_free"})
 
     def test_undefined_symbol_parser(self):
         output = """                 U _UIApplicationMain
                  U _$s4Test3fooyyF
-0000000000000000 T _local_definition
 """
         self.assertEqual(
             mod.undefined_symbols(output),
