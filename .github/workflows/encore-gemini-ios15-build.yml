@@ -9,13 +9,14 @@ on:
       - "scripts/build_gemini_encore_ios15.py"
       - "scripts/encore_fit_processor.cpp"
       - "scripts/encore_embed_libraries.cpp"
+      - "scripts/build_patched_fixture.py"
 
 permissions:
   contents: read
 
 concurrency:
   group: gemini-encore-ios15-build
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-ios15-candidate:
@@ -50,64 +51,60 @@ jobs:
             encore-lite/build/sdk131/ios16_tbds
             encore-lite/build/modern/swiftrt/swift-6.4.2
           key: encore-ios15-0.6.8-xcode27-arm64-6669eab6950fb94d7de6272e084ceacd8917868f
+          save-always: true
 
       - name: Install build dependencies
         run: |
           set -euo pipefail
-          brew install blacktop/tap/ipsw opus
+          brew install opus
           python3 -m venv .venv
           .venv/bin/python -m pip install numpy
-          ipsw version
           brew list --versions opus
 
-      - name: Prepare pinned iOS 15.0, 15.6 and iOS 16.7 declarations
+      - name: Prepare iOS 15.6 host declarations
         working-directory: encore-lite
         run: |
           set -euo pipefail
-          mkdir -p build/ios15/19A346/tbds
           python3 - <<'PY'
           from pathlib import Path
           p = Path("scripts/ios15_baseline.sh")
           s = p.read_text()
-          s = s.replace('python3 - "$work"', '"${PYTHON:-python3}" - "$work"')
-          s = s.replace('python3 scripts/build_ios16_tbds.py', '"${PYTHON:-python3}" scripts/build_ios16_tbds.py')
+          s = s.replace('python3 - "$work"', '"$PYTHON" - "$work"')
+          s = s.replace('python3 scripts/build_ios16_tbds.py', '"$PYTHON" scripts/build_ios16_tbds.py')
           p.write_text(s)
           PY
           export PYTHON="../.venv/bin/python"
           if [ ! -s build/ios15/19G71/tbds/SwiftUI.tbd ]; then
             bash scripts/ios15_baseline.sh 19G71
           fi
+          test -s build/ios15/19G71/tbds/SwiftUI.tbd
+
+      - name: Prepare iOS 16.7 overlay declarations
+        working-directory: encore-lite
+        run: |
+          set -euo pipefail
+          export PYTHON="../.venv/bin/python"
           if [ ! -s build/sdk131/ios16_tbds/SwiftUI.tbd ]; then
             bash scripts/ios15_baseline.sh 20H19
           fi
-          if [ ! -s build/ios15/19A346/tbds/SwiftUI.tbd ]; then
-            ipsw download ipsw --device iPhone8,1 --build 19A346 --dyld
-            CACHE="$(find . -type f -name dyld_shared_cache_arm64 -print -quit)"
-            test -n "$CACHE"
-            ../.venv/bin/python scripts/build_ios16_tbds.py --cache "$CACHE" --out build/ios15/19A346/tbds
-          fi
-          test -s build/ios15/19A346/tbds/SwiftUI.tbd
-          test -s build/ios15/19G71/tbds/SwiftUI.tbd
           test -s build/sdk131/ios16_tbds/SwiftUI.tbd
 
       - name: Build Encore-Lite iOS 15 compatibility libraries
         working-directory: encore-lite
         run: |
           set -euo pipefail
-          ../.venv/bin/python scripts/build_lite.py --ios15 --prepared
-          ../.venv/bin/python scripts/build_observation.py --ios15
-          ../.venv/bin/python scripts/build_synchronization.py --ios15
-          ../.venv/bin/python scripts/build_image_playground.py --ios15
-          ../.venv/bin/python scripts/build_contact_provider.py --ios15
-          bash shims/swift-darwin/build.sh build/ios15/19G71/tbds 15.0 build/ios15/19G71/swift-darwin
-          bash shims/swift-signal/build.sh build/ios15/19G71/tbds 15.0 build/ios15/19G71/swift-signal
-          ../.venv/bin/python scripts/check_lite_ios15.py
+          python3 scripts/build_lite.py --ios15 --prepared
+          python3 scripts/build_image_playground.py --ios15
+          python3 scripts/build_contact_provider.py --ios15
+          python3 scripts/check_lite_ios15.py
 
       - name: Validate upstream A9 instruction rewriting
         working-directory: encore-lite
-        run: ../.venv/bin/python tweak/tests/processor.py
+        run: |
+          set -euo pipefail
+          ../.venv/bin/python tweak/tests/processor.py
 
-      - name: Compile offline A9 processor patcher
+      - name: Compile offline A9 processor and Encore relocation adapters
         run: |
           set -euo pipefail
           mkdir -p artifacts
@@ -127,12 +124,18 @@ jobs:
 
       - name: Validate the offline patcher with upstream fixture
         working-directory: encore-lite
-        run: ../.venv/bin/python scripts/build_patched_fixture.py
+        run: |
+          set -euo pipefail
+          ../.venv/bin/python ../scripts/build_patched_fixture.py \
+            --encore-root . \
+            --tbds build/ios15/19G71/tbds \
+            --library build/ios15/19G71/compat/EncoreApps16.dylib \
+            --out ../artifacts/Encore-iOS15-fixture.ipa
 
       - name: Download and verify decrypted Gemini source IPA
         run: |
           set -euo pipefail
-          mkdir -p input artifacts
+          mkdir -p input
           curl --fail --location --retry 3 \
             https://github.com/q621312/ChatGPT-iOS15-Compat/releases/download/v2026/Gemini.ipa \
             --output input/Gemini.ipa
@@ -154,10 +157,10 @@ jobs:
       - name: Upload candidate IPA and audit report
         uses: actions/upload-artifact@v4
         with:
-          name: Gemini-Encore-Lite-0.6.8-iOS15-candidate
+          name: Gemini-Encore-0.6.8-iOS15
           path: |
             artifacts/Gemini-Encore-0.6.8-iOS15.ipa
             artifacts/Gemini-Encore-0.6.8-iOS15.ipa.json
-            encore-lite/build/ios15/19G71/compat/ios15-imports.txt
-            encore-lite/build/ios15/19G71/companion-imports.txt
+            artifacts/Encore-iOS15-fixture.ipa
+          if-no-files-found: error
           retention-days: 30
