@@ -170,32 +170,40 @@ def macho_loads(path):
     return loads, rpaths
 
 
-def _expand_runpath(value, binary, app):
+def executable_root_for(binary, app):
+    for parent in binary.parents:
+        if parent.suffix in {".app", ".appex", ".xpc"} and (parent / "Info.plist").is_file():
+            return parent
+    return app
+
+
+def _expand_runpath(value, binary, executable_root):
     if value.startswith("@loader_path/"):
         return binary.parent / value[len("@loader_path/"):]
     if value == "@loader_path":
         return binary.parent
     if value.startswith("@executable_path/"):
-        return app / value[len("@executable_path/"):]
+        return executable_root / value[len("@executable_path/"):]
     if value == "@executable_path":
-        return app
+        return executable_root
     return Path(value)
 
 
 def resolve_load_path(value, binary, app, rpaths, providers):
+    executable_root = executable_root_for(binary, app)
     candidates = []
     if value.startswith("@loader_path/"):
         candidates.append(binary.parent / value[len("@loader_path/"):])
     elif value == "@loader_path":
         candidates.append(binary.parent)
     elif value.startswith("@executable_path/"):
-        candidates.append(app / value[len("@executable_path/"):])
+        candidates.append(executable_root / value[len("@executable_path/"):])
     elif value == "@executable_path":
-        candidates.append(app)
+        candidates.append(executable_root)
     elif value.startswith("@rpath/"):
         suffix = value[len("@rpath/"):]
         for runpath in [*rpaths, "@executable_path/Frameworks", "@loader_path/Frameworks"]:
-            candidates.append(_expand_runpath(runpath, binary, app) / suffix)
+            candidates.append(_expand_runpath(runpath, binary, executable_root) / suffix)
     elif value.startswith("/"):
         if value in providers:
             return "system"
