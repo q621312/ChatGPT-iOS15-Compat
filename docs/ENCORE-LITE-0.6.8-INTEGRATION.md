@@ -51,3 +51,8 @@ The upstream patcher defaults to an iOS 15.6 baseline. It rejects encrypted inpu
 ## Acceptance criteria
 
 A build is not called compatible merely because the IPA installs, the app reaches a splash screen, the minimum OS field was lowered, or a jailbreak test passed. The target is a non-jailbroken iOS 15 device running the patched app from TrollStore, including successful sign-in and core chat use.
+
+
+## iOS 15 capability boundary
+
+The iOS 15 system profile itself declares no runtime hooks, no packs and no UIKit hook layer. Therefore this standalone route can reuse the static import/overlay compatibility, companion libraries, instruction rewriting, localization conversion and signing mechanisms, but cannot provide features that intrinsically require Encore's injected runtime hooks or jailbreak-only services.
