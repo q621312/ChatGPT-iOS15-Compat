@@ -60,3 +60,5 @@ The iOS 15 system profile itself declares no runtime hooks, no packs and no UIKi
 Encore-Lite's runtime notes also explicitly avoid inventing feature frameworks such as AppIntents and WidgetKit: applications are expected to guard those optional capabilities. Gemini's AppIntents/Charts/CoreTransferable usage therefore needs to be judged from the actual rewritten import/load report; a successful IPA build would not imply those feature surfaces are fully emulated.
 
 Upstream's public project description still advertises iOS 16/17 compatibility, not iOS 15. This repository's iOS 15 standalone path is an experimental port of reusable mechanisms, and must pass its own build and device tests before being called supported.
+
+The upstream metallib retargeter is an iOS 16 path (AIR 2.5 / MSL 3.0). The iOS 15 wrapper now disables that retargeter and audits every bundled metallib against AIR/MSL 2.4 instead; it stops rather than emitting an IPA that merely contains iOS 16 shaders relabeled as compatible.
