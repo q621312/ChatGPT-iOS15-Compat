@@ -344,9 +344,11 @@ def main():
                 raise ValueError(f"Invalid A9 processor-patch result for {rel}: {result}")
             processor_replacements += int(result[0])
             shutil.move(processor_output, target)
+        patched_machos = thin_arm64_files(patched_app, macho)
+        for target in patched_machos:
             minos = minimum_os(target)
             if minos > 0x0F0600:
-                raise ValueError(f"Deployment target remains above iOS 15.6: {rel}")
+                raise ValueError(f"Deployment target remains above iOS 15.6: {target.relative_to(patched_app)}")
 
         embedded = patched_app / "Frameworks/EncoreApps16.dylib"
         if not embedded.is_file():
