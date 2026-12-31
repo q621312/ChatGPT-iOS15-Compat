@@ -7,7 +7,7 @@ on:
     paths:
       - ".github/workflows/encore-gemini-ios15-build.yml"
       - "scripts/build_gemini_encore_ios15.py"
-            scripts/encore_fit_processor.cpp \
+      - "scripts/encore_fit_processor.cpp"
       - "scripts/encore_embed_libraries.cpp"
 
 permissions:
