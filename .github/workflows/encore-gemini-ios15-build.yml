@@ -137,6 +137,7 @@ jobs:
             --encore-root encore-lite \
             --tbds encore-lite/build/ios15/19G71/tbds \
             --library encore-lite/build/ios15/19G71/compat/EncoreApps16.dylib \
+            --processor-tool artifacts/encore-fit-processor \
             --out artifacts/Gemini-Encore-0.6.8-iOS15.ipa
 
       - name: Upload candidate IPA and audit report
