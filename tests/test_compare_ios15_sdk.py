@@ -59,7 +59,7 @@ symbols:
 """
         self.assertEqual(
             mod.undefined_symbols(output),
-            {"_UIApplicationMain", "_$s4Test3fooyyF", "_local_definition"},
+            {"_UIApplicationMain", "_$s4Test3fooyyF"},
         )
 
 if __name__ == "__main__":
