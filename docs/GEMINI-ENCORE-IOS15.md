@@ -79,3 +79,6 @@ The audit pipeline now includes a separate static risk classifier. It distinguis
 The classifier has regression tests for strong-vs-weak load parsing and framework extraction. The audit workflow runs those tests before downloading and inspecting the pinned IPA. Reports are uploaded as a best-effort artifact; the workflow no longer pushes generated reports back into `main`, avoiding non-fast-forward races.
 
 **Important limitation:** the current report still inventories undefined symbols; it does not yet compare every symbol against iOS 15.8 SDK exports. The next technical gate is that symbol/API availability comparison, followed by a targeted patch plan. No IPA patch or device compatibility claim has been made.
+
+
+A further tool, `scripts/compare_ios15_sdk.py`, has been added for the next gate. It indexes `.tbd` exports from an explicitly supplied iOS 15 SDK and compares them with the undefined symbols in the Mach-O audit. It intentionally labels misses as review candidates rather than definitive failures, because Objective-C selectors, Swift metadata and runtime behavior need separate analysis. The script has passed a Python syntax compilation check; it has not yet been run against an iOS 15.8 SDK or the Gemini report.
