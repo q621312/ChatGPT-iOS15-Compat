@@ -40,6 +40,20 @@ The work now has to be performed on a disposable copy of the decrypted Gemini IP
 
 A compatibility shim can run in an ordinary app process only if it is embedded/linked and loaded by the app itself; do not rely on ElleKit, substrate injection, RootHide or jailbreak daemons.
 
+## Standalone audit result (2026-12-31)
+
+The standalone audit itself completed; the run was marked failed only because GitHub Actions artifact creation timed out after five retries. The audit commands and report generation succeeded.
+
+- Actions run: `52878530772`.
+- Source IPA SHA-256 verification passed.
+- Bundle: `com.google.gemini`; Info.plist minimum OS: `16.0`.
+- Six Mach-O images found: Gemini main executable, four app extensions (GeminiShareExtension, GeminiWidgets, NotificationServiceExtension, GeminiBroadcastUploadExtension), and SpotifyiOS.framework.
+- Five images declare iOS 16.0; SpotifyiOS.framework declares iOS 12.0.
+- All six were processed by `otool -L`, `otool -l` and `nm -u`; the log confirms six dependency/symbol records. The main executable has strong loads of newer framework families including AppIntents, PDFKit, PhotosUI, Charts, CoreTransferable and QuickLookThumbnailing, so lowering metadata alone cannot make it iOS 15 compatible.
+- Artifact upload failed with repeated GitHub ArtifactService CreateArtifact request timeouts. This is an artifact transport failure, not a failure of the static audit itself.
+
+The workflow has been changed to persist generated JSON reports in the repository and make the Actions artifact upload best-effort, so an artifact-service outage will not erase a successful audit.
+
 ## Current evidence and honest status
 
 - Original IPA and initial Mach-O inventory: complete.
