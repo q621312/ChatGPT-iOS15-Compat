@@ -114,7 +114,7 @@ jobs:
           clang++ -std=c++17 -Wall -Werror \
             -I encore-lite/tweak/patcher \
             scripts/encore_fit_processor.cpp \
-            encore-lite/tweak/patcher/processor.cpp \\
+            encore-lite/tweak/patcher/processor.cpp \
             -o artifacts/encore-fit-processor
           clang++ -std=c++17 -O2 -Wall -Werror \
             -I encore-lite/tweak/patcher \
