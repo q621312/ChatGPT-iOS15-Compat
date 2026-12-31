@@ -58,3 +58,5 @@ A build is not called compatible merely because the IPA installs, the app reache
 The iOS 15 system profile itself declares no runtime hooks, no packs and no UIKit hook layer. Therefore this standalone route can reuse the static import/overlay compatibility, companion libraries, instruction rewriting, localization conversion and signing mechanisms, but cannot provide features that intrinsically require Encore's injected runtime hooks or jailbreak-only services.
 
 Encore-Lite's runtime notes also explicitly avoid inventing feature frameworks such as AppIntents and WidgetKit: applications are expected to guard those optional capabilities. Gemini's AppIntents/Charts/CoreTransferable usage therefore needs to be judged from the actual rewritten import/load report; a successful IPA build would not imply those feature surfaces are fully emulated.
+
+Upstream's public project description still advertises iOS 16/17 compatibility, not iOS 15. This repository's iOS 15 standalone path is an experimental port of reusable mechanisms, and must pass its own build and device tests before being called supported.
