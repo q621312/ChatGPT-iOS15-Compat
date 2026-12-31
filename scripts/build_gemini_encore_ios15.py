@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import struct
 import subprocess
@@ -130,6 +131,107 @@ def minimum_os(path):
     return max(found)
 
 
+
+DYLIB_LOAD_COMMANDS = {0x0C, 0x80000018, 0x8000001F, 0x80000023, 0x20}
+LC_RPATH = 0x8000001C
+
+
+def system_install_names(tbds):
+    names = set()
+    for stub in Path(tbds).rglob("*.tbd"):
+        text = stub.read_text(errors="replace")
+        match = re.search(r"install-name:\\s*['\\\"]([^'\\\"]+)['\\\"]", text)
+        if match:
+            names.add(match.group(1))
+    return names
+
+
+def macho_loads(path):
+    data = Path(path).read_bytes()
+    if len(data) < 32 or struct.unpack_from("<I", data, 0)[0] != MH_MAGIC_64:
+        raise ValueError("Not a thin arm64 Mach-O: " + str(path))
+    ncmds = struct.unpack_from("<I", data, 16)[0]
+    offset = 32
+    loads, rpaths = [], []
+    for _ in range(ncmds):
+        command, size = struct.unpack_from("<II", data, offset)
+        if size < 8 or offset + size > len(data):
+            raise ValueError("Malformed Mach-O load command: " + str(path))
+        if command in DYLIB_LOAD_COMMANDS or command == LC_RPATH:
+            name_offset = struct.unpack_from("<I", data, offset + 8)[0]
+            start = offset + name_offset
+            end = data.index(b"\\0", start, offset + size)
+            value = data[start:end].decode("utf-8", "replace")
+            if command == LC_RPATH:
+                rpaths.append(value)
+            else:
+                loads.append((command == 0x80000018, value))
+        offset += size
+    return loads, rpaths
+
+
+def _expand_runpath(value, binary, app):
+    if value.startswith("@loader_path/"):
+        return binary.parent / value[len("@loader_path/"):]
+    if value == "@loader_path":
+        return binary.parent
+    if value.startswith("@executable_path/"):
+        return app / value[len("@executable_path/"):]
+    if value == "@executable_path":
+        return app
+    return Path(value)
+
+
+def resolve_load_path(value, binary, app, rpaths, providers):
+    candidates = []
+    if value.startswith("@loader_path/"):
+        candidates.append(binary.parent / value[len("@loader_path/"):])
+    elif value == "@loader_path":
+        candidates.append(binary.parent)
+    elif value.startswith("@executable_path/"):
+        candidates.append(app / value[len("@executable_path/"):])
+    elif value == "@executable_path":
+        candidates.append(app)
+    elif value.startswith("@rpath/"):
+        suffix = value[len("@rpath/"):]
+        for runpath in [*rpaths, "@executable_path/Frameworks", "@loader_path/Frameworks"]:
+            candidates.append(_expand_runpath(runpath, binary, app) / suffix)
+    elif value.startswith("/"):
+        if value in providers:
+            return "system"
+        candidates.append(app / value.lstrip("/"))
+    else:
+        candidates.append(binary.parent / value)
+    for candidate in candidates:
+        normalized = Path(os.path.normpath(str(candidate)))
+        if str(normalized) in providers:
+            return "system"
+        try:
+            if normalized.exists() and normalized.resolve().is_relative_to(app.resolve()):
+                return "bundle"
+        except OSError:
+            pass
+    return None
+
+
+def validate_all_strong_loads(app, tbds, macho):
+    providers = system_install_names(tbds)
+    binaries = thin_arm64_files(app, macho)
+    missing, weak_missing, checked = [], [], 0
+    for binary in binaries:
+        loads, rpaths = macho_loads(binary)
+        for weak, value in loads:
+            checked += 1
+            if resolve_load_path(value, binary, app, rpaths, providers) is None:
+                item = {"binary": str(binary.relative_to(app)), "load": value}
+                (weak_missing if weak else missing).append(item)
+    if missing:
+        raise ValueError("Unresolved strong Mach-O loads: " + json.dumps(missing[:80], indent=1))
+    return {"mach_o_count": len(binaries), "load_commands_checked": checked,
+            "unresolved_weak_loads": weak_missing, "unresolved_strong_loads": missing,
+            "ios15_system_provider_count": len(providers)}
+
+
 def sign_all_binaries(source_app, patched_app, macho):
     originals = thin_arm64_files(source_app, macho)
     for source in originals:
@@ -231,6 +333,7 @@ def main():
                 f"Mach-O coverage mismatch: source has {len(source_machos)}, "
                 f"rewrite report has {len(file_reports)}"
             )
+        load_audit = validate_all_strong_loads(patched_app, tbds, macho)
         processor_replacements = 0
         for source in source_machos:
             rel = source.relative_to(source_app)
@@ -270,6 +373,7 @@ def main():
             "version": patched_info.get("CFBundleShortVersionString"),
             "minimum_os": patched_info.get("MinimumOSVersion"),
             "source_macho_count": len(source_machos),
+            "load_audit": load_audit,
             "rewrite_report_count": len(file_reports),
             "resigned_macho_count": binary_count,
             "a9_unsupported_instructions_replaced": processor_replacements,
